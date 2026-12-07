@@ -35,6 +35,12 @@ ALTER TABLE public.messages
 DROP FUNCTION IF EXISTS public.send_space_message(
   text, text, text, text, text, text, text, bigint, text, boolean, text, text, uuid, uuid
 );
+-- Idempotency guard: this migration may already have run on a database whose
+-- history table wasn't updated (a partial/manual apply). Dropping BOTH
+-- signatures makes a re-push a no-op instead of failing with SQLSTATE 42723.
+DROP FUNCTION IF EXISTS public.send_space_message(
+  text, text, text, text, text, text, text, bigint, text, boolean, text, text, uuid, uuid, boolean
+);
 
 CREATE FUNCTION public.send_space_message(
   p_code text,
@@ -145,6 +151,8 @@ GRANT EXECUTE ON FUNCTION public.send_space_message(
 --   returns NULL               -> allowed and recorded, but the payload was
 --                                 already scrubbed (nothing left to show)
 --   raises                     -> no access to the room / bad arguments
+-- Idempotency guard (same as above): a re-apply must not fail with 42723.
+DROP FUNCTION IF EXISTS public.consume_view_once(text, uuid, text, text);
 CREATE FUNCTION public.consume_view_once(
   p_code text,
   p_message_id uuid,

@@ -96,6 +96,10 @@ GRANT EXECUTE ON FUNCTION public.record_dm_approval(text, text) TO anon, authent
 -- Replaces the previous (spaces) return type with a status envelope so the
 -- client can tell "opened" from "requested"; only our client calls this.
 DROP FUNCTION IF EXISTS public.get_or_create_direct_space(text, text, text);
+-- Idempotency guard: this migration may already have run on a database whose
+-- history table wasn't updated (a partial/manual apply). Dropping BOTH
+-- signatures makes a re-push a no-op instead of failing with SQLSTATE 42723.
+DROP FUNCTION IF EXISTS public.get_or_create_direct_space(text, text, text, text);
 
 CREATE FUNCTION public.get_or_create_direct_space(
   p_me text,
