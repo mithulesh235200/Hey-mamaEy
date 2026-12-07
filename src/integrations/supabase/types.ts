@@ -484,6 +484,18 @@ export type Database = {
         Args: Record<string, never>;
         Returns: string;
       };
+      create_device_link: {
+        Args: { p_desktop_pub: string; p_link_id: string; p_owner_secret: string };
+        Returns: boolean;
+      };
+      poll_device_link: {
+        Args: { p_link_id: string; p_owner_secret: string };
+        Returns: Json;
+      };
+      push_device_link_payload: {
+        Args: { p_link_id: string; p_payload: string };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

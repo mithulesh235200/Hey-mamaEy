@@ -19,6 +19,7 @@ import {
   Flame,
   Waves,
   Key,
+  Link2,
   Eye,
   EyeOff,
   Download,
@@ -55,6 +56,7 @@ import {
   validateRevealPasscode,
   verifyRevealPasscode,
 } from "@/lib/revealPasscode";
+import { ScanLinkModal } from "./ScanLinkModal";
 
 export type { Accent, Theme };
 export type Density = "comfortable" | "compact";
@@ -133,6 +135,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   };
 
   const [isRestoring, setIsRestoring] = useState(false);
+  const [showScanQr, setShowScanQr] = useState(false);
 
   /**
    * Entry point for BOTH reveal buttons. The key never enters the DOM until
@@ -1086,6 +1089,28 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   )}
                 </div>
 
+                {/* QR DEVICE LINK — send this device's identity to a screen showing a code */}
+                <div className="border-t border-border pt-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground">Link a computer</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Scan the QR code shown on your computer to open your chats there.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setShowScanQr(true)}
+                      className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
+                    >
+                      <Link2 className="size-3.5" /> Scan QR
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                    Only scan codes you trust — scanning shares this device&apos;s account with the
+                    screen showing the code.
+                  </p>
+                </div>
+
                 <div className="border-t border-border pt-4">
                   <button
                     onClick={handleRegenerateId}
@@ -1173,6 +1198,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
           </button>
         </div>
       </div>
+
+      {showScanQr && <ScanLinkModal onClose={() => setShowScanQr(false)} />}
     </div>
   );
 }
