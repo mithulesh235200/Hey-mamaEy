@@ -20,6 +20,7 @@ import {
   Waves,
   Key,
   Link2,
+  QrCode,
   Eye,
   EyeOff,
   Download,
@@ -57,6 +58,8 @@ import {
   verifyRevealPasscode,
 } from "@/lib/revealPasscode";
 import { ScanLinkModal } from "./ScanLinkModal";
+import { DeviceLinkModal } from "./DeviceLinkModal";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export type { Accent, Theme };
 export type Density = "comfortable" | "compact";
@@ -136,6 +139,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
   const [isRestoring, setIsRestoring] = useState(false);
   const [showScanQr, setShowScanQr] = useState(false);
+  const [showLinkQr, setShowLinkQr] = useState(false);
+  // WhatsApp's split: the PHONE scans, the COMPUTER only displays a code —
+  // desktop never gets a camera scanner. Native builds are always phones.
+  const isMobile = useIsMobile();
+  const canScan = Capacitor.isNativePlatform() || isMobile;
 
   /**
    * Entry point for BOTH reveal buttons. The key never enters the DOM until
@@ -1089,27 +1097,52 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   )}
                 </div>
 
-                {/* QR DEVICE LINK — send this device's identity to a screen showing a code */}
-                <div className="border-t border-border pt-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-foreground">Link a computer</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Scan the QR code shown on your computer to open your chats there.
-                      </p>
+                {/* QR DEVICE LINK — direction follows the device: a phone
+                    SCANS the computer's code, a computer only DISPLAYS one. */}
+                {canScan ? (
+                  <div className="border-t border-border pt-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">Link a computer</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Scan the QR code shown on your computer to open your chats there.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setShowScanQr(true)}
+                        className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
+                      >
+                        <Link2 className="size-3.5" /> Scan QR
+                      </button>
                     </div>
-                    <button
-                      onClick={() => setShowScanQr(true)}
-                      className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
-                    >
-                      <Link2 className="size-3.5" /> Scan QR
-                    </button>
+                    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                      Only scan codes you trust — scanning shares this device&apos;s account with
+                      the screen showing the code.
+                    </p>
                   </div>
-                  <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-                    Only scan codes you trust — scanning shares this device&apos;s account with the
-                    screen showing the code.
-                  </p>
-                </div>
+                ) : (
+                  <div className="border-t border-border pt-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">Link your phone</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Show a QR code here, then scan it with your phone to open your chats on
+                          this screen.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setShowLinkQr(true)}
+                        className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
+                      >
+                        <QrCode className="size-3.5" /> Show QR
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                      The code only lasts 2 minutes and carries no secret — your phone does the
+                      sending.
+                    </p>
+                  </div>
+                )}
 
                 <div className="border-t border-border pt-4">
                   <button
@@ -1200,6 +1233,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
       </div>
 
       {showScanQr && <ScanLinkModal onClose={() => setShowScanQr(false)} />}
+      {showLinkQr && <DeviceLinkModal onClose={() => setShowLinkQr(false)} />}
     </div>
   );
 }
