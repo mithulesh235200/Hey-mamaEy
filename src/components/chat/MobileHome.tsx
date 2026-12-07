@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Copy,
   Hash,
+  LockKeyhole,
   MessageCircle,
   Plus,
   Search,
@@ -27,6 +28,8 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { pendingLocks, useChatLock } from "@/lib/chatLock";
+import { ChatLockDialog } from "./ChatLockDialog";
 import { People } from "./People";
 
 type MobileHomeProps = {
@@ -73,6 +76,7 @@ export function MobileHome({
   const [joinPassword, setJoinPassword] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
+  const [showLockDialog, setShowLockDialog] = useState(false);
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
@@ -80,19 +84,30 @@ export function MobileHome({
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
   const contacts = useContacts();
 
+  // Chat Lock: rooms still awaiting a passcode this session never appear in
+  // search or the list — only behind the "Locked chats" row.
+  const chatLockState = useChatLock();
+  const hiddenCodes = useMemo(() => new Set(pendingLocks(chatLockState)), [chatLockState]);
+  const pendingHere = useMemo(
+    () => spaces.filter((space) => hiddenCodes.has(space.code)).map((space) => space.code),
+    [spaces, hiddenCodes],
+  );
+
   const filteredSpaces = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
     const matches = value
-      ? spaces.filter((space) =>
-          `${chatTitleFor(space, contacts)} ${space.name} ${space.code}`
-            .toLocaleLowerCase()
-            .includes(value),
+      ? spaces.filter(
+          (space) =>
+            !hiddenCodes.has(space.code) &&
+            `${chatTitleFor(space, contacts)} ${space.name} ${space.code}`
+              .toLocaleLowerCase()
+              .includes(value),
         )
-      : spaces;
+      : spaces.filter((space) => !hiddenCodes.has(space.code));
     return [...matches].sort(
       (a, b) => Number(pinnedSet.has(b.code)) - Number(pinnedSet.has(a.code)),
     );
-  }, [query, spaces, pinnedSet, contacts]);
+  }, [query, spaces, hiddenCodes, pinnedSet, contacts]);
 
   const saveName = () => {
     const value = editingName.trim();
@@ -413,8 +428,23 @@ export function MobileHome({
                 )}
               </div>
 
-              {filteredSpaces.length ? (
+              {filteredSpaces.length || pendingHere.length ? (
                 <div className="mobile-space-list">
+                  {pendingHere.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLockDialog(true)}
+                      className="mobile-space-card"
+                    >
+                      <span className="mobile-space-avatar">
+                        <LockKeyhole className="size-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 text-left text-sm font-semibold">
+                        Locked chats
+                      </span>
+                      <span className="mobile-unread-badge">{pendingHere.length}</span>
+                    </button>
+                  )}
                   {filteredSpaces.map((space) => {
                     const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
                     return (
@@ -467,6 +497,14 @@ export function MobileHome({
                       : "Create a space and share its code, or join someone with their code."}
                   </p>
                 </div>
+              )}
+
+              {showLockDialog && (
+                <ChatLockDialog
+                  mode="reveal"
+                  codes={pendingHere}
+                  onClose={() => setShowLockDialog(false)}
+                />
               )}
             </section>
           </div>

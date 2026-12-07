@@ -33,6 +33,7 @@ import {
   Clock,
   Zap,
   Lock,
+  LockKeyhole,
   Unlock,
   KeyRound,
   MapPin,
@@ -87,14 +88,22 @@ import {
 } from "@/lib/heymama";
 import { MessageBubble } from "./MessageBubble";
 import { createP2PSender } from "@/lib/p2p-file";
-import { dataUrlToBlob, saveAttachmentToDevice, uploadAttachment } from "@/lib/attachments";
+import {
+  dataUrlMimeType,
+  dataUrlToBlob,
+  saveAttachmentToDevice,
+  uploadAttachment,
+} from "@/lib/attachments";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
   ACCEPT_AUDIO,
   ACCEPT_DOCUMENT,
   ACCEPT_IMAGE_VIDEO,
   validateUserFile,
+  withMimeExtension,
 } from "@/lib/fileValidation";
+import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
+import { ChatLockDialog } from "./ChatLockDialog";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -102,13 +111,15 @@ const InAppCall = lazy(() =>
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20 MB server-upload limit (larger files: use P2P Direct Share)
 /**
- * View-once media travels INLINE inside the message row (E2E encrypted)
- * instead of to the public storage bucket — that is what makes "then it's
- * gone" real. The server caps the sealed payload at 18.1M characters, and
- * sealing adds ~60, so 18M of plaintext is the safe ceiling: refuse anything
- * bigger BEFORE the send rather than failing after encryption.
+ * Ceiling for ANY payload that travels INLINE inside the message row instead
+ * of through the storage bucket: view-once media (which by design never
+ * leaves the row) and the offline fallback when Storage is unreachable.
+ * Every `data_url` is sealed with AES-GCM before it reaches Supabase, the
+ * server refuses a sealed payload over 18.1M characters, and sealing adds
+ * ~60 — so 18M of plaintext is the safe line. Refuse BEFORE sending rather
+ * than failing after encryption.
  */
-const MAX_VIEW_ONCE_DATA_URL_CHARS = 18_000_000;
+const MAX_INLINE_DATA_URL_CHARS = 18_000_000;
 const POLL_VOTE_PREFIX = "__poll_vote__:";
 const QUOTE_PREFIX = "> Replying to @";
 
@@ -117,6 +128,14 @@ function stripForEdit(text: string): string {
   if (!text.startsWith(QUOTE_PREFIX)) return text;
   const newline = text.indexOf("\n");
   return newline === -1 ? "" : text.slice(newline + 1);
+}
+
+/**
+ * Label for view-once media in previews (pins, threads, quotes): the kind
+ * only — never the filename, and never the payload itself.
+ */
+function viewOnceLabel(m: Message): string {
+  return m.kind === "video" ? "Video" : m.kind === "image" ? "Photo" : "Attachment";
 }
 
 // Reuse one AudioContext: creating a new one per chime leaks contexts and
@@ -306,6 +325,11 @@ export function ChatPanel({
   const [pinInput, setPinInput] = useState("");
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [newPinInput, setNewPinInput] = useState("");
+  // Chat Lock: which chats are hidden + which were authenticated this
+  // session (memory only — a reload locks everything again).
+  const [showChatLockSetup, setShowChatLockSetup] = useState(false);
+  const chatLockState = useChatLock();
+  const spaceChatLocked = space ? chatLockState.lockedCodes.includes(space.code) : false;
   const [roomPasswordInput, setRoomPasswordInput] = useState("");
   // Owner's "add/change room password" box uses its own input so it never
   // clobbers the "enter password to unlock" field (they shared state before).
@@ -561,6 +585,29 @@ export function ChatPanel({
     } else {
       toast.error("Couldn't update auto-destruct — check the connection and try again");
     }
+  };
+
+  // Chat Lock toggle. Locked-but-open (this session) → re-hide immediately
+  // (the gate takes over the panel). Not locked → lock right away, or run
+  // PIN setup first when no credential exists yet. Locking hides the chat
+  // from every list and requires a passcode at the gate from then on.
+  const handleChatLockToggle = () => {
+    if (!space) return;
+    if (spaceChatLocked) {
+      relockChat(space.code);
+      toast.success("Chat locked", {
+        description: "Hidden until you enter your passcode again.",
+      });
+      return;
+    }
+    if (!hasChatLockCredential()) {
+      setShowChatLockSetup(true);
+      return;
+    }
+    lockChat(space.code);
+    toast.success("Chat locked", {
+      description: "Hidden from your list — enter your passcode to open it.",
+    });
   };
 
   const exportChatHistory = () => {
@@ -1242,7 +1289,7 @@ export function ChatPanel({
   ) => {
     if (readOnlyForMe) {
       toast.error("Read-only room", { description: "Only the host can post here." });
-      return;
+      return false;
     }
     const offline = isOffline();
     const ok = await sendMessage({ spaceId: space.id, kind, ...extra });
@@ -1255,6 +1302,7 @@ export function ChatPanel({
     } else {
       sendFailureToast();
     }
+    return ok;
   };
 
   const sendFailureToast = () => {
@@ -1399,10 +1447,11 @@ export function ChatPanel({
 
   const handleFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
-    // View-once arms ONE gesture: snapshot it and disarm immediately so a
-    // later attach can never silently reuse it.
+    // View-once arms ONE gesture: snapshot it so a later attach in the same
+    // batch can't silently reuse it. The visible toggle is only cleared once
+    // a file actually goes out as view-once (arming then picking a document
+    // must not silently disarm).
     let armViewOnce = viewOnce;
-    if (armViewOnce) setViewOnce(false);
     for (const file of Array.from(files)) {
       const rawName = file.name || `pasted-image-${Date.now()}.png`;
       // Safety gate FIRST: executables, scripts, HTML/SVG and content that
@@ -1418,42 +1467,106 @@ export function ChatPanel({
       const useViewOnce = armViewOnce && (kind === "image" || kind === "video");
       if (useViewOnce) armViewOnce = false;
       try {
-        // Images are compressed first (existing behavior), then everything is
-        // uploaded to Supabase Storage. Falls back to inline data when offline
-        // or before the space-media migration is applied.
-        const dataUrl = await readFileAsDataUrl(file);
+        // View-once and images are the two paths that must read the payload
+        // up front: view-once travels INLINE (it is never uploaded), and
+        // images are re-encoded to JPEG before they leave the composer.
+        // Documents and audio skip straight to the upload below.
         if (useViewOnce) {
           // View-once travels INLINE inside the message row (E2E sealed) and
           // is never uploaded to the public bucket — that is what makes
-          // "then it's gone" real. The server caps the wire payload at
-          // 18.1M chars: refuse BEFORE sending rather than failing after.
-          if (dataUrl.length > MAX_VIEW_ONCE_DATA_URL_CHARS) {
+          // "then it's gone" real. Refuse oversize BEFORE sending rather
+          // than failing after encryption.
+          const dataUrl = await readFileAsDataUrl(file);
+          // Big images arrive as JPEG here; trust the payload's own MIME so
+          // the sealed message is labelled with what it actually contains.
+          const payloadMime = kind === "image" ? dataUrlMimeType(dataUrl) || mime : mime;
+          const outName =
+            payloadMime === mime ? safeName : withMimeExtension(safeName, payloadMime);
+          if (dataUrl.length > MAX_INLINE_DATA_URL_CHARS) {
             toast.error("Too large for view-once", {
               description:
                 "View-once media travels inside the message — send a smaller photo or video.",
             });
             continue;
           }
-          await push(kind, {
+          const sent = await push(kind, {
             dataUrl,
-            fileName: safeName,
+            fileName: outName,
             fileSize: file.size,
-            mimeType: mime,
+            mimeType: payloadMime,
             viewOnce: true,
+          });
+          // Only a successful send disarms the toggle — a failed one keeps it
+          // armed so the user can just retry instead of re-arming by hand.
+          if (sent) setViewOnce(false);
+          continue;
+        }
+
+        if (kind === "image") {
+          // readFileAsDataUrl re-encodes images over 800 KB to JPEG, so the
+          // payload can stop matching the picker's extension/MIME. Store it
+          // under the format it ACTUALLY is: Storage's magic-byte check
+          // refuses a .png whose bytes are JPEG, which silently degraded good
+          // photos to a big inline copy instead of a Storage object.
+          const dataUrl = await readFileAsDataUrl(file);
+          const payloadMime = dataUrlMimeType(dataUrl) || mime;
+          const outName =
+            payloadMime === mime ? safeName : withMimeExtension(safeName, payloadMime);
+          const blob = await dataUrlToBlob(dataUrl);
+          let remoteUrl: string | null = null;
+          let outSize = file.size;
+          if (blob) {
+            outSize = blob.size;
+            const up = await uploadAttachment(space.code, blob, outName, payloadMime);
+            if (up.ok) remoteUrl = up.url;
+            else if (up.reason === "rejected") {
+              // Never fall back to inline for refused bytes — that would
+              // store exactly what validation just turned away.
+              toast.error(`Couldn't send ${outName}`, { description: up.error });
+              continue;
+            }
+          }
+          await push(kind, {
+            dataUrl: remoteUrl ?? dataUrl,
+            fileName: outName,
+            fileSize: outSize,
+            mimeType: payloadMime,
           });
           continue;
         }
-        let remoteUrl: string | null = null;
-        if (kind === "image") {
-          const blob = await dataUrlToBlob(dataUrl);
-          if (blob) {
-            remoteUrl = await uploadAttachment(space.code, blob, safeName, mime);
-          }
-        } else {
-          remoteUrl = await uploadAttachment(space.code, file, safeName, mime);
+
+        // Documents & audio: upload the ORIGINAL bytes straight from disk.
+        // Decoding a 10 MB PDF into a 13 MB base64 string only to throw it
+        // away when Storage succeeds is pure waste — build the inline copy
+        // for the fallback only when the bucket is actually unreachable.
+        const up = await uploadAttachment(space.code, file, safeName, mime);
+        if (up.ok) {
+          await push(kind, {
+            dataUrl: up.url,
+            fileName: safeName,
+            fileSize: file.size,
+            mimeType: mime,
+          });
+          continue;
+        }
+        if (up.reason === "rejected") {
+          // Never fall back to inline for refused bytes — that would store
+          // exactly what validation just turned away.
+          toast.error(`Couldn't send ${safeName}`, { description: up.error });
+          continue;
+        }
+        // Storage is unreachable (offline / bucket down): inline the file so
+        // the send still goes through, but only if it fits the server's cap.
+        const inline = await readFileAsDataUrl(file);
+        if (inline.length > MAX_INLINE_DATA_URL_CHARS) {
+          toast.error(`Couldn't send ${safeName}`, {
+            description:
+              "File storage is unavailable and this file is too large to send inline. Try again once you're back online.",
+          });
+          continue;
         }
         await push(kind, {
-          dataUrl: remoteUrl ?? dataUrl,
+          dataUrl: inline,
           fileName: safeName,
           fileSize: file.size,
           mimeType: mime,
@@ -1523,7 +1636,7 @@ export function ChatPanel({
     void handleFiles(pasted);
   };
 
-  const handleP2PFileShare = async (files: FileList | null) => {
+  const handleP2PFileShare = async (files: FileList | File[] | null) => {
     if (!files || !space) return;
     for (const file of Array.from(files)) {
       // Same safety gate as server uploads: P2P receivers download and open
@@ -1550,8 +1663,8 @@ export function ChatPanel({
           toast.info(`Uploading backup copy of ${verdict.safeName}...`, {
             description: "So it stays downloadable even if you go offline.",
           });
-          backupUrl =
-            (await uploadAttachment(space.code, file, verdict.safeName, verdict.mime)) ?? undefined;
+          const up = await uploadAttachment(space.code, file, verdict.safeName, verdict.mime);
+          backupUrl = up.ok ? up.url : undefined;
         } catch {
           backupUrl = undefined;
         }
@@ -1611,7 +1724,8 @@ export function ChatPanel({
             return;
           }
           // Prefer Supabase Storage; fall back to inline data when unavailable.
-          const url = await uploadAttachment(space.code, blob, verdict.safeName, verdict.mime);
+          const up = await uploadAttachment(space.code, blob, verdict.safeName, verdict.mime);
+          const url = up.ok ? up.url : null;
           if (url) {
             void push("audio", {
               dataUrl: url,
@@ -1949,6 +2063,22 @@ export function ChatPanel({
             }
           >
             {spacePin ? <Lock className="size-4 text-primary" /> : <Unlock className="size-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleChatLockToggle}
+            title={
+              spaceChatLocked
+                ? "Chat Lock: on — click to lock this chat now"
+                : "Chat Lock: hide this chat behind your passcode"
+            }
+            className={
+              "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
+              (spaceChatLocked ? "text-primary ring-1 ring-primary/40" : "")
+            }
+          >
+            <LockKeyhole className="size-4" />
           </button>
 
           <div className="relative shrink-0">
@@ -2481,7 +2611,9 @@ export function ChatPanel({
             <Pin className="size-3.5 shrink-0 text-primary" />
             <span className="font-semibold text-primary">Pinned:</span>
             <span className="truncate text-muted-foreground">
-              {pinnedMessage.text || pinnedMessage.fileName || "Media attachment"}
+              {pinnedMessage.viewOnce
+                ? `${viewOnceLabel(pinnedMessage)} · view once`
+                : pinnedMessage.text || pinnedMessage.fileName || "Media attachment"}
             </span>
           </div>
           <button
@@ -2871,6 +3003,20 @@ export function ChatPanel({
             ))}
           </div>
         )}
+        {viewOnce && (
+          <div className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">
+            <EyeOff className="size-3.5 shrink-0" />
+            <span>View once — next photo or video opens one time</span>
+            <button
+              type="button"
+              onClick={() => setViewOnce(false)}
+              aria-label="Turn off view once"
+              className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-primary/20"
+            >
+              <X className="size-3" />
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-2">
           <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
             <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
@@ -2975,8 +3121,19 @@ export function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            void handleFiles(e.target.files);
-            e.target.value = "";
+            const input = e.target;
+            const picked = Array.from(input.files ?? []);
+            if (picked.length === 0) return;
+            // Snapshot the batch and reset the picker only AFTER it has been
+            // read. Clearing `value` straight away can invalidate the File
+            // handles this batch still has to read across several awaits
+            // (magic bytes, encode, upload) — which is what made a freshly
+            // picked file look empty on the first attempt.
+            void handleFiles(picked)
+              .catch(() => undefined)
+              .finally(() => {
+                input.value = "";
+              });
           }}
         />
         <input
@@ -2985,8 +3142,19 @@ export function ChatPanel({
           accept={ACCEPT_AUDIO}
           hidden
           onChange={(e) => {
-            void handleFiles(e.target.files);
-            e.target.value = "";
+            const input = e.target;
+            const picked = Array.from(input.files ?? []);
+            if (picked.length === 0) return;
+            // Snapshot the batch and reset the picker only AFTER it has been
+            // read. Clearing `value` straight away can invalidate the File
+            // handles this batch still has to read across several awaits
+            // (magic bytes, encode, upload) — which is what made a freshly
+            // picked file look empty on the first attempt.
+            void handleFiles(picked)
+              .catch(() => undefined)
+              .finally(() => {
+                input.value = "";
+              });
           }}
         />
         <input
@@ -2996,8 +3164,19 @@ export function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            void handleFiles(e.target.files);
-            e.target.value = "";
+            const input = e.target;
+            const picked = Array.from(input.files ?? []);
+            if (picked.length === 0) return;
+            // Snapshot the batch and reset the picker only AFTER it has been
+            // read. Clearing `value` straight away can invalidate the File
+            // handles this batch still has to read across several awaits
+            // (magic bytes, encode, upload) — which is what made a freshly
+            // picked file look empty on the first attempt.
+            void handleFiles(picked)
+              .catch(() => undefined)
+              .finally(() => {
+                input.value = "";
+              });
           }}
         />
         <input
@@ -3007,11 +3186,27 @@ export function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            void handleP2PFileShare(e.target.files);
-            e.target.value = "";
+            const input = e.target;
+            const picked = Array.from(input.files ?? []);
+            if (picked.length === 0) return;
+            void handleP2PFileShare(picked)
+              .catch(() => undefined)
+              .finally(() => {
+                input.value = "";
+              });
           }}
         />
       </footer>
+
+      {/* Chat Lock PIN setup — shown when the first lock is requested and
+          no app passcode / Chat Lock PIN exists yet. */}
+      {showChatLockSetup && space && (
+        <ChatLockDialog
+          mode="setup"
+          codes={[space.code]}
+          onClose={() => setShowChatLockSetup(false)}
+        />
+      )}
 
       {/* PIN Setup Modal */}
       {showPinSetup && (
@@ -3595,7 +3790,9 @@ export function ChatPanel({
             <div className="rounded-2xl bg-card border border-border p-3 space-y-1">
               <p className="text-[10px] font-bold text-primary">{activeThreadMessage.authorName}</p>
               <p className="text-xs">
-                {activeThreadMessage.text || activeThreadMessage.fileName || "Parent message"}
+                {activeThreadMessage.viewOnce
+                  ? `${viewOnceLabel(activeThreadMessage)} · view once`
+                  : activeThreadMessage.text || activeThreadMessage.fileName || "Parent message"}
               </p>
             </div>
 
@@ -3691,7 +3888,7 @@ export function ChatPanel({
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
                 <p className="text-[10px] uppercase font-bold text-muted-foreground">Total Files</p>
                 <p className="text-lg font-bold font-mono text-primary mt-0.5">
-                  {messages.filter((m) => m.dataUrl).length}
+                  {messages.filter((m) => m.dataUrl && !m.viewOnce).length}
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
@@ -3699,7 +3896,9 @@ export function ChatPanel({
                   Total Storage
                 </p>
                 <p className="text-lg font-bold font-mono text-emerald-400 mt-0.5">
-                  {formatBytes(messages.reduce((acc, m) => acc + (m.fileSize || 0), 0))}
+                  {formatBytes(
+                    messages.reduce((acc, m) => acc + (m.viewOnce ? 0 : m.fileSize || 0), 0),
+                  )}
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
@@ -3707,7 +3906,11 @@ export function ChatPanel({
                   Photos & Videos
                 </p>
                 <p className="text-lg font-bold font-mono text-sky-400 mt-0.5">
-                  {messages.filter((m) => m.kind === "image" || m.kind === "video").length}
+                  {
+                    messages.filter(
+                      (m) => (m.kind === "image" || m.kind === "video") && !m.viewOnce,
+                    ).length
+                  }
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
@@ -3748,7 +3951,9 @@ export function ChatPanel({
 
             <div className="flex-1 overflow-y-auto thin-scroll space-y-2">
               {messages
-                .filter((m) => m.dataUrl)
+                // View-once media never lives in the bucket and must never be
+                // listed here with a Save button — it is not storable media.
+                .filter((m) => m.dataUrl && !m.viewOnce)
                 .filter((m) => (storageCategory === "all" ? true : m.kind === storageCategory))
                 .filter((m) =>
                   storageSearch.trim()

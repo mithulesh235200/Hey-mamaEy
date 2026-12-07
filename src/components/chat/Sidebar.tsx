@@ -3,9 +3,11 @@ import {
   Copy,
   Hash,
   LogOut,
+  LockKeyhole,
   Palette,
   Pin,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Smile,
@@ -32,6 +34,9 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
+import { pendingLocks, useChatLock } from "@/lib/chatLock";
+import { ChatLockDialog } from "./ChatLockDialog";
+import { DeviceLinkModal } from "./DeviceLinkModal";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
   ACCENTS,
@@ -86,6 +91,8 @@ export function Sidebar({
     }
   });
   const [showStatusMenu, setShowStatusMenu] = useState(false);
+  const [showLockDialog, setShowLockDialog] = useState(false);
+  const [showLinkQr, setShowLinkQr] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
@@ -245,19 +252,29 @@ export function Sidebar({
   // MY ROOMS: pinned rooms first, then the most recently opened ones. Both
   // lists live in localStorage keyed by space CODE, so they survive reloads,
   // tab closes and even a cleared spaces list (the code is a re-join handle).
+  // Chat Lock: rooms still awaiting a passcode this session are hidden from
+  // every group below and offered only through the "Locked chats" row.
+  const chatLockState = useChatLock();
+  const pendingCodes = pendingLocks(chatLockState);
+  const hiddenCodes = new Set(pendingCodes);
+  const visibleSpaces = spaces.filter((s) => !hiddenCodes.has(s.code));
   const pinnedSet = new Set(chatState.pinnedCodes);
-  const pinnedSpaces = spaces.filter((s) => pinnedSet.has(s.code));
+  const pinnedSpaces = visibleSpaces.filter((s) => pinnedSet.has(s.code));
   const shownCodes = new Set(pinnedSpaces.map((s) => s.code));
   const recentSpaces: Space[] = [];
   for (const recent of chatState.recents) {
     if (recentSpaces.length >= 5) break;
     if (shownCodes.has(recent.code)) continue;
-    const match = spaces.find((s) => s.code === recent.code);
+    const match = visibleSpaces.find((s) => s.code === recent.code);
     if (!match) continue;
     recentSpaces.push(match);
     shownCodes.add(match.code);
   }
-  const otherSpaces = spaces.filter((s) => !shownCodes.has(s.code));
+  const otherSpaces = visibleSpaces.filter((s) => !shownCodes.has(s.code));
+  // Pending locks that still belong to a room we actually have (codes can
+  // go stale after leaving a Space).
+  const spaceCodes = new Set(spaces.map((s) => s.code));
+  const pendingHere = pendingCodes.filter((c) => spaceCodes.has(c));
 
   const handleTogglePin = (s: Space) => {
     const pinned = togglePin(s.code);
@@ -269,6 +286,8 @@ export function Sidebar({
     const unread = getUnreadCount(s.id, messages, userId, chatState.readTimestamps);
     const pinned = pinnedSet.has(s.code);
     const title = chatTitleFor(s, contacts);
+    // Locked but authenticated this session: visible, and marked as such.
+    const chatLocked = chatLockState.lockedCodes.includes(s.code);
 
     return (
       <div
@@ -302,6 +321,7 @@ export function Sidebar({
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center justify-between gap-1">
               <p className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                {chatLocked ? "🔒 " : ""}
                 {title}
               </p>
               <span className="shrink-0 font-mono text-[10px] text-primary">
@@ -561,6 +581,20 @@ export function Sidebar({
                   Use
                 </button>
               </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <span className="h-px flex-1 bg-border" />
+                <span className="text-[10px] text-muted-foreground">or</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLinkQr(true)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <QrCode className="size-3.5" />
+                Show QR Code — scan with your phone
+              </button>
             </div>
           )}
         </div>
@@ -667,6 +701,28 @@ export function Sidebar({
             No Spaces yet. Create one or join with a Space Number.
           </p>
         )}
+        {pendingHere.length > 0 && (
+          <div className="mb-2">
+            <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Locked chats
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowLockDialog(true)}
+              className="group mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground group-hover:text-foreground">
+                <LockKeyhole className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1 text-left text-xs font-semibold">
+                Unlock locked chats
+              </span>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-[10px] font-bold text-primary-foreground shadow-sm">
+                {pendingHere.length}
+              </span>
+            </button>
+          </div>
+        )}
         {(pinnedSpaces.length > 0 || recentSpaces.length > 0) && (
           <div className="mb-2">
             <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -677,6 +733,23 @@ export function Sidebar({
         )}
         {otherSpaces.map(renderSpaceRow)}
       </div>
+
+      {showLockDialog && (
+        <ChatLockDialog
+          mode="reveal"
+          codes={pendingHere}
+          onClose={() => setShowLockDialog(false)}
+        />
+      )}
+
+      {showLinkQr && (
+        <DeviceLinkModal
+          onClose={() => {
+            setShowLinkQr(false);
+            setShowRestore(false);
+          }}
+        />
+      )}
     </aside>
   );
 }

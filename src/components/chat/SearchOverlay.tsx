@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Hash, MessageSquare, Search, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { globalSearch, type Message, type Space } from "@/lib/heymama";
+import { isHiddenByLock, useChatLock } from "@/lib/chatLock";
 import {
   chatTitleFor,
   openDirectChat,
@@ -73,9 +74,16 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
 
   const q = query.trim().toLowerCase();
   const active = q.length >= 2;
+  // Chat Lock: hidden chats surface nowhere — not as results, not as their
+  // messages — until their passcode is entered.
+  const chatLockState = useChatLock();
   const matchedSpaces = active
     ? spaces
-        .filter((s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
+        .filter(
+          (s) =>
+            !isHiddenByLock(chatLockState, s.code) &&
+            (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)),
+        )
         .slice(0, 5)
     : [];
   const matchedContacts = active
@@ -83,7 +91,13 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
         .filter((c) => c.nickname.toLowerCase().includes(q) || c.id.toLowerCase().includes(q))
         .slice(0, 5)
     : [];
-  const messageHits = active ? (results ?? []) : [];
+  const spaceCodeById = new Map(spaces.map((s) => [s.id, s.code]));
+  const messageHits = active
+    ? (results ?? []).filter((m) => {
+        const code = spaceCodeById.get(m.spaceId);
+        return code === undefined || !isHiddenByLock(chatLockState, code);
+      })
+    : [];
   const nothingYet =
     active && !loading && !matchedSpaces.length && !matchedContacts.length && !messageHits.length;
 

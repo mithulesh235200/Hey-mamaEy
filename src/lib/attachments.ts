@@ -23,9 +23,18 @@ function randomId(): string {
 }
 
 /**
- * Uploads a blob to the space-media bucket. Returns the public URL,
- * or null when the file is rejected by safety validation or Storage is
- * unavailable (caller should use base64 fallback ONLY for validated files).
+ * Upload outcome. `rejected` (safety validation refused the bytes) must never
+ * be mistaken for `storage` (bucket unreachable): only the second one may fall
+ * back to an inline base64 copy in the message row.
+ */
+export type UploadResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: "rejected"; error: string }
+  | { ok: false; reason: "storage" };
+
+/**
+ * Uploads a blob to the space-media bucket. Returns the public URL, or a
+ * reason when it could not be stored.
  *
  * Defense in depth: the file is re-validated here (extension + MIME +
  * magic bytes) and stored with the CANONICAL mime — never the raw
@@ -37,20 +46,21 @@ export async function uploadAttachment(
   blob: Blob,
   fileName: string,
   mimeType: string,
-): Promise<string | null> {
+): Promise<UploadResult> {
   try {
     const verdict = await validateUserFile(blob, fileName, mimeType);
-    if (!verdict.ok) return null;
+    if (!verdict.ok) return { ok: false, reason: "rejected", error: verdict.error };
     const safeCode = spaceCode.replace(/[^0-9a-zA-Z-]/g, "") || "shared";
     const path = `${safeCode}/${randomId()}-${sanitizeFileName(verdict.safeName)}`;
     const { error } = await supabase.storage
       .from(BUCKET)
       .upload(path, blob, { contentType: verdict.mime, upsert: false });
-    if (error) return null;
+    if (error) return { ok: false, reason: "storage" };
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-    return data.publicUrl || null;
+    if (!data.publicUrl) return { ok: false, reason: "storage" };
+    return { ok: true, url: data.publicUrl };
   } catch {
-    return null;
+    return { ok: false, reason: "storage" };
   }
 }
 
@@ -82,6 +92,18 @@ function decodeDataUrl(dataUrl: string): Blob | null {
   }
 }
 
+/**
+ * MIME declared by a `data:` URL header, or null when the string isn't one.
+ * Used to trust the payload over the picker's claim after the composer
+ * re-encodes an image (big photos become JPEG regardless of their extension).
+ */
+export function dataUrlMimeType(dataUrl: string): string | null {
+  if (!dataUrl.startsWith("data:")) return null;
+  const comma = dataUrl.indexOf(",");
+  if (comma < 5) return null;
+  return dataUrl.slice(5, comma).split(";")[0]?.trim().toLowerCase() || null;
+}
+
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob | null> {
   if (dataUrl.startsWith("data:")) {
     const local = decodeDataUrl(dataUrl);
@@ -100,6 +122,10 @@ function sanitizeDownloadName(name: string, fallback: string): string {
   const clean = (name || "").split(/[\\/]/).pop()?.trim() || fallback;
   return clean.slice(0, 120) || fallback;
 }
+
+/** Reported when a "successful" transfer actually carried no bytes. */
+const EMPTY_DOWNLOAD_ERROR =
+  "That file came back with 0 bytes — it may not have finished uploading. Ask for it to be re-sent.";
 
 function triggerBlobDownload(blob: Blob, fileName: string): void {
   const objectUrl = URL.createObjectURL(blob);
@@ -194,6 +220,9 @@ export async function saveAttachmentToDevice(
       if (!blob) {
         return { ok: false, error: "This file's data is damaged — ask for it to be re-sent" };
       }
+      // Never report "Saved" for a zero-byte file — the user would only
+      // discover the empty download later, with no clue why.
+      if (blob.size === 0) return { ok: false, error: EMPTY_DOWNLOAD_ERROR };
       triggerBlobDownload(blob, safeName);
       return { ok: true };
     }
@@ -201,7 +230,7 @@ export async function saveAttachmentToDevice(
     // Blob URLs created locally (P2P transfers, voice-note previews).
     if (url.startsWith("blob:")) {
       const blob = await dataUrlToBlob(url);
-      if (blob) {
+      if (blob && blob.size > 0) {
         triggerBlobDownload(blob, safeName);
         return { ok: true };
       }
@@ -214,6 +243,9 @@ export async function saveAttachmentToDevice(
     // then save as a same-origin blob so the browser honours the filename.
     const res = await fetchBytes(url);
     const blob = await res.blob();
+    // A 200 with an empty body means the object was pruned mid-flight or the
+    // upload never finished — say so instead of writing an empty file.
+    if (blob.size === 0) return { ok: false, error: EMPTY_DOWNLOAD_ERROR };
 
     // On phones only, prefer the system share sheet so the user can
     // explicitly "Save to Files / Photos". Desktop skips this entirely —

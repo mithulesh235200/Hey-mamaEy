@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { MobileHome, type MobileTab } from "@/components/chat/MobileHome";
+import { LockScreen } from "@/components/chat/LockScreen";
+import { ChatLockGate } from "@/components/chat/ChatLockGate";
 import { SearchOverlay } from "@/components/chat/SearchOverlay";
 import { Sidebar } from "@/components/chat/Sidebar";
 import {
@@ -18,7 +20,9 @@ import {
   withoutHidden,
   type Message,
 } from "@/lib/heymama";
-import { flushPushToken, initPushNotifications } from "@/lib/push";
+import { needsAppLock } from "@/lib/appLock";
+import { isHiddenByLock, useChatLock } from "@/lib/chatLock";
+import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 
 const ChatPanel = lazy(() =>
@@ -57,13 +61,21 @@ export const Route = createFileRoute("/")({
 function Index() {
   const state = useChatState();
   // NOTE: hydrate() is intentionally NOT called during render — it schedules
-  // timers and writes localStorage. The mount effect below is its only caller.
+  // timers and writes localStorage. The [lockState] effect below is its only
+  // caller, and only once the lock screen (if any) has been satisfied.
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("spaces");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileQuickBar, setMobileQuickBar] = useState(true);
+  // App lock: "unknown" until the first client effect decides (the server
+  // can't know, and the first client render must match the SSR HTML — both
+  // show the generic splash), then "locked" (passcode screen) or
+  // "unlocked" (normal boot → hydrate).
+  const [lockState, setLockState] = useState<"unknown" | "locked" | "unlocked">("unknown");
+  const lockRef = useRef(lockState);
+  lockRef.current = lockState;
   const backState = useRef({
     activeSpace: false,
     mobileOpen: false,
@@ -74,6 +86,11 @@ function Index() {
     () => state.spaces.find((s) => s.id === state.activeSpaceId) ?? null,
     [state.spaces, state.activeSpaceId],
   );
+  // Chat Lock: a locked, unauthenticated Space renders the passcode gate
+  // instead of the chat — this covers every way a chat can open (list tap,
+  // search jump, contact DM, deep link), not just the sidebar.
+  const chatLockState = useChatLock();
+  const activeSpaceLocked = activeSpace !== null && isHiddenByLock(chatLockState, activeSpace.code);
   // Messages the user deleted for themselves never render anywhere, and
   // messages past their Space's auto-destruct window are hidden everywhere
   // (client-side mirror of the server-side prune).
@@ -97,8 +114,20 @@ function Index() {
     };
   });
 
+  // Decide the lock state once on the client (see SSR note above).
   useEffect(() => {
+    setLockState(needsAppLock() ? "locked" : "unlocked");
+  }, []);
+
+  // The only hydrate() call in the app: fires when there is no lock, or as
+  // soon as the lock screen is satisfied. Never before — hydrate() loads
+  // the real identity, which the lock screen must not reveal.
+  useEffect(() => {
+    if (lockState !== "unlocked") return;
     hydrate();
+  }, [lockState]);
+
+  useEffect(() => {
     const settingsPreloadTimer = window.setTimeout(() => {
       void import("@/components/chat/SettingsModal");
     }, 300);
@@ -134,7 +163,15 @@ function Index() {
 
   // Background push notifications: native FCM flow, or silent Web Push
   // re-subscribe on web/PWA (no-op until the user enables them in Settings).
+  // While the lock screen is up we go the other way and PAUSE push, so a
+  // notification preview can never reveal real messages over a locked (or
+  // duress) app; the normal path resumes it right after unlock.
   useEffect(() => {
+    if (lockState === "unknown") return;
+    if (lockState === "locked") {
+      void suppressPushForLock();
+      return;
+    }
     void initPushNotifications({
       getUserId: () => userIdRef.current,
       onOpenSpace: (code) => {
@@ -159,7 +196,7 @@ function Index() {
         toast.info(title, { description: body || code });
       },
     });
-  }, []);
+  }, [lockState]);
 
   useEffect(() => {
     if (state.userId) void flushPushToken(state.userId);
@@ -168,8 +205,10 @@ function Index() {
   // Stranger message requests: poll the inbox (and on reconnect) so the
   // People → Requests queue stays live, and announce genuinely new arrivals.
   // Requests from saved contacts are auto-accepted inside refreshDmRequests
-  // before we see them, so they never toast here.
+  // before we see them, so they never toast here. Skipped while the lock
+  // screen is up — no network chatter, no request toasts over the lock.
   useEffect(() => {
+    if (lockState !== "unlocked") return;
     const known = new Set(dmRequestStore.get().map((r) => r.requester));
     const poll = () => {
       void refreshDmRequests(true).then((list) => {
@@ -316,21 +355,31 @@ function Index() {
       </div>
 
       {activeSpace ? (
-        <Suspense fallback={<main className="flex-1 bg-background" aria-label="Loading chat" />}>
-          <ChatPanel
+        activeSpaceLocked ? (
+          <ChatLockGate
             space={activeSpace}
-            messages={activeMessages}
-            userId={state.userId}
-            displayName={state.displayName}
-            onForward={setForwarding}
             onOpenSidebar={() => {
               setMobileTab("spaces");
               setMobileOpen(true);
             }}
-            mobileQuickBar={false}
-            jumpMessageId={state.jumpToMessageId}
           />
-        </Suspense>
+        ) : (
+          <Suspense fallback={<main className="flex-1 bg-background" aria-label="Loading chat" />}>
+            <ChatPanel
+              space={activeSpace}
+              messages={activeMessages}
+              userId={state.userId}
+              displayName={state.displayName}
+              onForward={setForwarding}
+              onOpenSidebar={() => {
+                setMobileTab("spaces");
+                setMobileOpen(true);
+              }}
+              mobileQuickBar={false}
+              jumpMessageId={state.jumpToMessageId}
+            />
+          </Suspense>
+        )
       ) : (
         <WelcomePanel
           onOpenSidebar={() => {

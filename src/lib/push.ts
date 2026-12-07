@@ -132,6 +132,33 @@ export async function disableWebPush(): Promise<void> {
   }
 }
 
+/**
+ * App-lock screen is up: pause background push so a notification preview
+ * can't reveal real messages over a locked (or duress) app. Web: drop the
+ * browser subscription — the push service stops delivering, so the service
+ * worker shows nothing. Native: unregister from FCM (the stored token key
+ * is untouched; the normal init path re-registers after unlock).
+ */
+export async function suppressPushForLock(): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const { PushNotifications } = await import("@capacitor/push-notifications");
+      await PushNotifications.unregister();
+    } catch {
+      /* plugin missing — nothing registered in the first place */
+    }
+    return;
+  }
+  if (!isWebPushSupported()) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription) await subscription.unsubscribe();
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Registers for push. Native: full FCM flow. Web: re-subscribes silently
  *  when permission was already granted AND the user hasn't opted out. */
 export async function initPushNotifications(handlers: PushHandlers): Promise<void> {

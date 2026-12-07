@@ -151,6 +151,32 @@ function normalizeMime(mime: string): string {
   return (mime || "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
 
+/** Canonical extension for a MIME type (first rule that accepts it). */
+function extensionForMime(mime: string): string | null {
+  const target = normalizeMime(mime);
+  if (!target) return null;
+  for (const [ext, rule] of Object.entries(EXT_RULES)) {
+    if (rule.mimes.includes(target)) return ext;
+  }
+  return null;
+}
+
+/**
+ * Re-points a file name at the extension matching `mime`.
+ *
+ * Needed because the composer re-encodes images over 800 KB to JPEG: keeping
+ * the original `.png` name makes the magic-byte check fail on upload, which
+ * silently downgrades a perfectly good photo to a huge inline copy in the
+ * message row instead of a Storage object.
+ */
+export function withMimeExtension(fileName: string, mime: string): string {
+  const ext = extensionForMime(mime);
+  if (!ext) return fileName;
+  const dot = fileName.lastIndexOf(".");
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+  return `${base}.${ext}`;
+}
+
 async function readHead(file: Blob, bytes: number): Promise<Uint8Array> {
   const buf = await file.slice(0, bytes).arrayBuffer();
   return new Uint8Array(buf);
@@ -238,8 +264,38 @@ export async function validateUserFile(
   fileName: string,
   claimedType = "",
 ): Promise<FileVerdict> {
-  const size = file.size ?? 0;
-  if (!size || size <= 0) return { ok: false, error: "That file is empty." };
+  let size = file.size ?? 0;
+  if (!size || size <= 0) {
+    // `File.size` is only metadata and can transiently read 0: a cloud
+    // placeholder that hasn't hydrated, a file another app is still writing,
+    // or a handle the picker handed out before the OS materialised it. Confirm
+    // against the actual bytes before refusing — a genuinely empty file reads
+    // 0 bytes here too, and the read is bounded so a huge file can't be
+    // pulled into memory just to be measured.
+    try {
+      const probe = await file.slice(0, MAX_UPLOAD_BYTES + 1).arrayBuffer();
+      if (probe.byteLength === 0) {
+        return {
+          ok: false,
+          error:
+            "That file is empty (0 bytes). If it is still downloading or syncing, wait for it to finish, then pick it again.",
+        };
+      }
+      if (probe.byteLength > MAX_UPLOAD_BYTES) {
+        return {
+          ok: false,
+          error: `File is too large. Keep uploads under ${formatUploadBytes(MAX_UPLOAD_BYTES)}.`,
+        };
+      }
+      // Metadata was stale but the content is there — validate the real size.
+      size = probe.byteLength;
+    } catch {
+      return {
+        ok: false,
+        error: "Couldn't read that file — it may still be syncing or was moved. Pick it again.",
+      };
+    }
+  }
   if (size > MAX_UPLOAD_BYTES) {
     return {
       ok: false,
