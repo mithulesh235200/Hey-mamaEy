@@ -60,9 +60,28 @@ import {
 import { ScanLinkModal } from "./ScanLinkModal";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  listLinkedDevices,
+  logoutThisLinkedDevice,
+  readLinkedDeviceFlag,
+  revokeLinkedDevice,
+  type LinkedDeviceFlag,
+  type LinkedDeviceRow,
+} from "@/lib/linkedDevices";
 
 export type { Accent, Theme };
 export type Density = "comfortable" | "compact";
+
+/** "just now" / "5m ago" / "2h ago" / "3d ago" for the linked-devices list. */
+function lastActiveLabel(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 60_000) return "just now";
+  const m = Math.floor(ms / 60_000);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
 
 interface SettingsModalProps {
   open: boolean;
@@ -144,6 +163,65 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   // desktop never gets a camera scanner. Native builds are always phones.
   const isMobile = useIsMobile();
   const canScan = Capacitor.isNativePlatform() || isMobile;
+
+  const [linkedDevices, setLinkedDevices] = useState<LinkedDeviceRow[]>([]);
+  const [linkedLoading, setLinkedLoading] = useState(false);
+  const [linkedFlag, setLinkedFlag] = useState<LinkedDeviceFlag | null>(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [confirmSelfLogout, setConfirmSelfLogout] = useState(false);
+
+  // Linked-devices list (the phone's view): refresh whenever settings opens.
+  useEffect(() => {
+    if (!open) return;
+    setLinkedFlag(readLinkedDeviceFlag());
+    let alive = true;
+    setLinkedLoading(true);
+    listLinkedDevices()
+      .then((rows) => {
+        if (alive) setLinkedDevices(rows);
+      })
+      .catch(() => {
+        if (alive) setLinkedDevices([]);
+      })
+      .finally(() => {
+        if (alive) setLinkedLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const handleRevokeLinked = async (device: LinkedDeviceRow) => {
+    // Two-step confirm — a stray tap must not sign out your computer.
+    if (confirmRevokeId !== device.device_id) {
+      setConfirmRevokeId(device.device_id);
+      return;
+    }
+    setConfirmRevokeId(null);
+    const ok = await revokeLinkedDevice(device.device_id);
+    if (ok) {
+      setLinkedDevices((rows) => rows.filter((r) => r.device_id !== device.device_id));
+      toast.success("Device logged out", {
+        description: `${device.device_name} no longer has access.`,
+      });
+    } else {
+      toast.error("Couldn't log out that device", {
+        description: "Check your connection and try again.",
+      });
+    }
+  };
+
+  const handleSelfLogout = async () => {
+    if (!confirmSelfLogout) {
+      setConfirmSelfLogout(true);
+      return;
+    }
+    await logoutThisLinkedDevice();
+    toast.success("Signed out", {
+      description: "This device no longer has access to your chats.",
+    });
+    onClose();
+  };
 
   /**
    * Entry point for BOTH reveal buttons. The key never enters the DOM until
@@ -1149,6 +1227,59 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   </div>
                 )}
 
+                {/* LINKED DEVICES — remote logout for QR-linked computers */}
+                <div className="border-t border-border pt-5">
+                  <h3 className="text-sm font-bold text-foreground">Linked devices</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Computers you linked with a QR code. Log them out anytime.
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {linkedLoading && (
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span
+                          className="size-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary"
+                          role="status"
+                          aria-label="Loading linked devices"
+                        />
+                        Loading…
+                      </div>
+                    )}
+                    {!linkedLoading && linkedDevices.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-border p-3 text-[11px] leading-relaxed text-muted-foreground">
+                        No linked devices yet — open the app on your computer, choose "Show QR
+                        Code", then scan it here.
+                      </p>
+                    )}
+                    {!linkedLoading &&
+                      linkedDevices.map((device) => (
+                        <div
+                          key={device.device_id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-foreground">
+                              {device.device_name}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              Last active {lastActiveLabel(device.last_seen_at)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleRevokeLinked(device)}
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                              confirmRevokeId === device.device_id
+                                ? "bg-destructive text-destructive-foreground"
+                                : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                            }`}
+                          >
+                            {confirmRevokeId === device.device_id ? "Tap to confirm" : "Log out"}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
                 <div className="border-t border-border pt-4">
                   <button
                     onClick={handleRegenerateId}
@@ -1157,6 +1288,33 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <RefreshCw className="size-4" /> Regenerate Random Identity
                   </button>
                 </div>
+
+                {/* THIS DEVICE IS LINKED — local logout for the QR-linked computer */}
+                {linkedFlag && (
+                  <div className="border-t border-border pt-4">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3.5 bg-muted/20">
+                      <div className="pr-3">
+                        <p className="text-xs font-semibold text-foreground">
+                          This device is linked
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Signed in by QR scan. Logging out removes its access to your chats.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleSelfLogout()}
+                        className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors ${
+                          confirmSelfLogout
+                            ? "bg-destructive text-destructive-foreground"
+                            : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                        }`}
+                      >
+                        {confirmSelfLogout ? "Confirm" : "Log out"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* SHARED-DEVICE SAFETY */}
                 <div className="border-t border-border pt-4 space-y-3">

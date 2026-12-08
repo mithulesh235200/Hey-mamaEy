@@ -496,6 +496,32 @@ export type Database = {
         Args: { p_link_id: string; p_payload: string };
         Returns: string;
       };
+      register_linked_device: {
+        Args: {
+          p_device_id: string;
+          p_device_name: string;
+          p_owner_hash: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
+      list_linked_devices: {
+        Args: { p_owner_hash: string; p_user_id: string };
+        Returns: {
+          created_at: string;
+          device_id: string;
+          device_name: string;
+          last_seen_at: string;
+        }[];
+      };
+      revoke_linked_device: {
+        Args: { p_device_id: string; p_owner_hash: string; p_user_id: string };
+        Returns: boolean;
+      };
+      check_linked_device: {
+        Args: { p_device_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

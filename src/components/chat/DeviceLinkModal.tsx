@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { QrCode, X } from "lucide-react";
 import { toast } from "sonner";
 import { createDeviceLink, DeviceLinkError, type DeviceLinkSession } from "@/lib/deviceLink";
+import { registerLinkedDevice } from "@/lib/linkedDevices";
 import { restoreFromPermanentKey } from "@/lib/heymama";
 
 type Props = {
@@ -66,6 +67,11 @@ export function DeviceLinkModal({ onClose }: Props) {
         const result = await restoreFromPermanentKey(key, token);
         if (!alive) return;
         if (result.success) {
+          // Register this computer as a linked device so the phone can log it
+          // out remotely (WhatsApp-style). Non-fatal: if registration fails the
+          // restore still stands, the device just won't be remotely manageable.
+          await registerLinkedDevice();
+          if (!alive) return;
           toast.success("Device linked", { description: result.message });
           onClose();
         } else {

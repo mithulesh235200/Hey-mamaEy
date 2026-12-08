@@ -24,6 +24,7 @@ import { needsAppLock } from "@/lib/appLock";
 import { isHiddenByLock, useChatLock } from "@/lib/chatLock";
 import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
+import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -69,6 +70,9 @@ function Index() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileQuickBar, setMobileQuickBar] = useState(true);
+  // QR-linked computers heartbeat every 30s; when the phone logs one out,
+  // the next tick wipes this device's identity (see linkedDevices.ts).
+  useLinkedDeviceRevocation(state.userId);
   // App lock: "unknown" until the first client effect decides (the server
   // can't know, and the first client render must match the SSR HTML — both
   // show the generic splash), then "locked" (passcode screen) or
