@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Copy,
   Hash,
@@ -35,7 +35,17 @@ import {
 } from "@/lib/heymama";
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
+import {
+  buildFilterIndex,
+  chatFilterLabel,
+  filterCounts,
+  loadChatFilter,
+  saveChatFilter,
+  spacePassesFilter,
+  type ChatFilterId,
+} from "@/lib/chatFilters";
 import { ChatLockDialog } from "./ChatLockDialog";
+import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
@@ -257,7 +267,23 @@ export function Sidebar({
   const chatLockState = useChatLock();
   const pendingCodes = pendingLocks(chatLockState);
   const hiddenCodes = new Set(pendingCodes);
-  const visibleSpaces = spaces.filter((s) => !hiddenCodes.has(s.code));
+  // Chat list filter (All / Unread / Photos / Links) — persists across reloads.
+  const [chatFilter, setChatFilter] = useState<ChatFilterId>(() =>
+    typeof window === "undefined" ? "all" : loadChatFilter(),
+  );
+  const handleFilterChange = (filter: ChatFilterId) => {
+    setChatFilter(filter);
+    saveChatFilter(filter);
+  };
+  // One pass over messages → space id sets; recomputed only when the message
+  // list or read markers actually change.
+  const filterIndex = useMemo(
+    () => buildFilterIndex(messages, userId, chatState.readTimestamps),
+    [messages, userId, chatState.readTimestamps],
+  );
+  const baseSpaces = spaces.filter((s) => !hiddenCodes.has(s.code));
+  const chipCounts = filterCounts(baseSpaces, filterIndex);
+  const visibleSpaces = baseSpaces.filter((s) => spacePassesFilter(s.id, chatFilter, filterIndex));
   const pinnedSet = new Set(chatState.pinnedCodes);
   const pinnedSpaces = visibleSpaces.filter((s) => pinnedSet.has(s.code));
   const shownCodes = new Set(pinnedSpaces.map((s) => s.code));
@@ -699,9 +725,22 @@ export function Sidebar({
       <People userId={userId} variant="desktop" onDone={onNavigate} />
 
       <div className="thin-scroll flex-1 overflow-y-auto p-2">
+        {spaces.length > 0 && (
+          <FilterChips
+            value={chatFilter}
+            onChange={handleFilterChange}
+            counts={chipCounts}
+            className="mb-2 px-1"
+          />
+        )}
         {spaces.length === 0 && (
           <p className="px-2 py-6 text-center text-xs text-muted-foreground">
             No Spaces yet. Create one or join with a Space Number.
+          </p>
+        )}
+        {spaces.length > 0 && visibleSpaces.length === 0 && pendingHere.length === 0 && (
+          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+            No chats match the “{chatFilterLabel(chatFilter)}” filter.
           </p>
         )}
         {pendingHere.length > 0 && (

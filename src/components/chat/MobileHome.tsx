@@ -29,7 +29,17 @@ import {
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
+import {
+  buildFilterIndex,
+  chatFilterLabel,
+  filterCounts,
+  loadChatFilter,
+  saveChatFilter,
+  spacePassesFilter,
+  type ChatFilterId,
+} from "@/lib/chatFilters";
 import { ChatLockDialog } from "./ChatLockDialog";
+import { FilterChips } from "./FilterChips";
 import { People } from "./People";
 
 type MobileHomeProps = {
@@ -93,21 +103,41 @@ export function MobileHome({
     [spaces, hiddenCodes],
   );
 
+  // Chat list filter (All / Unread / Photos / Links) — same choice and
+  // storage as the desktop sidebar, so switching layouts keeps it.
+  const [chatFilter, setChatFilter] = useState<ChatFilterId>(() =>
+    typeof window === "undefined" ? "all" : loadChatFilter(),
+  );
+  const handleFilterChange = (filter: ChatFilterId) => {
+    setChatFilter(filter);
+    saveChatFilter(filter);
+  };
+  const filterIndex = useMemo(
+    () => buildFilterIndex(messages, userId, readTimestamps),
+    [messages, userId, readTimestamps],
+  );
+  const visibleSpaces = useMemo(
+    () => spaces.filter((space) => !hiddenCodes.has(space.code)),
+    [spaces, hiddenCodes],
+  );
+  const chipCounts = useMemo(
+    () => filterCounts(visibleSpaces, filterIndex),
+    [visibleSpaces, filterIndex],
+  );
+
   const filteredSpaces = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
     const matches = value
-      ? spaces.filter(
-          (space) =>
-            !hiddenCodes.has(space.code) &&
-            `${chatTitleFor(space, contacts)} ${space.name} ${space.code}`
-              .toLocaleLowerCase()
-              .includes(value),
+      ? visibleSpaces.filter((space) =>
+          `${chatTitleFor(space, contacts)} ${space.name} ${space.code}`
+            .toLocaleLowerCase()
+            .includes(value),
         )
-      : spaces.filter((space) => !hiddenCodes.has(space.code));
-    return [...matches].sort(
-      (a, b) => Number(pinnedSet.has(b.code)) - Number(pinnedSet.has(a.code)),
-    );
-  }, [query, spaces, hiddenCodes, pinnedSet, contacts]);
+      : visibleSpaces;
+    return matches
+      .filter((space) => spacePassesFilter(space.id, chatFilter, filterIndex))
+      .sort((a, b) => Number(pinnedSet.has(b.code)) - Number(pinnedSet.has(a.code)));
+  }, [query, visibleSpaces, pinnedSet, contacts, chatFilter, filterIndex]);
 
   const saveName = () => {
     const value = editingName.trim();
@@ -428,6 +458,15 @@ export function MobileHome({
                 )}
               </div>
 
+              {spaces.length > 0 && (
+                <FilterChips
+                  value={chatFilter}
+                  onChange={handleFilterChange}
+                  counts={chipCounts}
+                  className="mb-3"
+                />
+              )}
+
               {filteredSpaces.length || pendingHere.length ? (
                 <div className="mobile-space-list">
                   {pendingHere.length > 0 && (
@@ -490,11 +529,19 @@ export function MobileHome({
                   <div className="mobile-empty-icon">
                     <MessageCircle className="size-6" aria-hidden="true" />
                   </div>
-                  <h3>{query ? "No matching spaces" : "Your spaces will appear here"}</h3>
+                  <h3>
+                    {query
+                      ? "No matching spaces"
+                      : chatFilter !== "all"
+                        ? `No “${chatFilterLabel(chatFilter)}” chats`
+                        : "Your spaces will appear here"}
+                  </h3>
                   <p>
                     {query
                       ? "Try another name or code."
-                      : "Create a space and share its code, or join someone with their code."}
+                      : chatFilter !== "all"
+                        ? "Pick another filter to see more chats."
+                        : "Create a space and share its code, or join someone with their code."}
                   </p>
                 </div>
               )}
