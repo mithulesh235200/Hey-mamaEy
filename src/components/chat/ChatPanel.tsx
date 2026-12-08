@@ -110,6 +110,7 @@ import {
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
 import { ChatLockDialog } from "./ChatLockDialog";
+import { MessageInfoDialog } from "./MessageInfoDialog";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -394,6 +395,8 @@ export function ChatPanel({
   });
   const [showStarredModal, setShowStarredModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  // Message Info (read receipts) — the message whose "Read by" list is open.
+  const [infoMessage, setInfoMessage] = useState<Message | null>(null);
   const [showDeleteSpaceModal, setShowDeleteSpaceModal] = useState(false);
   const [deleteSpaceMode, setDeleteSpaceMode] = useState<"me" | "everyone">("me");
   const [deletingSpace, setDeletingSpace] = useState(false);
@@ -2925,6 +2928,7 @@ export function ChatPanel({
             selected={selectedIds.has(m.id)}
             onToggleSelect={handleToggleSelect}
             onStartSelect={handleStartSelect}
+            onShowInfo={setInfoMessage}
             swipeable
           />
         ))}
@@ -3564,6 +3568,16 @@ export function ChatPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Message Info — read receipts for your own message (polls live). */}
+      {infoMessage && spaceCode && (
+        <MessageInfoDialog
+          message={infoMessage}
+          spaceCode={spaceCode}
+          namesById={memberNamesById}
+          onClose={() => setInfoMessage(null)}
+        />
       )}
 
       {/* Starred Messages Modal */}

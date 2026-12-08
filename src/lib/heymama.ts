@@ -2988,6 +2988,37 @@ export async function markSpaceMessagesRead(spaceCode: string, readerId: string)
   return !error;
 }
 
+/**
+ * Per-member read times for ONE message (the Message Info dialog polls this
+ * while open — the message list poll only streams rows newer than the last
+ * fetch, so old messages' receipts would never refresh through it).
+ * Sorted oldest-first; empty on any error (the dialog then shows
+ * "Not read yet" rather than failing loudly).
+ */
+export async function fetchMessageReadBy(
+  spaceCode: string,
+  messageId: string,
+): Promise<Array<{ readerId: string; readAt: number }>> {
+  try {
+    const { getRoomPassword, hashRoomPassword } = await import("./roomCrypto");
+    const pw = getRoomPassword(spaceCode).trim();
+    const pwHash = pw ? await hashRoomPassword(pw) : null;
+    const { data, error } = await supabase.rpc("get_message_read_by", {
+      p_code: spaceCode,
+      p_message_id: messageId,
+      ...(pwHash !== null && { p_password_hash: pwHash }),
+    });
+    if (error) return [];
+    const rows = (data ?? []) as Array<{ reader_id: string; read_at: string }>;
+    return rows
+      .map((row) => ({ readerId: row.reader_id, readAt: new Date(row.read_at).getTime() }))
+      .filter((row) => Boolean(row.readerId) && Number.isFinite(row.readAt))
+      .sort((a, b) => a.readAt - b.readAt);
+  } catch {
+    return [];
+  }
+}
+
 export function getUnreadCount(
   spaceId: string,
   messages: Message[],

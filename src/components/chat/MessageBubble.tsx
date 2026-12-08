@@ -8,6 +8,7 @@ import {
   EyeOff,
   FileText,
   Forward,
+  Info,
   MoreVertical,
   Pencil,
   Pin,
@@ -162,6 +163,7 @@ export function MessageBubble({
   selected,
   onToggleSelect,
   onStartSelect,
+  onShowInfo,
   swipeable,
 }: {
   message: Message;
@@ -195,6 +197,11 @@ export function MessageBubble({
   onToggleSelect?: (m: Message) => void;
   /** Menu → "Select": starts a fresh selection with this message. */
   onStartSelect?: (m: Message) => void;
+  /**
+   * Menu → "Message info" (own messages only): opens the read-receipt
+   * dialog. Main list only, like select — modals/threads keep their menus short.
+   */
+  onShowInfo?: (m: Message) => void;
   /**
    * Touch swipe gestures (main message list only): swipe right → reply,
    * swipe left → start a selection. Off in modals/threads where a swipe
@@ -911,6 +918,18 @@ export function MessageBubble({
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                 >
                   <ListChecks className="size-4 text-primary" /> Select
+                </button>
+              )}
+              {mine && onShowInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onShowInfo(message);
+                    setShowMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                >
+                  <Info className="size-4 text-sky-400" /> Message info
                 </button>
               )}
               {onOpenThread && (

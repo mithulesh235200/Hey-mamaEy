@@ -296,6 +296,10 @@ export type Database = {
         Args: { p_code: string; p_reader_id: string; p_password_hash?: string };
         Returns: number;
       };
+      get_message_read_by: {
+        Args: { p_code: string; p_message_id: string; p_password_hash?: string };
+        Returns: { reader_id: string; read_at: string }[];
+      };
       register_push_token: {
         Args: { p_platform?: string; p_token: string; p_user_id: string };
         Returns: boolean;
