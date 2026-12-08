@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
-import {
-  recoverWithAccessKey,
-  unlockApp,
-  validateLockPasscode,
-} from "@/lib/appLock";
+import { recoverWithAccessKey, unlockApp, validateLockPasscode } from "@/lib/appLock";
 
 type Props = {
   onUnlocked: () => void;
