@@ -4,6 +4,7 @@ import {
   Hash,
   LogOut,
   LockKeyhole,
+  Megaphone,
   Palette,
   Pin,
   Plus,
@@ -47,6 +48,7 @@ import {
 import { ChatLockDialog } from "./ChatLockDialog";
 import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
+import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
   ACCENTS,
@@ -103,6 +105,7 @@ export function Sidebar({
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const [showLockDialog, setShowLockDialog] = useState(false);
   const [showLinkQr, setShowLinkQr] = useState(false);
+  const [showBroadcast, setShowBroadcast] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
@@ -418,6 +421,15 @@ export function Sidebar({
               className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Search className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBroadcast(true)}
+              aria-label="New broadcast"
+              title="New broadcast"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Megaphone className="size-4" />
             </button>
             <button
               type="button"
@@ -792,6 +804,8 @@ export function Sidebar({
           }}
         />
       )}
+
+      {showBroadcast && <BroadcastDialog spaces={spaces} onClose={() => setShowBroadcast(false)} />}
     </aside>
   );
 }

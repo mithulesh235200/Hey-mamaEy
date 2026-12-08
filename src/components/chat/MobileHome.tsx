@@ -7,6 +7,7 @@ import {
   Hash,
   LockKeyhole,
   MessageCircle,
+  Megaphone,
   Plus,
   Search,
   Settings,
@@ -39,6 +40,7 @@ import {
   type ChatFilterId,
 } from "@/lib/chatFilters";
 import { ChatLockDialog } from "./ChatLockDialog";
+import { BroadcastDialog } from "./BroadcastDialog";
 import { FilterChips } from "./FilterChips";
 import { People } from "./People";
 
@@ -87,6 +89,7 @@ export function MobileHome({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [showLockDialog, setShowLockDialog] = useState(false);
+  const [showBroadcast, setShowBroadcast] = useState(false);
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
@@ -295,6 +298,15 @@ export function MobileHome({
             className="mobile-icon-button"
           >
             <Search className="size-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBroadcast(true)}
+            aria-label="New broadcast"
+            title="New broadcast"
+            className="mobile-icon-button"
+          >
+            <Megaphone className="size-5" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -652,6 +664,8 @@ export function MobileHome({
           <span>Settings</span>
         </button>
       </nav>
+
+      {showBroadcast && <BroadcastDialog spaces={spaces} onClose={() => setShowBroadcast(false)} />}
     </main>
   );
 }
