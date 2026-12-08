@@ -45,6 +45,7 @@ import {
   Smile,
   Reply,
   Trash2,
+  Forward,
   Bell,
   BellOff,
   EyeOff,
@@ -208,6 +209,7 @@ export function ChatPanel({
   userId,
   displayName,
   onForward,
+  onForwardMany,
   onOpenSidebar,
   mobileQuickBar,
   jumpMessageId,
@@ -217,6 +219,8 @@ export function ChatPanel({
   userId: string;
   displayName: string;
   onForward: (m: Message) => void;
+  /** Bulk select → Forward: hands the whole selection to the dialog. */
+  onForwardMany: (messages: Message[]) => void;
   onOpenSidebar: () => void;
   mobileQuickBar: boolean;
   /** Global-search jump target: reveal + flash this message id. */
@@ -230,6 +234,17 @@ export function ChatPanel({
   const chatTitle = space ? chatTitleFor(space, contacts) : "";
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
+
+  // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
+  // Forward / Delete for the whole selection. Mode is simply "something is
+  // selected", so an empty selection always exits the mode.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectMode = selectedIds.size > 0;
+  const selectedMessages = useMemo(
+    () => messages.filter((m) => selectedIds.has(m.id)),
+    [messages, selectedIds],
+  );
+  const [showBulkDeleteMenu, setShowBulkDeleteMenu] = useState(false);
 
   // Global-search jump: reveal + flash the message a result points at.
   // Retries across message loads (the target space may still be hydrating),
@@ -739,6 +754,78 @@ export function ChatPanel({
     );
   };
 
+  // --- Bulk select -------------------------------------------------------
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setShowBulkDeleteMenu(false);
+  };
+
+  const handleToggleSelect = (m: Message) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(m.id)) next.delete(m.id);
+      else next.add(m.id);
+      return next;
+    });
+  };
+
+  const handleStartSelect = (m: Message) => setSelectedIds(new Set([m.id]));
+
+  // Bulk "delete for me": hides every selected message on THIS device only
+  // (same rules as the single-message menu item, incl. unpin/unstar cleanup).
+  const handleBulkDeleteForMe = () => {
+    const ids = selectedMessages.map((m) => m.id);
+    if (ids.length === 0) return;
+    let removed = 0;
+    for (const id of ids) {
+      if (pinnedMessage?.id === id) setPinnedMessage(null);
+      if (hideMessageForMe(id)) removed += 1;
+    }
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.delete(id);
+      return next;
+    });
+    clearSelection();
+    toast.success(
+      removed > 0
+        ? `Deleted ${removed} message${removed === 1 ? "" : "s"} for you only — others can still see them`
+        : "Those messages were already deleted for you",
+    );
+  };
+
+  // Bulk "delete for everyone": only YOUR messages can be removed for all
+  // members; anything else in the selection is skipped (told to the user).
+  const handleBulkDeleteForEveryone = async () => {
+    const own = selectedMessages.filter((m) => m.authorId === userId && !m.queued);
+    setShowBulkDeleteMenu(false);
+    if (own.length === 0) {
+      toast.info("None of the selected messages are yours to delete for everyone");
+      return;
+    }
+    if (
+      !window.confirm(`Delete ${own.length} message${own.length === 1 ? "" : "s"} for everyone?`)
+    ) {
+      return;
+    }
+    let removed = 0;
+    for (const m of own) {
+      if (pinnedMessage?.id === m.id) setPinnedMessage(null);
+      if (await deleteMessage(m.id, m.spaceId)) removed += 1;
+    }
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      for (const m of own) next.delete(m.id);
+      return next;
+    });
+    clearSelection();
+    toast[removed > 0 ? "success" : "error"](
+      removed > 0
+        ? `Deleted ${removed} message${removed === 1 ? "" : "s"} for everyone`
+        : "Messages could not be deleted",
+    );
+  };
+
   // Server-backed reactions: the optimistic update happens inside
   // toggleSpaceReaction; a null result means the RPC failed.
   const handleToggleReaction = (message: Message, emoji: string) => {
@@ -878,6 +965,9 @@ export function ChatPanel({
     setSearchQuery("");
     setShowSearch(false);
     setRoomPasswordSettingInput("");
+    // Bulk selection never survives a Space switch.
+    setSelectedIds(new Set());
+    setShowBulkDeleteMenu(false);
     nearBottomRef.current = true;
     // Drop any in-flight scroll-up pagination state from the previous Space.
     setLoadingOlder(false);
@@ -901,6 +991,12 @@ export function ChatPanel({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Bulk select is a mode of its own: Escape leaves it before anything else.
+      if (selectMode) {
+        setSelectedIds(new Set());
+        setShowBulkDeleteMenu(false);
+        return;
+      }
       if (showSoundboard) return setShowSoundboard(false);
       if (activeThreadMessage) return setActiveThreadMessage(null);
       if (lightbox) {
@@ -925,6 +1021,7 @@ export function ChatPanel({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
+    selectMode,
     showSoundboard,
     activeThreadMessage,
     lightbox,
@@ -2631,6 +2728,71 @@ export function ChatPanel({
         onScroll={handleScroll}
         className="thin-scroll relative flex-1 space-y-3 overflow-y-auto p-4"
       >
+        {selectMode && (
+          <div className="sticky top-0 z-30 -mx-4 -mt-4 flex items-center gap-1 border-b border-border bg-background/95 px-4 py-2 shadow-md backdrop-blur-md animate-in fade-in duration-150">
+            <button
+              type="button"
+              onClick={clearSelection}
+              aria-label="Cancel selection"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+            <span role="status" className="flex-1 px-1 text-xs font-semibold">
+              {selectedIds.size} selected
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowBulkDeleteMenu(false);
+                onForwardMany(selectedMessages);
+              }}
+              disabled={selectedMessages.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary disabled:opacity-50"
+            >
+              <Forward className="size-3.5 text-emerald-400" /> Forward
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteMenu((v) => !v)}
+                aria-expanded={showBulkDeleteMenu}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <Trash2 className="size-3.5" /> Delete
+              </button>
+              {showBulkDeleteMenu && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-40 mt-1 w-64 rounded-2xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleBulkDeleteForMe}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+                  >
+                    <Trash2 className="size-4 text-muted-foreground" /> Delete for me
+                    <span className="ml-auto text-[10px] font-normal text-muted-foreground">
+                      only you
+                    </span>
+                  </button>
+                  {selectedMessages.some((m) => m.authorId === userId && !m.queued) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleBulkDeleteForEveryone()}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-4" /> Delete for everyone
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         {loadingOlder && (
           <p
             role="status"
@@ -2725,6 +2887,10 @@ export function ChatPanel({
               void handleDeleteForEveryone(message);
             }}
             onDeleteForMe={handleDeleteForMe}
+            selectMode={selectMode}
+            selected={selectedIds.has(m.id)}
+            onToggleSelect={handleToggleSelect}
+            onStartSelect={handleStartSelect}
           />
         ))}
         <div ref={bottomRef} />

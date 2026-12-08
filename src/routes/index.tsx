@@ -64,7 +64,9 @@ function Index() {
   // NOTE: hydrate() is intentionally NOT called during render — it schedules
   // timers and writes localStorage. The [lockState] effect below is its only
   // caller, and only once the lock screen (if any) has been satisfied.
-  const [forwarding, setForwarding] = useState<Message | null>(null);
+  // A forward target is a LIST: single ⋯ → Forward passes one message,
+  // bulk select passes the whole selection.
+  const [forwarding, setForwarding] = useState<Message[] | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("spaces");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -374,7 +376,8 @@ function Index() {
               messages={activeMessages}
               userId={state.userId}
               displayName={state.displayName}
-              onForward={setForwarding}
+              onForward={(m) => setForwarding([m])}
+              onForwardMany={setForwarding}
               onOpenSidebar={() => {
                 setMobileTab("spaces");
                 setMobileOpen(true);
@@ -418,7 +421,7 @@ function Index() {
       {forwarding && (
         <Suspense fallback={null}>
           <ForwardDialog
-            message={forwarding}
+            messages={forwarding}
             spaces={state.spaces}
             onClose={() => setForwarding(null)}
           />

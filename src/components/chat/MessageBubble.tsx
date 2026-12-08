@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Check,
   CheckCheck,
+  CircleCheck,
   Copy,
   Download,
   EyeOff,
@@ -18,6 +19,7 @@ import {
   Volume2,
   MapPin,
   ExternalLink,
+  ListChecks,
   MessageSquare,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -151,6 +153,10 @@ export function MessageBubble({
   onPollVote,
   currentUserId,
   onToggleReaction,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onStartSelect,
 }: {
   message: Message;
   mine: boolean;
@@ -173,12 +179,30 @@ export function MessageBubble({
   onPollVote?: (poll: Message, option: number) => void;
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
+  /**
+   * Bulk-select mode (WhatsApp-style long-press/⋯ → Select): the whole bubble
+   * becomes one tap target that toggles selection instead of opening the
+   * media/poll/reply interactions, and the hover action row is hidden.
+   */
+  selectMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (m: Message) => void;
+  /** Menu → "Select": starts a fresh selection with this message. */
+  onStartSelect?: (m: Message) => void;
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [saving, setSaving] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
+
+  // Entering bulk-select closes any per-bubble popup so no menu or reaction
+  // picker lingers behind the selection overlay.
+  useEffect(() => {
+    if (!selectMode) return;
+    setShowMenu(false);
+    setShowReactions(false);
+  }, [selectMode]);
 
   // Clicking Reply or anywhere else inside the chat panel must not leave a
   // stale per-message popup open. Close on outside click / Escape.
@@ -636,13 +660,39 @@ export function MessageBubble({
               </span>
             )}
           </div>
+
+          {/* Bulk select: one full-bubble tap target so media, polls and the
+              reply/react row can't fire while choosing messages. */}
+          {selectMode && (
+            <button
+              type="button"
+              onClick={() => onToggleSelect?.(message)}
+              aria-pressed={selected ?? false}
+              aria-label={selected ? "Deselect message" : "Select message"}
+              className={`absolute inset-0 z-20 rounded-2xl transition-colors ${
+                selected ? "bg-primary/15 ring-2 ring-primary" : "bg-foreground/5"
+              }`}
+            >
+              <span
+                className={`absolute -left-2 -top-2 flex size-5 items-center justify-center rounded-full border-2 shadow-sm ${
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-muted-foreground/70 bg-background text-transparent"
+                }`}
+              >
+                <CircleCheck className="size-3.5" />
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Message Actions: below the bubble on mobile (so the bubble keeps its
             full width like WhatsApp), inline on hover for desktop. */}
         <div
           ref={actionsRef}
-          className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex flex-wrap items-center gap-0.5 relative shrink-0 max-w-full [&>button]:min-h-9 [&>button]:min-w-9 ${
+          className={`opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity ${
+            selectMode ? "hidden" : "flex"
+          } flex-wrap items-center gap-0.5 relative shrink-0 max-w-full [&>button]:min-h-9 [&>button]:min-w-9 ${
             mine ? "self-end" : "self-start"
           }`}
         >
@@ -757,6 +807,18 @@ export function MessageBubble({
               >
                 <Reply className="size-4 text-sky-400" /> Reply quote
               </button>
+              {onStartSelect && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSelect(message);
+                    setShowMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                >
+                  <ListChecks className="size-4 text-primary" /> Select
+                </button>
+              )}
               {onOpenThread && (
                 <button
                   type="button"

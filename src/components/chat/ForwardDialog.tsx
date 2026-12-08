@@ -5,11 +5,12 @@ import { forwardMessage, type Message, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 
 export function ForwardDialog({
-  message,
+  messages,
   spaces,
   onClose,
 }: {
-  message: Message | null;
+  /** One message (⋯ → Forward) or a whole bulk selection. */
+  messages: Message[] | null;
   spaces: Space[];
   onClose: () => void;
 }) {
@@ -18,16 +19,21 @@ export function ForwardDialog({
 
   // Escape closes the dialog — the only modal in the app that lacked it.
   useEffect(() => {
-    if (!message) return;
+    if (!messages) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [message, onClose]);
+  }, [messages, onClose]);
 
-  if (!message) return null;
-  const forwardable = !(message.locked || message.text?.startsWith("__enc1__."));
+  if (!messages || messages.length === 0) return null;
+
+  // Locked / still-encrypted messages have nothing forwardable in them —
+  // skip them rather than failing the whole batch.
+  const forwardable = messages.filter((m) => !(m.locked || m.text?.startsWith("__enc1__.")));
+  const skipped = messages.length - forwardable.length;
+  const plural = messages.length === 1 ? "message" : "messages";
 
   return (
     <div
@@ -39,7 +45,9 @@ export function ForwardDialog({
     >
       <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Forward to Space</h2>
+          <h2 className="text-sm font-semibold">
+            {messages.length > 1 ? `Forward ${messages.length} ${plural}` : "Forward to Space"}
+          </h2>
           <button type="button" onClick={onClose} aria-label="Close">
             <X className="size-4 text-muted-foreground" />
           </button>
@@ -50,32 +58,36 @@ export function ForwardDialog({
               Join or create a Space first.
             </p>
           )}
-          {!forwardable && (
+          {skipped > 0 && (
             <p className="px-4 pb-1 pt-2 text-center text-[11px] text-muted-foreground">
-              This message is encrypted/locked and can't be forwarded until unlocked.
+              {skipped === messages.length
+                ? "The selected message(s) are encrypted/locked and can't be forwarded until unlocked."
+                : `${skipped} of ${messages.length} ${plural} are encrypted/locked and will be skipped.`}
             </p>
           )}
           {spaces
-            .filter((s) => s.id !== message.spaceId)
+            // Hide a Space only when EVERY selected message already lives there.
+            .filter((s) => messages.some((m) => m.spaceId !== s.id))
             .map((s) => (
               <button
                 key={s.id}
                 type="button"
-                disabled={!forwardable || busyId !== null}
+                disabled={forwardable.length === 0 || busyId !== null}
                 onClick={async () => {
                   if (busyId !== null) return;
                   setBusyId(s.id);
                   try {
-                    const sent = await forwardMessage(message, s.id);
-                    if (sent) {
-                      toast.success(`Forwarded to ${chatTitleFor(s, contacts)}`);
+                    const results = await Promise.all(
+                      forwardable.map((m) => forwardMessage(m, s.id)),
+                    );
+                    const sent = results.filter(Boolean).length;
+                    if (sent > 0) {
+                      toast.success(
+                        `Forwarded ${sent} ${sent === 1 ? "message" : "messages"} to ${chatTitleFor(s, contacts)}`,
+                      );
                       onClose();
                     } else {
-                      toast.error(
-                        !forwardable
-                          ? "Locked message — unlock the Space first"
-                          : "Couldn't forward this message — check your connection",
-                      );
+                      toast.error("Couldn't forward these messages — check your connection");
                     }
                   } finally {
                     setBusyId(null);
