@@ -421,7 +421,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
   }
 
   return (
-    <div className="border-b border-border p-4">
+    <div className="side-card m-3 p-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
           <Users className="size-3" />

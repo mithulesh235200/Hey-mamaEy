@@ -749,6 +749,228 @@
   }
 }
 
+/* ── Desktop sidebar ─────────────────────────────────────────────────
+   The .mobile-* cards above are the design reference; these are their
+   desktop twins — same border / radius / primary-tint language — plus the
+   pointer feedback a touch UI never needs: hover lift, press sink, a real
+   focus ring, and `focus-within` for list rows whose focusable target is
+   the inner button. Plain (unlayered) classes on purpose, so they win over
+   the Tailwind utilities they replace. */
+
+.side-card {
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Press feedback for the sidebar's action buttons. */
+.btn-press {
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.btn-press:active {
+  transform: scale(0.96);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  transition:
+    transform 0.12s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+.icon-button:hover {
+  transform: translateY(-1px);
+}
+.icon-button:active {
+  transform: scale(0.94);
+}
+.icon-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Chat row — .mobile-space-card plus hover lift / press sink. */
+.side-chat-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1.125rem;
+  padding: 0.625rem 0.75rem;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition:
+    transform 0.15s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.side-chat-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+  box-shadow: 0 12px 26px -20px color-mix(in srgb, var(--foreground) 75%, transparent);
+  transform: translateY(-1px);
+}
+.side-chat-card:active {
+  transform: translateY(0) scale(0.99);
+}
+.side-chat-card:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* The open chat is a landmark, not a hover target. */
+.side-chat-card.is-active,
+.side-chat-card.is-active:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  box-shadow: var(--glow-primary);
+  transform: none;
+}
+
+.side-chat-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 1rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+.side-chat-card.is-active .side-chat-avatar {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.side-badge {
+  display: inline-flex;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding-inline: 0.375rem;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  box-shadow: 0 2px 10px -6px color-mix(in srgb, var(--primary) 90%, transparent);
+}
+
+/* Section heading — .mobile-section-heading's icon box + title/subtitle. */
+.side-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.125rem 0.375rem;
+}
+.side-heading-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.75rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+.side-heading h2 {
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1rem;
+}
+.side-heading p {
+  margin-top: 0.0625rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+}
+
+/* Empty state — .mobile-empty-state's dashed card. */
+.side-empty {
+  display: flex;
+  min-height: 9rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 1px dashed var(--border);
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  text-align: center;
+}
+.side-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 1rem;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+.side-empty strong {
+  margin-top: 0.5rem;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.side-empty p {
+  max-width: 18rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+/* Chat header action row — one rule lifts/presses every tool button in it
+   (PIN, lock, timer, gallery, search, bell, delete…) without touching the
+   mobile grid layout, which keeps its own [class] sizing. */
+.chat-action-bar > button,
+.chat-action-bar > div > button {
+  transition:
+    transform 0.12s ease,
+    background-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.chat-action-bar > button:hover,
+.chat-action-bar > div > button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 18px -16px color-mix(in srgb, var(--foreground) 80%, transparent);
+}
+.chat-action-bar > button:active,
+.chat-action-bar > div > button:active {
+  transform: scale(0.94);
+}
+.chat-action-bar > button:focus-visible,
+.chat-action-bar > div > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* Global-search jump: brief highlight on the message a search result reveals
    (scrolls into view by the ChatPanel effect, then flashes for ~2.6s). */
 .message-row[data-flash="true"] {

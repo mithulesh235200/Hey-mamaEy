@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Menu } from "lucide-react";
+import { Menu, MessageCircle, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { App } from "@capacitor/app";
@@ -486,11 +486,26 @@ function WelcomePanel({
         alt=""
         className="size-20 rounded-3xl object-cover shadow-lg glow-ring"
       />
-      <h2 className="mt-4 text-base font-bold">No Space selected</h2>
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-        Create a Space to get a random Space Number, or type a friend’s number to join their room
-        instantly.
-      </p>
+      {/* Glass card so the empty state reads as an object on the canvas —
+          same border/radius/tint language as the sidebar cards, with a
+          gentle lift on hover so the desktop surface feels alive. */}
+      <div className="glass-card mt-5 w-full max-w-md rounded-3xl px-8 py-7 shadow-xl transition-transform duration-300 hover:-translate-y-1">
+        <h2 className="text-base font-bold">No Space selected</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Create a Space to get a random Space Number, or type a friend’s number to join their room
+          instantly.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[11px] font-medium text-muted-foreground">
+            <MessageCircle className="size-3.5 text-primary" aria-hidden="true" />
+            Pick a chat to start
+          </span>
+          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+            <Search className="size-3.5 text-primary" aria-hidden="true" />
+            Ctrl + K to search
+          </span>
+        </div>
+      </div>
     </section>
   );
 }

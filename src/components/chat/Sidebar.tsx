@@ -5,6 +5,7 @@ import {
   LogOut,
   LockKeyhole,
   Megaphone,
+  MessageCircle,
   Palette,
   Pin,
   Plus,
@@ -321,12 +322,7 @@ export function Sidebar({
     return (
       <div
         key={s.id}
-        className={
-          "group mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors " +
-          (s.id === activeSpaceId
-            ? "bg-primary/10 text-foreground glow-ring"
-            : "text-muted-foreground hover:bg-card hover:text-foreground")
-        }
+        className={"side-chat-card group mb-1.5 " + (s.id === activeSpaceId ? "is-active" : "")}
       >
         <button
           type="button"
@@ -335,34 +331,28 @@ export function Sidebar({
             markSpaceAsRead(s.id);
             onNavigate?.();
           }}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none"
         >
-          <div
-            className={
-              "flex size-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold transition-colors " +
-              (s.id === activeSpaceId
-                ? "bg-primary text-primary-foreground"
-                : "bg-card text-muted-foreground group-hover:text-foreground")
-            }
-          >
-            <Hash className="size-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center justify-between gap-1">
-              <p className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+          <span className="side-chat-avatar">
+            <Hash className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center justify-between gap-1">
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                {pinned ? "📌 " : ""}
                 {chatLocked ? "🔒 " : ""}
                 {title}
-              </p>
+              </span>
               <span className="shrink-0 font-mono text-[10px] text-primary">
                 {`${s.hasPassword ? "🔒 " : ""}${s.isLocked ? "🚫 " : ""}${s.isReadonly ? "📖 " : ""}${s.code}`}
               </span>
-            </div>
-            <p className="truncate text-[11px] text-muted-foreground">{lastOf(s.id)}</p>
-          </div>
-          {unread > 0 && (
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-[10px] font-bold text-primary-foreground shadow-sm">
-              {unread > 99 ? "99+" : unread}
             </span>
+            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+              {lastOf(s.id)}
+            </span>
+          </span>
+          {unread > 0 && (
+            <span className="side-badge shrink-0">{unread > 99 ? "99+" : unread}</span>
           )}
         </button>
         <button
@@ -418,7 +408,7 @@ export function Sidebar({
               onClick={onOpenSearch}
               aria-label="Search all chats"
               title="Search all chats (Ctrl+K)"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Search className="size-4" />
             </button>
@@ -427,7 +417,7 @@ export function Sidebar({
               onClick={() => setShowBroadcast(true)}
               aria-label="New broadcast"
               title="New broadcast"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Megaphone className="size-4" />
             </button>
@@ -436,7 +426,7 @@ export function Sidebar({
               onClick={onOpenSettings}
               aria-label="Open settings"
               title="Settings"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Settings className="size-4" />
             </button>
@@ -444,7 +434,7 @@ export function Sidebar({
         </div>
 
         {/* Theme & Accent Customizer */}
-        <div className="mt-3 space-y-2">
+        <div className="side-card mt-3 space-y-2 p-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
               <Palette className="size-3" />
@@ -490,7 +480,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className="mt-3 rounded-xl bg-card p-3 glow-ring">
+        <div className="side-card mt-3 p-3.5 glow-ring">
           <div className="flex items-center justify-between">
             <label
               htmlFor="display-name"
@@ -542,7 +532,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={copyId}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
               <Copy className="size-3.5" /> Copy My ID
             </button>
@@ -614,7 +604,7 @@ export function Sidebar({
                       setShowRestore(false);
                     })();
                   }}
-                  className="rounded-lg bg-accent px-2.5 text-xs font-semibold text-accent-foreground"
+                  className="btn-press rounded-lg bg-accent px-2.5 text-xs font-semibold text-accent-foreground"
                 >
                   Use
                 </button>
@@ -628,7 +618,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setShowLinkQr(true)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                className="btn-press flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary"
               >
                 <QrCode className="size-3.5" />
                 Show QR Code — scan with your phone
@@ -638,8 +628,8 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="space-y-3 border-b border-border p-4">
-        <div>
+      <div className="space-y-3 border-b border-border p-3">
+        <div className="side-card p-3">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
             Create a Space
           </p>
@@ -682,7 +672,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={handleCreate}
-              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className="btn-press inline-flex items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
               <Plus className="size-3.5" /> New
             </button>
@@ -699,7 +689,7 @@ export function Sidebar({
             className="mt-1.5 w-full rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
           />
         </div>
-        <div>
+        <div className="side-card p-3">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
             Join Existing Space
           </p>
@@ -716,7 +706,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={handleJoin}
-              className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-foreground transition-opacity hover:opacity-90"
+              className="btn-press inline-flex items-center gap-1 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-foreground hover:opacity-90"
             >
               <Users className="size-3.5" /> Join
             </button>
@@ -746,46 +736,79 @@ export function Sidebar({
           />
         )}
         {spaces.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            No Spaces yet. Create one or join with a Space Number.
-          </p>
+          <div className="side-empty">
+            <span className="side-empty-icon">
+              <MessageCircle className="size-6" />
+            </span>
+            <strong>No chats yet</strong>
+            <p>Create a Space, or join one with a Space Number.</p>
+          </div>
         )}
         {spaces.length > 0 && visibleSpaces.length === 0 && pendingHere.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            No chats match the “{chatFilterLabel(chatFilter)}” filter.
-          </p>
+          <div className="side-empty">
+            <span className="side-empty-icon">
+              <Hash className="size-6" />
+            </span>
+            <strong>No chats match</strong>
+            <p>Nothing in the “{chatFilterLabel(chatFilter)}” filter right now.</p>
+          </div>
         )}
         {pendingHere.length > 0 && (
-          <div className="mb-2">
-            <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Locked chats
-            </p>
+          <div className="mb-1">
+            <div className="side-heading">
+              <span className="side-heading-icon">
+                <LockKeyhole className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2>Locked chats</h2>
+                <p>{pendingHere.length} waiting for your passcode</p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setShowLockDialog(true)}
-              className="group mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+              className="side-chat-card group mb-1.5 w-full"
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground group-hover:text-foreground">
-                <LockKeyhole className="size-4" />
+              <span className="side-chat-avatar">
+                <LockKeyhole className="size-5" />
               </span>
-              <span className="min-w-0 flex-1 text-left text-xs font-semibold">
+              <span className="min-w-0 flex-1 text-left text-xs font-semibold text-foreground">
                 Unlock locked chats
               </span>
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-[10px] font-bold text-primary-foreground shadow-sm">
-                {pendingHere.length}
-              </span>
+              <span className="side-badge">{pendingHere.length}</span>
             </button>
           </div>
         )}
         {(pinnedSpaces.length > 0 || recentSpaces.length > 0) && (
-          <div className="mb-2">
-            <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              My Rooms
-            </p>
+          <div className="mb-1">
+            <div className="side-heading">
+              <span className="side-heading-icon">
+                <Pin className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2>My Rooms</h2>
+                <p>Pinned &amp; recently opened</p>
+              </div>
+            </div>
             {[...pinnedSpaces, ...recentSpaces].map(renderSpaceRow)}
           </div>
         )}
-        {otherSpaces.map(renderSpaceRow)}
+        {otherSpaces.length > 0 && (
+          <div className="mb-1">
+            <div className="side-heading">
+              <span className="side-heading-icon">
+                <Hash className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2>All chats</h2>
+                <p>
+                  {otherSpaces.length} {otherSpaces.length === 1 ? "chat" : "chats"}
+                </p>
+              </div>
+            </div>
+            {otherSpaces.map(renderSpaceRow)}
+          </div>
+        )}
       </div>
 
       {showLockDialog && (
