@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Check,
   CheckCheck,
@@ -135,6 +135,11 @@ function CodeSnippet({ codeText, mine }: { codeText: string; mine?: boolean }) {
   );
 }
 
+/** Swipe gesture tuning (touch only — desktop keeps the ⋯ menu). */
+const SWIPE_AXIS = 10; // px of travel that decides horizontal vs vertical intent
+const SWIPE_TRIGGER = 64; // px of travel before a swipe fires on release
+const SWIPE_MAX = 110; // hard ceiling for the rubber-banded travel
+
 export function MessageBubble({
   message,
   mine,
@@ -157,6 +162,7 @@ export function MessageBubble({
   selected,
   onToggleSelect,
   onStartSelect,
+  swipeable,
 }: {
   message: Message;
   mine: boolean;
@@ -189,6 +195,12 @@ export function MessageBubble({
   onToggleSelect?: (m: Message) => void;
   /** Menu → "Select": starts a fresh selection with this message. */
   onStartSelect?: (m: Message) => void;
+  /**
+   * Touch swipe gestures (main message list only): swipe right → reply,
+   * swipe left → start a selection. Off in modals/threads where a swipe
+   * would fight that container's scroll.
+   */
+  swipeable?: boolean;
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
@@ -203,6 +215,64 @@ export function MessageBubble({
     setShowMenu(false);
     setShowReactions(false);
   }, [selectMode]);
+
+  // --- Touch swipe gestures ---------------------------------------------
+  // Swipe right on a message → reply; swipe left → start a bulk selection.
+  // The gesture only claims the pointer once it is clearly horizontal, so a
+  // vertical scroll is never stolen; travel is rubber-banded at 70% with a
+  // hard ceiling so the row can't be flung off-screen.
+  const [dragX, setDragX] = useState(0);
+  const dragRef = useRef<{ id: number; x: number; y: number; axis: "x" | "y" | null } | null>(null);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!swipeable || selectMode) return;
+    if (e.pointerType === "mouse") return; // desktop keeps the ⋯ menu
+    const target = e.target as HTMLElement;
+    // Never fight native controls for the gesture (video scrubbing, links…).
+    if (target.closest("video, audio, input, textarea, select, a")) return;
+    if (actionsRef.current?.contains(target)) return;
+    dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null };
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.abs(dy) > SWIPE_AXIS && Math.abs(dy) > Math.abs(dx)) {
+        dragRef.current = null; // vertical scroll wins — hands off
+        return;
+      }
+      if (Math.abs(dx) <= SWIPE_AXIS || Math.abs(dx) <= Math.abs(dy)) return;
+      drag.axis = "x";
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture is best-effort */
+      }
+    }
+    setDragX(Math.max(-SWIPE_MAX, Math.min(SWIPE_MAX, dx * 0.7)));
+  };
+
+  const finishSwipe = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    dragRef.current = null;
+    const dx = e.clientX - drag.x;
+    setDragX(0);
+    if (drag.axis !== "x") return;
+    if (dx >= SWIPE_TRIGGER) {
+      onReply(message);
+    } else if (dx <= -SWIPE_TRIGGER && onStartSelect) {
+      onStartSelect(message);
+    }
+  };
+
+  const cancelSwipe = () => {
+    dragRef.current = null;
+    setDragX(0);
+  };
 
   // Clicking Reply or anywhere else inside the chat panel must not leave a
   // stale per-message popup open. Close on outside click / Escape.
@@ -352,15 +422,39 @@ export function MessageBubble({
   return (
     <div
       data-message-id={message.id}
-      className={`message-row group flex flex-col ${mine ? "items-end" : "items-start"}`}
+      className={`message-row group relative flex flex-col ${mine ? "items-end" : "items-start"}`}
+      style={{ touchAction: "pan-y" }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishSwipe}
+      onPointerCancel={cancelSwipe}
     >
+      {/* Swipe affordance, shown in the gap the row opens up while dragged
+          and gone the moment the gesture ends (right → reply, left → select). */}
+      {swipeable && dragX !== 0 && (dragX > 0 || Boolean(onStartSelect)) && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-primary ${
+            dragX > 0 ? "left-0" : "right-0"
+          }`}
+          style={{ opacity: Math.min(1, Math.abs(dragX) / SWIPE_TRIGGER) }}
+        >
+          {dragX > 0 ? <Reply className="size-5" /> : <ListChecks className="size-5" />}
+        </span>
+      )}
+
       {!mine && (
         <span className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">
           {message.authorName || "User"}
         </span>
       )}
 
-      <div className="relative flex max-w-[92%] flex-col gap-1 sm:max-w-[75%] sm:flex-row sm:items-end">
+      <div
+        className={`relative flex max-w-[92%] flex-col gap-1 sm:max-w-[75%] sm:flex-row sm:items-end ${
+          dragX !== 0 ? "" : "transition-transform duration-200"
+        }`}
+        style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
+      >
         <div
           className={`message-bubble relative w-fit max-w-full rounded-2xl p-3 shadow-md transition-all ${
             mine

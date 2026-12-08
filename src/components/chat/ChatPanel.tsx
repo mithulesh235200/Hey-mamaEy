@@ -2726,7 +2726,7 @@ export function ChatPanel({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="thin-scroll relative flex-1 space-y-3 overflow-y-auto p-4"
+        className="thin-scroll relative flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
       >
         {selectMode && (
           <div className="sticky top-0 z-30 -mx-4 -mt-4 flex items-center gap-1 border-b border-border bg-background/95 px-4 py-2 shadow-md backdrop-blur-md animate-in fade-in duration-150">
@@ -2891,6 +2891,7 @@ export function ChatPanel({
             selected={selectedIds.has(m.id)}
             onToggleSelect={handleToggleSelect}
             onStartSelect={handleStartSelect}
+            swipeable
           />
         ))}
         <div ref={bottomRef} />
