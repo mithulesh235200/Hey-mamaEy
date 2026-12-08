@@ -469,6 +469,12 @@ export function MessageBubble({
               : "rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
           }`}
         >
+          {/* WhatsApp-style provenance tag — sits above any content kind. */}
+          {message.forwarded && (
+            <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold italic opacity-70">
+              <Forward className="size-3" aria-hidden="true" /> Forwarded
+            </p>
+          )}
           {poll && (
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">{poll.question}</p>
