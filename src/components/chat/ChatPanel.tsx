@@ -3310,12 +3310,18 @@ export function ChatPanel({
                       className="relative group rounded-xl border border-border bg-background p-2 flex flex-col justify-between"
                     >
                       {m.kind === "image" && m.dataUrl && (
-                        <img
-                          src={m.dataUrl}
-                          alt={m.fileName || "Shared photo"}
+                        <button
+                          type="button"
                           onClick={() => m.dataUrl && openLightbox(m.dataUrl)}
-                          className="h-28 w-full object-cover rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
-                        />
+                          aria-label={`Open ${m.fileName || "photo"} full size`}
+                          className="block w-full cursor-pointer rounded-lg"
+                        >
+                          <img
+                            src={m.dataUrl}
+                            alt={m.fileName || "Shared photo"}
+                            className="h-28 w-full object-cover rounded-lg hover:opacity-90 transition-opacity"
+                          />
+                        </button>
                       )}
                       {m.kind === "video" && (
                         <video
@@ -3448,8 +3454,12 @@ export function ChatPanel({
             </div>
 
             <div className="space-y-2">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3">
+              <label
+                htmlFor="delete-space-me"
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3"
+              >
                 <input
+                  id="delete-space-me"
                   type="radio"
                   name="delete-space-mode"
                   value="me"
@@ -3466,9 +3476,11 @@ export function ChatPanel({
               </label>
 
               <label
+                htmlFor="delete-space-all"
                 className={`flex items-start gap-3 rounded-xl border border-border p-3 ${space.ownerId === userId ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
               >
                 <input
+                  id="delete-space-all"
                   type="radio"
                   name="delete-space-mode"
                   value="everyone"
@@ -3586,10 +3598,14 @@ export function ChatPanel({
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <label
+                htmlFor="poll-question"
+                className="text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+              >
                 Question
               </label>
               <input
+                id="poll-question"
                 type="text"
                 value={pollQuestion}
                 onChange={(e) => setPollQuestion(e.target.value)}
@@ -3599,14 +3615,15 @@ export function ChatPanel({
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Options
-              </label>
+              </p>
               {pollOptions.map((opt, i) => (
                 <div key={i} className="flex gap-2 items-center">
                   <input
                     type="text"
                     value={opt}
+                    aria-label={`Poll option ${i + 1}`}
                     onChange={(e) => {
                       const copy = [...pollOptions];
                       copy[i] = e.target.value;
@@ -3659,8 +3676,11 @@ export function ChatPanel({
 
       {lightbox && (
         <div
+          role="presentation"
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/95 p-4 sm:p-6 animate-in fade-in duration-200"
-          onClick={() => closeLightbox()}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeLightbox();
+          }}
         >
           <div className="absolute right-5 top-5 flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center justify-end gap-2 overflow-x-auto">
             {lightboxViewOnce ? (
@@ -3672,10 +3692,7 @@ export function ChatPanel({
               </span>
             ) : (
               <>
-                <div
-                  className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
                   <Sliders className="size-3.5 text-primary ml-1" />
                   {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map((f) => (
                     <button
@@ -3721,7 +3738,6 @@ export function ChatPanel({
               controls
               autoPlay
               className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border bg-black"
-              onClick={(e) => e.stopPropagation()}
             />
           ) : (
             <img
@@ -3729,7 +3745,6 @@ export function ChatPanel({
               alt="Full size attachment"
               style={{ filter: getPhotoFilterStyle() }}
               className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border transition-all duration-200"
-              onClick={(e) => e.stopPropagation()}
             />
           )}
         </div>

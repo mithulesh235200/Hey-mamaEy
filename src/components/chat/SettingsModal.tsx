@@ -393,14 +393,15 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     <div
       role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-dialog-title"
         className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl transition-all glow-ring animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-6 py-4 bg-muted/30">
@@ -1056,10 +1057,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                   {showRestoreForm && (
                     <div className="mt-3.5 space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
-                      <label className="block text-xs font-medium text-foreground">
+                      <label
+                        htmlFor="restore-access-key"
+                        className="block text-xs font-medium text-foreground"
+                      >
                         1 — Permanent Access Key (e.g. A1B2C-D3E4F-5G6H7-J8K9M):
                       </label>
                       <input
+                        id="restore-access-key"
                         type="text"
                         value={restoreInput}
                         onChange={(e) => setRestoreInput(e.target.value)}

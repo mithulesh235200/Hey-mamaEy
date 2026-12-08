@@ -602,9 +602,9 @@ export function Sidebar({
 
       <div className="space-y-3 border-b border-border p-4">
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
             Create a Space
-          </label>
+          </p>
           <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
             <button
               type="button"
@@ -638,6 +638,7 @@ export function Sidebar({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Space name (optional)"
+              aria-label="New space name"
               className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
             />
             <button
@@ -653,6 +654,7 @@ export function Sidebar({
             onChange={(e) => setNewPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
             placeholder="Room password (optional, 4+ chars)"
+            aria-label="New space password"
             type="password"
             autoComplete="new-password"
             maxLength={64}
@@ -660,14 +662,15 @@ export function Sidebar({
           />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
             Join Existing Space
-          </label>
+          </p>
           <div className="mt-1.5 flex gap-2">
             <input
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              aria-label="Code of the space to join"
               placeholder="8-digit or XXXX-XXXX-XXXX"
               autoComplete="off"
               className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs tracking-widest outline-none ring-1 ring-input focus:ring-accent"

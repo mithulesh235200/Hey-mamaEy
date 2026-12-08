@@ -127,14 +127,17 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-background/75 p-3 pt-[8vh] backdrop-blur-sm sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search all chats"
+      role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search all chats"
+        className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+      >
         {/* Query row */}
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -69,14 +69,20 @@ export function ChatLockDialog({ mode, codes, onClose }: Props) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in duration-200"
-      role="dialog"
-      aria-modal="true"
-      aria-label={setup ? "Create Chat Lock PIN" : "Unlock locked chats"}
+      role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div className="flex w-full max-w-xs flex-col items-center space-y-4 rounded-3xl border border-border bg-card p-5 text-center shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={setup ? "Create Chat Lock PIN" : "Unlock locked chats"}
+        className="flex w-full max-w-xs flex-col items-center space-y-4 rounded-3xl border border-border bg-card p-5 text-center shadow-2xl"
+      >
         <div className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
           <LockKeyhole className="size-6" aria-hidden="true" />
         </div>

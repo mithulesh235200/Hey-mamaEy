@@ -98,14 +98,20 @@ export function DeviceLinkModal({ onClose }: Props) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in duration-200"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Link this device with a QR code"
+      role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Link this device with a QR code"
+        className="w-full max-w-sm rounded-3xl border border-border bg-card p-5 shadow-2xl"
+      >
         <div className="flex w-full items-center justify-between border-b border-border pb-2">
           <div className="flex items-center gap-2">
             <QrCode className="size-5 text-primary" />

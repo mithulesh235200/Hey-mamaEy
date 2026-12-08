@@ -573,17 +573,19 @@ export function MessageBubble({
           {reactionEntries.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1 pt-1">
               {reactionEntries.map(([emoji, value]) => (
-                <span
+                <button
+                  type="button"
                   key={emoji}
                   onClick={() => toggleReaction(emoji)}
                   title={value.mine ? "Remove your reaction" : "React with this emoji"}
+                  aria-label={`${value.mine ? "Remove your" : "Add"} reaction ${emoji}, ${value.count} total`}
                   className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold shadow-xs border ${
                     value.mine ? "border-primary/70 text-primary" : "border-border"
                   }`}
                 >
                   <span>{emoji}</span>
                   <span className="tabular-nums">{value.count}</span>
-                </span>
+                </button>
               ))}
             </div>
           )}
