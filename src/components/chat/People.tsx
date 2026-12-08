@@ -3,7 +3,19 @@
 // Two variants: "desktop" (Sidebar tailwind) and "mobile" (mobile-* classes).
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Inbox, MessageCircle, Send, Trash2, UserPlus, Users, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Inbox,
+  MessageCircle,
+  QrCode,
+  ScanLine,
+  Send,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   addContact,
@@ -22,6 +34,8 @@ import {
   useDmRequests,
   type DmRequest,
 } from "@/lib/dmRequests";
+import { FriendQrModal } from "./FriendQrModal";
+import { ScanAddModal } from "./ScanAddModal";
 
 type PeopleProps = {
   userId: string;
@@ -36,6 +50,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
   const [friendId, setFriendId] = useState("");
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  // QR quick-add: show my code / scan theirs.
+  const [showMyQr, setShowMyQr] = useState(false);
+  const [showScan, setShowScan] = useState(false);
   const isMobile = variant === "mobile";
 
   // The inbox is polled app-wide (routes/index.tsx); refresh on mount too so
@@ -235,8 +252,24 @@ export function People({ userId, variant, onDone }: PeopleProps) {
             </div>
             <div>
               <h2 id="mobile-add-title">Add a friend</h2>
-              <p>Enter their identity code once.</p>
+              <p>Scan their code or enter it once.</p>
             </div>
+          </div>
+          <div className="mb-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowScan(true)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
+            >
+              <ScanLine className="size-4" aria-hidden="true" /> Scan QR
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMyQr(true)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2.5 text-xs font-bold text-secondary-foreground transition-colors hover:text-foreground"
+            >
+              <QrCode className="size-4" aria-hidden="true" /> My QR
+            </button>
           </div>
           <div className="mobile-form-card">
             <label htmlFor="mobile-friend-name" className="mobile-field-label">
@@ -416,6 +449,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
             </div>
           )}
         </section>
+
+        {showMyQr && <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />}
+        {showScan && <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />}
       </div>
     );
   }
@@ -444,6 +480,24 @@ export function People({ userId, variant, onDone }: PeopleProps) {
         </span>
         <Copy className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
+      <div className="mt-1.5 flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => setShowScan(true)}
+          title="Scan a friend's QR code to add them"
+          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary/10 px-2 py-1.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
+        >
+          <ScanLine className="size-3.5" aria-hidden="true" /> Scan QR
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowMyQr(true)}
+          title="Show your QR code so a friend can scan it"
+          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-[11px] font-bold text-secondary-foreground transition-colors hover:text-foreground"
+        >
+          <QrCode className="size-3.5" aria-hidden="true" /> My QR
+        </button>
+      </div>
       <div className="mt-2 flex gap-1.5">
         <input
           value={nickname}
@@ -583,6 +637,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
           ))}
         </div>
       )}
+
+      {showMyQr && <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />}
+      {showScan && <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />}
     </div>
   );
 }

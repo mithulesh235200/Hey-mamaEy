@@ -35,6 +35,24 @@ export function isValidContactId(input: string): boolean {
   return normalizeContactId(input) !== "";
 }
 
+/**
+ * QR payload for "add me" (QR quick-add). A distinct prefix from the
+ * device-link QR (HME-LINK1:) so a scanner aimed at the wrong code is
+ * simply ignored instead of misread.
+ */
+const FRIEND_QR_PREFIX = "HME-ADD1:";
+
+export function friendQrPayload(userId: string): string {
+  return `${FRIEND_QR_PREFIX}${(userId ?? "").trim()}`;
+}
+
+/** Extract the identity code from a scanned add-friend QR, else null. */
+export function parseFriendQr(raw: string): string | null {
+  if (!raw.startsWith(FRIEND_QR_PREFIX)) return null;
+  const id = normalizeContactId(raw.slice(FRIEND_QR_PREFIX.length));
+  return id || null;
+}
+
 function loadContacts(): Contact[] {
   if (typeof window === "undefined") return [];
   try {
