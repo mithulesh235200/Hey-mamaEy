@@ -107,6 +107,11 @@ export type State = {
   pinnedCodes: string[];
   /** Archived chats, as space CODES — hidden from the main list. */
   archivedCodes: string[];
+  /**
+   * Muted chats: space CODE → expiry epoch ms. `MUTE_FOREVER` means "until
+   * I turn it back on". Expired entries are pruned by `pruneExpiredMutes()`.
+   */
+  mutedUntil: Record<string, number>;
   /** Recently opened spaces, newest first (codes, capped locally). */
   recents: SpaceRecent[];
   ready: boolean;
@@ -129,6 +134,11 @@ const SPACE_PINS_KEY = "heymamaey.spacePins";
 // Archived chats — same heymamaey.* convention as the pins, so the duress
 // vault sweeps it together with everything else identity-scoped.
 const ARCHIVED_CHATS_KEY = "heymamaey.archivedChats.v1";
+// Chat mutes with durations (8h / 1w / 1y / until turned off).
+const MUTED_CHATS_KEY = "heymamaey.mutedChats.v1";
+// Legacy mute list: space IDs, no expiry. Migrated into the map above once
+// the space list is known (see migrateLegacyMutes).
+const LEGACY_MUTED_SPACES_KEY = "heymamaey.notificationMutedSpaces";
 const MAX_SNAPSHOT_MESSAGES = 300;
 const MAX_RECENT_SPACES = 8;
 const MAX_OUTBOX_ENTRIES = 50;
@@ -279,6 +289,34 @@ function loadArchivedCodes(): string[] {
   return loadStringList(ARCHIVED_CHATS_KEY);
 }
 
+function loadMutedUntil(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MUTED_CHATS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const now = Date.now();
+    const out: Record<string, number> = {};
+    for (const [code, until] of Object.entries(parsed as Record<string, unknown>)) {
+      // Expired mutes never make it back into state.
+      if (typeof until === "number" && until > now) out[code] = until;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveMutedUntil(next: Record<string, number>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MUTED_CHATS_KEY, JSON.stringify(next));
+  } catch {
+    /* storage full/denied — mute is best-effort */
+  }
+}
+
 function loadRecents(): SpaceRecent[] {
   if (typeof window === "undefined") return [];
   try {
@@ -342,6 +380,12 @@ function forgetSpaceCode(code: string) {
     const archived = state.archivedCodes.filter((c) => c !== code);
     set({ archivedCodes: archived });
     saveStringList(ARCHIVED_CHATS_KEY, archived);
+  }
+  if (state.mutedUntil[code]) {
+    const mutes = { ...state.mutedUntil };
+    delete mutes[code];
+    set({ mutedUntil: mutes });
+    saveMutedUntil(mutes);
   }
   if (state.recents.some((r) => r.code === code)) {
     const recents = state.recents.filter((r) => r.code !== code);
@@ -451,6 +495,91 @@ export function toggleArchive(code: string): boolean {
   set({ archivedCodes: next });
   saveStringList(ARCHIVED_CHATS_KEY, next);
   return !archived;
+}
+
+/** WhatsApp-style mute durations. */
+export const MUTE_PRESETS = [
+  { id: "8h", label: "8 hours", ms: 8 * 60 * 60 * 1000 },
+  { id: "1w", label: "1 week", ms: 7 * 24 * 60 * 60 * 1000 },
+  { id: "1y", label: "1 year", ms: 365 * 24 * 60 * 60 * 1000 },
+] as const;
+
+/** "Until I turn it back on" — a far-future expiry that never practically ends. */
+export const MUTE_FOREVER = Number.MAX_SAFE_INTEGER;
+
+/** True while a chat's mute has not expired yet. */
+export function isChatMuted(mutedUntil: Record<string, number>, code: string): boolean {
+  const until = mutedUntil[code];
+  return typeof until === "number" && until > Date.now();
+}
+
+/** Mute a chat until `until` (epoch ms), or clear the mute with null. */
+export function setChatMute(code: string, until: number | null): void {
+  const next = { ...state.mutedUntil };
+  if (until === null) delete next[code];
+  else next[code] = until;
+  set({ mutedUntil: next });
+  saveMutedUntil(next);
+}
+
+/**
+ * Drop expired mutes: storage hygiene, and the set() re-renders subscribers
+ * so the 🔕 badge and the bell state clear without waiting for an unrelated
+ * update. Idempotent — a no-op when nothing has expired.
+ */
+export function pruneExpiredMutes(): void {
+  const now = Date.now();
+  const entries = Object.entries(state.mutedUntil);
+  if (!entries.some(([, until]) => until <= now)) return;
+  const next: Record<string, number> = {};
+  for (const [code, until] of entries) {
+    if (until > now) next[code] = until;
+  }
+  set({ mutedUntil: next });
+  saveMutedUntil(next);
+}
+
+/**
+ * One-time upgrade: mutes used to live in `notificationMutedSpaces` as
+ * space IDs with no expiry. Move them onto the code-keyed map as "until
+ * turned off" once the space list is known. IDs that can't be mapped yet
+ * stay in the legacy key for the next launch.
+ */
+function migrateLegacyMutes() {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(LEGACY_MUTED_SPACES_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      window.localStorage.removeItem(LEGACY_MUTED_SPACES_KEY);
+      return;
+    }
+    const byId = new Map(state.spaces.map((s) => [s.id, s.code]));
+    const next = { ...state.mutedUntil };
+    const remaining: string[] = [];
+    let changed = false;
+    for (const id of parsed) {
+      if (typeof id !== "string") continue;
+      const code = byId.get(id);
+      if (!code) {
+        remaining.push(id);
+        continue;
+      }
+      if (!(code in next)) {
+        next[code] = MUTE_FOREVER;
+        changed = true;
+      }
+    }
+    if (remaining.length === 0) window.localStorage.removeItem(LEGACY_MUTED_SPACES_KEY);
+    else window.localStorage.setItem(LEGACY_MUTED_SPACES_KEY, JSON.stringify(remaining));
+    if (changed) {
+      set({ mutedUntil: next });
+      saveMutedUntil(next);
+    }
+  } catch {
+    /* ignore — the legacy list stays for the next attempt */
+  }
 }
 
 /* ---------- offline outbox (queue text while offline, flush on reconnect) ---------- */
@@ -595,6 +724,7 @@ const initialState: State = {
   hiddenMessageIds: [],
   pinnedCodes: [],
   archivedCodes: [],
+  mutedUntil: {},
   recents: [],
   ready: false,
   syncError: false,
@@ -1690,6 +1820,7 @@ export function hydrate() {
       hiddenMessageIds: loadHiddenIds(),
       pinnedCodes: loadPinnedCodes(),
       archivedCodes: loadArchivedCodes(),
+      mutedUntil: loadMutedUntil(),
       recents: loadRecents(),
       ready: true,
     });
@@ -1708,6 +1839,8 @@ export function hydrate() {
     void (async () => {
       try {
         await loadSpaces();
+        // Legacy ID-based mutes can only be mapped once the list is known.
+        migrateLegacyMutes();
       } catch {
         restoreOfflineSnapshot();
         set({ ready: true });
@@ -2899,6 +3032,8 @@ function wipeStoredIdentity() {
     // inherit the previous user's pins, recents or (legacy) restore target.
     window.localStorage.removeItem(SPACE_PINS_KEY);
     window.localStorage.removeItem(ARCHIVED_CHATS_KEY);
+    window.localStorage.removeItem(MUTED_CHATS_KEY);
+    window.localStorage.removeItem(LEGACY_MUTED_SPACES_KEY);
     window.localStorage.removeItem(RECENT_SPACES_KEY);
     window.localStorage.removeItem(LAST_SPACE_KEY);
   } catch {
@@ -2933,6 +3068,7 @@ export function forgetIdentity() {
     hiddenMessageIds: [],
     pinnedCodes: [],
     archivedCodes: [],
+    mutedUntil: {},
     recents: [],
   });
 }

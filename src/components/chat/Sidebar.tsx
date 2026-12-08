@@ -31,6 +31,8 @@ import {
   setDisplayName,
   setActiveSpace,
   signInWithId,
+  isChatMuted,
+  pruneExpiredMutes,
   toggleArchive,
   togglePin,
   useChatState,
@@ -285,6 +287,12 @@ export function Sidebar({
   };
   // Archived row — collapsed by default so the list stays scannable.
   const [showArchived, setShowArchived] = useState(false);
+  // Mutes expire on their own — tick so a lapsed mute clears the 🔕 badge
+  // (and its storage) without waiting for an unrelated re-render.
+  useEffect(() => {
+    const id = window.setInterval(() => pruneExpiredMutes(), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   // One pass over messages → space id sets; recomputed only when the message
   // list or read markers actually change.
   const filterIndex = useMemo(
@@ -339,6 +347,7 @@ export function Sidebar({
     const unread = getUnreadCount(s.id, messages, userId, chatState.readTimestamps);
     const pinned = pinnedSet.has(s.code);
     const archived = archivedSet.has(s.code);
+    const muted = isChatMuted(chatState.mutedUntil, s.code);
     const title = chatTitleFor(s, contacts);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
@@ -364,6 +373,8 @@ export function Sidebar({
             <span className="flex min-w-0 items-center justify-between gap-1">
               <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
                 {pinned ? "📌 " : ""}
+                {archived ? "📦 " : ""}
+                {muted ? "🔕 " : ""}
                 {chatLocked ? "🔒 " : ""}
                 {title}
               </span>

@@ -30,9 +30,11 @@ import { toast } from "sonner";
 import {
   createSpace,
   getUnreadCount,
+  isChatMuted,
   joinSpace,
   leaveSpace,
   markSpaceAsRead,
+  pruneExpiredMutes,
   setActiveSpace,
   setDisplayName,
   toggleArchive,
@@ -106,13 +108,19 @@ export function MobileHome({
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
-  const { pinnedCodes, archivedCodes } = useChatState();
+  const { pinnedCodes, archivedCodes, mutedUntil } = useChatState();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
   const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
   // Archived row (WhatsApp-style): collapsed until tapped.
   const [showArchived, setShowArchived] = useState(false);
   // Long-press action sheet target (pin / archive / leave).
   const [sheetFor, setSheetFor] = useState<Space | null>(null);
+  // Mutes expire on their own — tick so a lapsed mute clears the 🔕 badge
+  // (and its storage) without waiting for an unrelated re-render.
+  useEffect(() => {
+    const id = window.setInterval(() => pruneExpiredMutes(), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const contacts = useContacts();
 
   // Chat Lock: rooms still awaiting a passcode this session never appear in
@@ -341,6 +349,7 @@ export function MobileHome({
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">
               {pinnedSet.has(space.code) ? "📌 " : ""}
               {archivedSet.has(space.code) ? "📦 " : ""}
+              {isChatMuted(mutedUntil, space.code) ? "🔕 " : ""}
               {chatTitleFor(space, contacts)}
             </span>
             <span className="shrink-0 text-[11px] font-mono text-primary">

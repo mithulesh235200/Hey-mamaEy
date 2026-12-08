@@ -66,9 +66,14 @@ import {
   leaveSpace,
   markSpaceMessagesRead,
   markSpaceAsRead,
+  isChatMuted,
   isOffline,
   useOnline,
   useSyncError,
+  useChatState,
+  MUTE_FOREVER,
+  MUTE_PRESETS,
+  setChatMute,
   getSpaceBans,
   unlockSpaceMessages,
   setSpacePassword,
@@ -156,6 +161,14 @@ function getSharedAudioCtx(): AudioContext | null {
   } catch {
     return null;
   }
+}
+
+function formatMuteRemaining(ms: number): string {
+  const hours = Math.ceil(ms / 3_600_000);
+  if (hours < 24) return `${Math.max(1, hours)}h left`;
+  const days = Math.ceil(hours / 24);
+  if (days < 60) return `${days}d left`;
+  return `${Math.ceil(days / 30)}mo left`;
 }
 
 function playChime(type: "send" | "receive", muted: boolean) {
@@ -302,7 +315,18 @@ export function ChatPanel({
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     () => localStorage.getItem("heymamaey.notifications") === "true",
   );
-  const [spaceNotificationsMuted, setSpaceNotificationsMuted] = useState(false);
+  // Chat mute (8h / 1w / 1y / until turned off) — read straight from the
+  // store so menu, bell state, chime and notifications never drift apart.
+  const { mutedUntil, spaces: allSpaces } = useChatState();
+  const [showMuteMenu, setShowMuteMenu] = useState(false);
+  const muteUntilMs = space ? mutedUntil[space.code] : undefined;
+  const spaceMuted = typeof muteUntilMs === "number" && muteUntilMs > Date.now();
+  const muteRemainingLabel =
+    typeof muteUntilMs !== "number" || !spaceMuted
+      ? null
+      : muteUntilMs === MUTE_FOREVER
+        ? "Until you turn it off"
+        : formatMuteRemaining(muteUntilMs - Date.now());
   const [wallpaper, setWallpaper] = useState<WallpaperStyle>(() => {
     return (localStorage.getItem("heymamaey.wallpaper") as WallpaperStyle) || "default";
   });
@@ -464,18 +488,6 @@ export function ChatPanel({
   }, [space?.id]);
 
   useEffect(() => {
-    if (!space?.id) return;
-    try {
-      const muted = JSON.parse(
-        localStorage.getItem("heymamaey.notificationMutedSpaces") || "[]",
-      ) as string[];
-      setSpaceNotificationsMuted(muted.includes(space.id));
-    } catch {
-      setSpaceNotificationsMuted(false);
-    }
-  }, [space?.id]);
-
-  useEffect(() => {
     if (!space || !userId || document.hidden) return;
     let cancelled = false;
     const markRead = async () => {
@@ -511,21 +523,16 @@ export function ChatPanel({
     }
     const last = newlyReceived.at(-1);
     if (last) {
-      playChime("receive", mutedSound || !soundEffectsEnabled);
-      const mutedSpaceIds = (() => {
-        try {
-          return JSON.parse(
-            localStorage.getItem("heymamaey.notificationMutedSpaces") || "[]",
-          ) as string[];
-        } catch {
-          return [];
-        }
-      })();
+      // A muted chat stays silent: no chime, no desktop notification.
+      const lastSpace =
+        last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
+      const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
+      playChime("receive", mutedSound || !soundEffectsEnabled || lastMuted);
       if (
         typeof window !== "undefined" &&
         document.hidden &&
         notificationsEnabled &&
-        !mutedSpaceIds.includes(last.spaceId) &&
+        !lastMuted &&
         "Notification" in window &&
         Notification.permission === "granted"
       ) {
@@ -545,8 +552,10 @@ export function ChatPanel({
     mutedSound,
     soundEffectsEnabled,
     notificationsEnabled,
-    space?.id,
+    space,
     chatTitle,
+    mutedUntil,
+    allSpaces,
   ]);
 
   const unlockSpace = () => {
@@ -1014,6 +1023,7 @@ export function ChatPanel({
       setShowSnippetsMenu(false);
       setShowDisappearingMenu(false);
       setShowWallpaperMenu(false);
+      setShowMuteMenu(false);
       setShowMobileActions(false);
       setShowMobileAttachments(false);
       setShowMobileEmojis(false);
@@ -1118,22 +1128,11 @@ export function ChatPanel({
     setShowQrModal(true);
   };
 
-  const toggleSpaceNotifications = () => {
+  const muteChatFor = (until: number | null, message: string) => {
     if (!space) return;
-    let mutedIds: string[] = [];
-    try {
-      mutedIds = JSON.parse(
-        localStorage.getItem("heymamaey.notificationMutedSpaces") || "[]",
-      ) as string[];
-    } catch {
-      mutedIds = [];
-    }
-    const nextMuted = spaceNotificationsMuted
-      ? mutedIds.filter((id) => id !== space.id)
-      : [...new Set([...mutedIds, space.id])];
-    localStorage.setItem("heymamaey.notificationMutedSpaces", JSON.stringify(nextMuted));
-    setSpaceNotificationsMuted(!spaceNotificationsMuted);
-    toast.success(spaceNotificationsMuted ? "Space notifications enabled" : "Space muted");
+    setChatMute(space.code, until);
+    setShowMuteMenu(false);
+    toast.success(message);
   };
 
   const publicAppUrl = import.meta.env["VITE_PUBLIC_APP_URL"]?.trim().replace(/\/+$/, "") || "";
@@ -2312,20 +2311,55 @@ export function ChatPanel({
           >
             <Search className="size-4" />
           </button>
-          <button
-            type="button"
-            onClick={toggleSpaceNotifications}
-            title={
-              spaceNotificationsMuted ? "Unmute space notifications" : "Mute space notifications"
-            }
-            aria-label={
-              spaceNotificationsMuted ? "Unmute space notifications" : "Mute space notifications"
-            }
-            aria-pressed={spaceNotificationsMuted}
-            className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${spaceNotificationsMuted ? "text-muted-foreground" : "text-primary hover:text-primary"}`}
-          >
-            {spaceNotificationsMuted ? <BellOff className="size-4" /> : <Bell className="size-4" />}
-          </button>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMuteMenu((v) => !v)}
+              title={spaceMuted ? "Unmute chat" : "Mute chat"}
+              aria-label={spaceMuted ? "Unmute chat" : "Mute chat"}
+              aria-expanded={showMuteMenu}
+              className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${spaceMuted ? "text-destructive ring-1 ring-destructive/40" : "text-muted-foreground hover:text-primary"}`}
+            >
+              {spaceMuted ? <BellOff className="size-4" /> : <Bell className="size-4" />}
+            </button>
+            {showMuteMenu && (
+              <div className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                  {muteRemainingLabel ? `Muted · ${muteRemainingLabel}` : "Mute notifications"}
+                </div>
+                {MUTE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => muteChatFor(Date.now() + preset.ms, `Muted for ${preset.label}`)}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <span>{preset.label}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => muteChatFor(MUTE_FOREVER, "Muted until you turn it back off")}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                >
+                  <span>Until I turn it back on</span>
+                </button>
+                {spaceMuted && (
+                  <>
+                    <div className="mx-2 my-1 h-px bg-border" />
+                    <button
+                      type="button"
+                      onClick={() => muteChatFor(null, "Chat unmuted")}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
+                    >
+                      <Bell className="size-3.5" />
+                      Unmute now
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
