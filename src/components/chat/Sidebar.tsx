@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   Copy,
   Hash,
   LogOut,
@@ -15,6 +17,7 @@ import {
   Smile,
   Users,
   Check,
+  ChevronDown,
   Settings,
   Sliders,
 } from "lucide-react";
@@ -28,6 +31,7 @@ import {
   setDisplayName,
   setActiveSpace,
   signInWithId,
+  toggleArchive,
   togglePin,
   useChatState,
   getUnreadCount,
@@ -279,6 +283,8 @@ export function Sidebar({
     setChatFilter(filter);
     saveChatFilter(filter);
   };
+  // Archived row — collapsed by default so the list stays scannable.
+  const [showArchived, setShowArchived] = useState(false);
   // One pass over messages → space id sets; recomputed only when the message
   // list or read markers actually change.
   const filterIndex = useMemo(
@@ -286,8 +292,19 @@ export function Sidebar({
     [messages, userId, chatState.readTimestamps],
   );
   const baseSpaces = spaces.filter((s) => !hiddenCodes.has(s.code));
-  const chipCounts = filterCounts(baseSpaces, filterIndex);
-  const visibleSpaces = baseSpaces.filter((s) => spacePassesFilter(s.id, chatFilter, filterIndex));
+  // Archived chats leave BOTH the chip counts and the list — they only live
+  // behind the "Archived" row (rendered above My Rooms).
+  const archivedSet = new Set(chatState.archivedCodes);
+  const archivedSpaces = baseSpaces.filter((s) => archivedSet.has(s.code));
+  const activeSpaces = baseSpaces.filter((s) => !archivedSet.has(s.code));
+  const chipCounts = filterCounts(activeSpaces, filterIndex);
+  const visibleSpaces = activeSpaces.filter((s) =>
+    spacePassesFilter(s.id, chatFilter, filterIndex),
+  );
+  const archivedUnread = archivedSpaces.reduce(
+    (total, s) => total + getUnreadCount(s.id, messages, userId, chatState.readTimestamps),
+    0,
+  );
   const pinnedSet = new Set(chatState.pinnedCodes);
   const pinnedSpaces = visibleSpaces.filter((s) => pinnedSet.has(s.code));
   const shownCodes = new Set(pinnedSpaces.map((s) => s.code));
@@ -312,9 +329,16 @@ export function Sidebar({
     toast.success(pinned ? `Pinned “${title}” to My Rooms` : `Unpinned “${title}”`);
   };
 
+  const handleToggleArchive = (s: Space) => {
+    const archived = toggleArchive(s.code);
+    const title = chatTitleFor(s, contacts);
+    toast.success(archived ? `Archived “${title}”` : `Unarchived “${title}”`);
+  };
+
   const renderSpaceRow = (s: Space) => {
     const unread = getUnreadCount(s.id, messages, userId, chatState.readTimestamps);
     const pinned = pinnedSet.has(s.code);
+    const archived = archivedSet.has(s.code);
     const title = chatTitleFor(s, contacts);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
@@ -355,20 +379,44 @@ export function Sidebar({
             <span className="side-badge shrink-0">{unread > 99 ? "99+" : unread}</span>
           )}
         </button>
-        <button
-          type="button"
-          onClick={() => handleTogglePin(s)}
-          aria-label={pinned ? `Unpin ${title}` : `Pin ${title}`}
-          title={pinned ? "Unpin from My Rooms" : "Pin to My Rooms"}
-          className={
-            "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
-            (pinned
-              ? "text-primary opacity-100 hover:bg-primary/10"
-              : "text-muted-foreground hover:bg-card hover:text-foreground")
-          }
-        >
-          <Pin className={"size-3.5 " + (pinned ? "fill-current" : "")} />
-        </button>
+        {!archived && (
+          <>
+            <button
+              type="button"
+              onClick={() => handleTogglePin(s)}
+              aria-label={pinned ? `Unpin ${title}` : `Pin ${title}`}
+              title={pinned ? "Unpin from My Rooms" : "Pin to My Rooms"}
+              className={
+                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                (pinned
+                  ? "text-primary opacity-100 hover:bg-primary/10"
+                  : "text-muted-foreground hover:bg-card hover:text-foreground")
+              }
+            >
+              <Pin className={"size-3.5 " + (pinned ? "fill-current" : "")} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleArchive(s)}
+              aria-label={`Archive ${title}`}
+              title="Archive chat"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-card hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+            >
+              <Archive className="size-3.5" />
+            </button>
+          </>
+        )}
+        {archived && (
+          <button
+            type="button"
+            onClick={() => handleToggleArchive(s)}
+            aria-label={`Unarchive ${title}`}
+            title="Unarchive chat"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-primary opacity-100 transition-opacity hover:bg-primary/10 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+          >
+            <ArchiveRestore className="size-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={async () => {
@@ -744,15 +792,30 @@ export function Sidebar({
             <p>Create a Space, or join one with a Space Number.</p>
           </div>
         )}
-        {spaces.length > 0 && visibleSpaces.length === 0 && pendingHere.length === 0 && (
-          <div className="side-empty">
-            <span className="side-empty-icon">
-              <Hash className="size-6" />
-            </span>
-            <strong>No chats match</strong>
-            <p>Nothing in the “{chatFilterLabel(chatFilter)}” filter right now.</p>
-          </div>
-        )}
+        {spaces.length > 0 &&
+          visibleSpaces.length === 0 &&
+          pendingHere.length === 0 &&
+          archivedSpaces.length === 0 && (
+            <div className="side-empty">
+              <span className="side-empty-icon">
+                <Hash className="size-6" />
+              </span>
+              <strong>No chats match</strong>
+              <p>Nothing in the “{chatFilterLabel(chatFilter)}” filter right now.</p>
+            </div>
+          )}
+        {spaces.length > 0 &&
+          visibleSpaces.length === 0 &&
+          pendingHere.length === 0 &&
+          archivedSpaces.length > 0 && (
+            <div className="side-empty">
+              <span className="side-empty-icon">
+                <Archive className="size-6" />
+              </span>
+              <strong>Everything is archived</strong>
+              <p>Expand “Archived” above to open your hidden chats.</p>
+            </div>
+          )}
         {pendingHere.length > 0 && (
           <div className="mb-1">
             <div className="side-heading">
@@ -777,6 +840,37 @@ export function Sidebar({
               </span>
               <span className="side-badge">{pendingHere.length}</span>
             </button>
+          </div>
+        )}
+
+        {archivedSpaces.length > 0 && (
+          <div className="mb-1">
+            <button
+              type="button"
+              onClick={() => setShowArchived((v) => !v)}
+              aria-expanded={showArchived}
+              className="side-chat-card group mb-1.5 w-full"
+            >
+              <span className="side-chat-avatar">
+                <Archive className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1 text-left text-xs font-semibold text-foreground">
+                Archived
+              </span>
+              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                {archivedSpaces.length}
+              </span>
+              {archivedUnread > 0 && (
+                <span className="side-badge shrink-0">
+                  {archivedUnread > 99 ? "99+" : archivedUnread}
+                </span>
+              )}
+              <ChevronDown
+                className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${showArchived ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+            {showArchived && archivedSpaces.map(renderSpaceRow)}
           </div>
         )}
         {(pinnedSpaces.length > 0 || recentSpaces.length > 0) && (

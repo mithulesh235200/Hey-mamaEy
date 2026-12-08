@@ -105,6 +105,8 @@ export type State = {
   hiddenMessageIds: string[]; // message IDs the user deleted for themselves only
   /** MY ROOMS bookmarks, as space CODES (survive id churn + re-joins). */
   pinnedCodes: string[];
+  /** Archived chats, as space CODES — hidden from the main list. */
+  archivedCodes: string[];
   /** Recently opened spaces, newest first (codes, capped locally). */
   recents: SpaceRecent[];
   ready: boolean;
@@ -124,6 +126,9 @@ const OUTBOX_KEY = "heymamaey.outbox.v1";
 const LAST_SPACE_KEY = "heymamaey.lastSpace";
 const RECENT_SPACES_KEY = "heymamaey.recentSpaces";
 const SPACE_PINS_KEY = "heymamaey.spacePins";
+// Archived chats — same heymamaey.* convention as the pins, so the duress
+// vault sweeps it together with everything else identity-scoped.
+const ARCHIVED_CHATS_KEY = "heymamaey.archivedChats.v1";
 const MAX_SNAPSHOT_MESSAGES = 300;
 const MAX_RECENT_SPACES = 8;
 const MAX_OUTBOX_ENTRIES = 50;
@@ -270,6 +275,10 @@ function loadPinnedCodes(): string[] {
   return loadStringList(SPACE_PINS_KEY);
 }
 
+function loadArchivedCodes(): string[] {
+  return loadStringList(ARCHIVED_CHATS_KEY);
+}
+
 function loadRecents(): SpaceRecent[] {
   if (typeof window === "undefined") return [];
   try {
@@ -321,13 +330,18 @@ function markSpaceActive(code: string) {
   saveRecents(next);
 }
 
-/** Drop a left/killed space from pins and recents. */
+/** Drop a left/killed space from pins, recents and the archive. */
 function forgetSpaceCode(code: string) {
   if (!code) return;
   if (state.pinnedCodes.includes(code)) {
     const pins = state.pinnedCodes.filter((c) => c !== code);
     set({ pinnedCodes: pins });
     saveStringList(SPACE_PINS_KEY, pins);
+  }
+  if (state.archivedCodes.includes(code)) {
+    const archived = state.archivedCodes.filter((c) => c !== code);
+    set({ archivedCodes: archived });
+    saveStringList(ARCHIVED_CHATS_KEY, archived);
   }
   if (state.recents.some((r) => r.code === code)) {
     const recents = state.recents.filter((r) => r.code !== code);
@@ -421,6 +435,22 @@ export function togglePin(code: string): boolean {
   set({ pinnedCodes: next });
   saveStringList(SPACE_PINS_KEY, next);
   return !pinned;
+}
+
+/**
+ * Archive/unarchive a chat (WhatsApp-style). Archived chats leave the main
+ * list and live behind the "Archived" row; opening one does NOT unarchive
+ * it — only this toggle (or leaving the room) does. Returns true when the
+ * chat is archived afterwards.
+ */
+export function toggleArchive(code: string): boolean {
+  const archived = state.archivedCodes.includes(code);
+  const next = archived
+    ? state.archivedCodes.filter((c) => c !== code)
+    : [...state.archivedCodes, code];
+  set({ archivedCodes: next });
+  saveStringList(ARCHIVED_CHATS_KEY, next);
+  return !archived;
 }
 
 /* ---------- offline outbox (queue text while offline, flush on reconnect) ---------- */
@@ -564,6 +594,7 @@ const initialState: State = {
   readTimestamps: {},
   hiddenMessageIds: [],
   pinnedCodes: [],
+  archivedCodes: [],
   recents: [],
   ready: false,
   syncError: false,
@@ -1658,6 +1689,7 @@ export function hydrate() {
       readTimestamps: loadReadTimestamps(),
       hiddenMessageIds: loadHiddenIds(),
       pinnedCodes: loadPinnedCodes(),
+      archivedCodes: loadArchivedCodes(),
       recents: loadRecents(),
       ready: true,
     });
@@ -2866,6 +2898,7 @@ function wipeStoredIdentity() {
     // MY ROOMS is identity-scoped: a fresh/shared-device identity must not
     // inherit the previous user's pins, recents or (legacy) restore target.
     window.localStorage.removeItem(SPACE_PINS_KEY);
+    window.localStorage.removeItem(ARCHIVED_CHATS_KEY);
     window.localStorage.removeItem(RECENT_SPACES_KEY);
     window.localStorage.removeItem(LAST_SPACE_KEY);
   } catch {
@@ -2899,6 +2932,7 @@ export function forgetIdentity() {
     readTimestamps: {},
     hiddenMessageIds: [],
     pinnedCodes: [],
+    archivedCodes: [],
     recents: [],
   });
 }

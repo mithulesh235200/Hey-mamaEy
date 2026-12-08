@@ -1,13 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Check,
   ChevronRight,
   Copy,
   Hash,
   LockKeyhole,
+  LogOut,
   MessageCircle,
   Megaphone,
+  Pin,
   Plus,
   Search,
   Settings,
@@ -21,9 +31,12 @@ import {
   createSpace,
   getUnreadCount,
   joinSpace,
+  leaveSpace,
   markSpaceAsRead,
   setActiveSpace,
   setDisplayName,
+  toggleArchive,
+  togglePin,
   useChatState,
   type Message,
   type Space,
@@ -93,8 +106,13 @@ export function MobileHome({
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
-  const pinnedCodes = useChatState().pinnedCodes;
+  const { pinnedCodes, archivedCodes } = useChatState();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
+  const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
+  // Archived row (WhatsApp-style): collapsed until tapped.
+  const [showArchived, setShowArchived] = useState(false);
+  // Long-press action sheet target (pin / archive / leave).
+  const [sheetFor, setSheetFor] = useState<Space | null>(null);
   const contacts = useContacts();
 
   // Chat Lock: rooms still awaiting a passcode this session never appear in
@@ -120,8 +138,12 @@ export function MobileHome({
     [messages, userId, readTimestamps],
   );
   const visibleSpaces = useMemo(
-    () => spaces.filter((space) => !hiddenCodes.has(space.code)),
-    [spaces, hiddenCodes],
+    () => spaces.filter((space) => !hiddenCodes.has(space.code) && !archivedSet.has(space.code)),
+    [spaces, hiddenCodes, archivedSet],
+  );
+  const archivedSpaces = useMemo(
+    () => spaces.filter((space) => !hiddenCodes.has(space.code) && archivedSet.has(space.code)),
+    [spaces, hiddenCodes, archivedSet],
   );
   const chipCounts = useMemo(
     () => filterCounts(visibleSpaces, filterIndex),
@@ -247,6 +269,95 @@ export function MobileHome({
     markSpaceAsRead(space.id);
     setActiveSpace(space.id);
     onClose?.();
+  };
+
+  // Long-press a chat card → action sheet (pin / archive / leave), the
+  // WhatsApp gesture. Moving more than 10px cancels it (that's a scroll);
+  // a completed press swallows the click that follows so the chat doesn't
+  // open behind the sheet.
+  const pressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const longPressFired = useRef(false);
+  const cancelLongPress = () => {
+    if (pressRef.current) {
+      window.clearTimeout(pressRef.current.timer);
+      pressRef.current = null;
+    }
+  };
+  useEffect(
+    () => () => {
+      if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    },
+    [],
+  );
+  const startLongPress = (space: Space) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    longPressFired.current = false;
+    const { clientX, clientY } = event;
+    pressRef.current = {
+      x: clientX,
+      y: clientY,
+      timer: window.setTimeout(() => {
+        pressRef.current = null;
+        longPressFired.current = true;
+        setSheetFor(space);
+        if (typeof navigator !== "undefined") navigator.vibrate?.(15);
+      }, 500),
+    };
+  };
+  const moveLongPress = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const press = pressRef.current;
+    if (!press) return;
+    if (Math.abs(event.clientX - press.x) > 10 || Math.abs(event.clientY - press.y) > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const renderSpaceCard = (space: Space) => {
+    const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
+    return (
+      <button
+        type="button"
+        key={space.id}
+        onClick={() => {
+          if (longPressFired.current) {
+            longPressFired.current = false;
+            return;
+          }
+          selectSpace(space);
+        }}
+        onPointerDown={startLongPress(space)}
+        onPointerMove={moveLongPress}
+        onPointerUp={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onPointerLeave={cancelLongPress}
+        onContextMenu={(event) => event.preventDefault()}
+        className={`mobile-space-card ${space.id === activeSpaceId ? "is-active" : ""}`}
+      >
+        <span className="mobile-space-avatar">
+          <Hash className="size-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {pinnedSet.has(space.code) ? "📌 " : ""}
+              {archivedSet.has(space.code) ? "📦 " : ""}
+              {chatTitleFor(space, contacts)}
+            </span>
+            <span className="shrink-0 text-[11px] font-mono text-primary">
+              {`${space.hasPassword ? "🔒 " : ""}${space.isLocked ? "🚫 " : ""}${space.isReadonly ? "📖 " : ""}${space.code}`}
+            </span>
+          </span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">
+            {lastMessage(space.id)}
+          </span>
+        </span>
+        {unread > 0 ? (
+          <span className="mobile-unread-badge">{unread > 99 ? "99+" : unread}</span>
+        ) : (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        )}
+      </button>
+    );
   };
 
   return (
@@ -479,6 +590,34 @@ export function MobileHome({
                 />
               )}
 
+              {archivedSpaces.length > 0 && (
+                <div className="mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowArchived((v) => !v)}
+                    aria-expanded={showArchived}
+                    className="mobile-space-card"
+                  >
+                    <span className="mobile-space-avatar">
+                      <Archive className="size-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1 text-left text-sm font-semibold">Archived</span>
+                    <span className="text-[11px] font-mono text-muted-foreground">
+                      {archivedSpaces.length}
+                    </span>
+                    <ChevronRight
+                      className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${showArchived ? "rotate-90" : ""}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {showArchived && (
+                    <div className="mobile-space-list mt-2">
+                      {archivedSpaces.map(renderSpaceCard)}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {filteredSpaces.length || pendingHere.length ? (
                 <div className="mobile-space-list">
                   {pendingHere.length > 0 && (
@@ -496,47 +635,9 @@ export function MobileHome({
                       <span className="mobile-unread-badge">{pendingHere.length}</span>
                     </button>
                   )}
-                  {filteredSpaces.map((space) => {
-                    const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
-                    return (
-                      <button
-                        type="button"
-                        key={space.id}
-                        onClick={() => selectSpace(space)}
-                        className={`mobile-space-card ${space.id === activeSpaceId ? "is-active" : ""}`}
-                      >
-                        <span className="mobile-space-avatar">
-                          <Hash className="size-5" aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0 flex-1 text-left">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                              {pinnedSet.has(space.code) ? "📌 " : ""}
-                              {chatTitleFor(space, contacts)}
-                            </span>
-                            <span className="shrink-0 text-[11px] font-mono text-primary">
-                              {`${space.hasPassword ? "🔒 " : ""}${space.isLocked ? "🚫 " : ""}${space.isReadonly ? "📖 " : ""}${space.code}`}
-                            </span>
-                          </span>
-                          <span className="mt-1 block truncate text-xs text-muted-foreground">
-                            {lastMessage(space.id)}
-                          </span>
-                        </span>
-                        {unread > 0 ? (
-                          <span className="mobile-unread-badge">
-                            {unread > 99 ? "99+" : unread}
-                          </span>
-                        ) : (
-                          <ChevronRight
-                            className="size-4 shrink-0 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
+                  {filteredSpaces.map(renderSpaceCard)}
                 </div>
-              ) : (
+              ) : archivedSpaces.length > 0 ? null : (
                 <div className="mobile-empty-state">
                   <div className="mobile-empty-icon">
                     <MessageCircle className="size-6" aria-hidden="true" />
@@ -666,6 +767,81 @@ export function MobileHome({
       </nav>
 
       {showBroadcast && <BroadcastDialog spaces={spaces} onClose={() => setShowBroadcast(false)} />}
+
+      {/* Long-press action sheet: backdrop (dismiss) → dialog card, the same
+          a11y pattern as the other modals. */}
+      {sheetFor && (
+        <div
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSheetFor(null);
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 pb-[env(safe-area-inset-bottom)] sm:items-center sm:pb-0"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chat actions for ${chatTitleFor(sheetFor, contacts)}`}
+            className="w-full max-w-sm rounded-t-3xl border border-border bg-card p-4 shadow-2xl sm:rounded-3xl"
+          >
+            <div className="mb-3 flex min-w-0 items-center gap-3">
+              <span className="mobile-space-avatar">
+                <Hash className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{chatTitleFor(sheetFor, contacts)}</p>
+                <p className="truncate font-mono text-[11px] text-primary">{sheetFor.code}</p>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const pinned = togglePin(sheetFor.code);
+                  toast.success(pinned ? "Pinned to My Rooms" : "Unpinned from My Rooms");
+                  setSheetFor(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              >
+                <Pin className="size-4 text-muted-foreground" aria-hidden="true" />
+                {pinnedSet.has(sheetFor.code) ? "Unpin from My Rooms" : "Pin to My Rooms"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const archived = toggleArchive(sheetFor.code);
+                  toast.success(archived ? "Chat archived" : "Chat unarchived");
+                  setSheetFor(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              >
+                {archivedSet.has(sheetFor.code) ? (
+                  <ArchiveRestore className="size-4 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <Archive className="size-4 text-muted-foreground" aria-hidden="true" />
+                )}
+                {archivedSet.has(sheetFor.code) ? "Unarchive chat" : "Archive chat"}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const space = sheetFor;
+                  if (!window.confirm(`Leave "${chatTitleFor(space, contacts)}"?`)) return;
+                  const ok = await leaveSpace(space.id);
+                  toast[ok ? "success" : "error"](
+                    ok ? `Left ${chatTitleFor(space, contacts)}` : "Couldn’t leave the chat",
+                  );
+                  setSheetFor(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <LogOut className="size-4" aria-hidden="true" />
+                Leave chat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
