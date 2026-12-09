@@ -887,6 +887,18 @@ export function ChatPanel({
     setShowBulkDeleteMenu(false);
   };
 
+  // Select-all toggle in the bulk bar: grabs every message currently on
+  // screen (the visible/filtered list — vote markers are already excluded),
+  // or drops back to none when everything is already selected. The flag is
+  // computed down next to `filteredMessages`; this handler only runs on click.
+  const handleSelectAll = () => {
+    if (allVisibleSelected) {
+      clearSelection();
+      return;
+    }
+    setSelectedIds(new Set(filteredMessages.map((m) => m.id)));
+  };
+
   const handleToggleSelect = (m: Message) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -1486,6 +1498,9 @@ export function ChatPanel({
       }),
     [messages, searchQuery],
   );
+  // Whether the bulk bar's "Select all" would flip to "Unselect all".
+  const allVisibleSelected =
+    filteredMessages.length > 0 && filteredMessages.every((m) => selectedIds.has(m.id));
 
   const mediaMessages = useMemo(
     // View-once media never browses in the gallery: it exists to be opened
@@ -3025,6 +3040,13 @@ export function ChatPanel({
             <span role="status" className="flex-1 px-1 text-xs font-semibold">
               {selectedIds.size} selected
             </span>
+            <button
+              type="button"
+              onClick={handleSelectAll}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary"
+            >
+              {allVisibleSelected ? "Unselect all" : "Select all"}
+            </button>
             <button
               type="button"
               onClick={() => {
