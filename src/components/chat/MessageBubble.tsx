@@ -28,6 +28,7 @@ import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { AudioMessage } from "./AudioMessage";
+import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
 
 const QUOTE_PREFIX = "> Replying to @";
@@ -217,6 +218,9 @@ export function MessageBubble({
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
+  // "➕" inside the reaction tray → the full emoji picker (react with ANY
+  // emoji, not just the six quick ones). Lives inside the same popup subtree.
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [saving, setSaving] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -318,20 +322,28 @@ export function MessageBubble({
     if (isDouble) toggleReaction("❤️");
   };
 
+  // The full picker is a child of the reaction tray: whenever the tray is
+  // closed by anything (thread button, another action), forget the picker.
+  useEffect(() => {
+    if (!showReactions) setShowReactionPicker(false);
+  }, [showReactions]);
+
   // Clicking Reply or anywhere else inside the chat panel must not leave a
   // stale per-message popup open. Close on outside click / Escape.
   useEffect(() => {
-    if (!showMenu && !showReactions) return;
+    if (!showMenu && !showReactions && !showReactionPicker) return;
     const onPointerDown = (e: PointerEvent) => {
       if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
         setShowMenu(false);
         setShowReactions(false);
+        setShowReactionPicker(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowMenu(false);
         setShowReactions(false);
+        setShowReactionPicker(false);
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -340,7 +352,7 @@ export function MessageBubble({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [showMenu, showReactions]);
+  }, [showMenu, showReactions, showReactionPicker]);
 
   // No global cancel here: cancelling on every bubble unmount kills readout
   // of other messages when switching spaces / deleting one message.
@@ -382,6 +394,7 @@ export function MessageBubble({
     // every member's screen (and on this device's other tabs).
     onToggleReaction?.(emoji);
     setShowReactions(false);
+    setShowReactionPicker(false);
   };
 
   const speakText = () => {
@@ -969,18 +982,37 @@ export function MessageBubble({
           </button>
 
           {showReactions && (
-            <div className="absolute bottom-8 right-0 z-40 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xl animate-in zoom-in-95 duration-150">
-              {REACTION_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => toggleReaction(emoji)}
-                  className="rounded-full p-1 text-base transition-transform hover:scale-125"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="absolute bottom-8 right-0 z-40 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xl animate-in zoom-in-95 duration-150">
+                {REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => toggleReaction(emoji)}
+                    className="rounded-full p-1 text-base transition-transform hover:scale-125"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                {onToggleReaction && (
+                  <button
+                    type="button"
+                    onClick={() => setShowReactionPicker((v) => !v)}
+                    title="More reactions"
+                    aria-label="More reactions"
+                    aria-expanded={showReactionPicker}
+                    className="rounded-full p-1 text-base transition-transform hover:scale-125"
+                  >
+                    ➕
+                  </button>
+                )}
+              </div>
+              {showReactionPicker && (
+                <div className="absolute bottom-20 right-0 z-40 w-80 max-w-[calc(100vw-2rem)]">
+                  <EmojiPicker onPick={toggleReaction} />
+                </div>
+              )}
+            </>
           )}
 
           {showMenu && (
