@@ -3034,7 +3034,12 @@ export function ChatPanel({
 
       {pinnedMessage && (
         <div className="flex items-center justify-between border-b border-border bg-secondary/80 px-4 py-2 text-xs backdrop-blur-md animate-in slide-in-from-top-2 duration-150">
-          <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => requestMessageJump(pinnedMessage.id)}
+            title="Jump to pinned message"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 text-left transition-opacity hover:opacity-80"
+          >
             <Pin className="size-3.5 shrink-0 text-primary" />
             <span className="font-semibold text-primary">Pinned:</span>
             <span className="truncate text-muted-foreground">
@@ -3042,10 +3047,11 @@ export function ChatPanel({
                 ? `${viewOnceLabel(pinnedMessage)} · view once`
                 : pinnedMessage.text || pinnedMessage.fileName || "Media attachment"}
             </span>
-          </div>
+          </button>
           <button
             type="button"
             onClick={handleUnpin}
+            aria-label="Unpin message"
             className="rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
           >
             <X className="size-3.5" />
