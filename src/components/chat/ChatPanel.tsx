@@ -435,6 +435,23 @@ export function ChatPanel({
   });
   const wallpaper: WallpaperStyle =
     (space ? chatWallpapers[space.code] : undefined) ?? globalWallpaper;
+  // Per-chat custom picture (JPEG dataURL, downscaled on pick). It overrides
+  // the style above for this conversation only.
+  const [customWallpapers, setCustomWallpapers] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem("heymamaey.customWallpapers.v1");
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      const out: Record<string, string> = {};
+      for (const [code, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === "string" && value.startsWith("data:image/")) out[code] = value;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  });
+  const customWallpaper = space ? customWallpapers[space.code] : undefined;
   // Auto-destruct policy lives on the Space row (spaces.retention) so every
   // member's device enforces the same window — derived, never a local copy.
   const disappearingTimer: DisappearingTimer = space?.retention ?? "off";
@@ -561,6 +578,7 @@ export function ChatPanel({
   const p2pFileInputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const wallpaperFileRef = useRef<HTMLInputElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingExpiryRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -756,6 +774,41 @@ export function ChatPanel({
     saveChatWallpapers(next);
     setShowWallpaperMenu(false);
     toast.success("Default wallpaper updated for all chats");
+  };
+
+  const saveCustomWallpapers = (next: Record<string, string>) => {
+    setCustomWallpapers(next);
+    try {
+      localStorage.setItem("heymamaey.customWallpapers.v1", JSON.stringify(next));
+    } catch {
+      toast.error("Couldn't save the wallpaper — device storage is full.");
+    }
+  };
+
+  /** Pick a picture for THIS chat (downscaled to JPEG so it fits storage). */
+  const handleWallpaperPick = async (file: File | undefined) => {
+    if (!file || !space) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Pick an image file (JPG, PNG, …)");
+      return;
+    }
+    try {
+      const dataUrl = await resizeImageForWallpaper(file);
+      saveCustomWallpapers({ ...customWallpapers, [space.code]: dataUrl });
+      setShowWallpaperMenu(false);
+      toast.success("Custom wallpaper set for this chat");
+    } catch {
+      toast.error("Couldn't read that image.");
+    }
+  };
+
+  const removeCustomWallpaper = () => {
+    if (!space) return;
+    const next = { ...customWallpapers };
+    delete next[space.code];
+    saveCustomWallpapers(next);
+    setShowWallpaperMenu(false);
+    toast.success("Custom wallpaper removed");
   };
 
   const changeDisappearingTimer = async (timer: DisappearingTimer) => {
@@ -2441,6 +2494,15 @@ export function ChatPanel({
   const showSoloTip = aloneInSpace && !searchQuery && !soloTipDismissed.includes(spaceCode ?? "");
 
   const getWallpaperStyle = () => {
+    // A custom picture wins over every pattern style.
+    if (customWallpaper) {
+      return {
+        backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.35)), url("${customWallpaper}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+      };
+    }
     if (wallpaper === "dots") {
       return {
         backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)",
@@ -2752,15 +2814,37 @@ export function ChatPanel({
                     onClick={() => changeWallpaper(w)}
                     className={
                       "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs capitalize transition-colors " +
-                      (wallpaper === w
+                      (!customWallpaper && wallpaper === w
                         ? "bg-primary text-primary-foreground font-semibold"
                         : "hover:bg-secondary text-muted-foreground")
                     }
                   >
                     <span>{w}</span>
-                    {wallpaper === w && <Check className="size-3" />}
+                    {!customWallpaper && wallpaper === w && <Check className="size-3" />}
                   </button>
                 ))}
+                <div className="mx-2 my-1 h-px bg-border" />
+                <button
+                  type="button"
+                  onClick={() => wallpaperFileRef.current?.click()}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                >
+                  <ImageIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex-1 text-left">
+                    {customWallpaper ? "Change picture…" : "Upload picture…"}
+                  </span>
+                  {customWallpaper && <Check className="size-3 text-primary" aria-hidden="true" />}
+                </button>
+                {customWallpaper && (
+                  <button
+                    type="button"
+                    onClick={removeCustomWallpaper}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <X className="size-3.5 shrink-0" aria-hidden="true" />
+                    Remove picture
+                  </button>
+                )}
                 {space && chatWallpapers[space.code] && (
                   <>
                     <div className="mx-2 my-1 h-px bg-border" />
@@ -4112,6 +4196,17 @@ export function ChatPanel({
               });
           }}
         />
+        <input
+          ref={wallpaperFileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            void handleWallpaperPick(file);
+          }}
+        />
       </footer>
 
       {/* Chat Lock PIN setup — shown when the first lock is requested and
@@ -4983,6 +5078,39 @@ function formatScheduleTime(at: number): string {
   const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (date.toDateString() === new Date().toDateString()) return time;
   return `${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
+}
+
+/** Downscale a picked picture to a JPEG dataURL (≤1280px, q0.72) so a
+ *  wallpaper fits comfortably in localStorage instead of blowing the quota. */
+function resizeImageForWallpaper(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        const width = Math.max(1, Math.round(img.naturalWidth * scale));
+        const height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("canvas unavailable");
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        if (dataUrl.length > 1_500_000) throw new Error("still too large");
+        resolve(dataUrl);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image failed to load"));
+    };
+    img.src = url;
+  });
 }
 
 function IconBtn({
