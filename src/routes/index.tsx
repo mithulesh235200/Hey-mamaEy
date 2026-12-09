@@ -11,6 +11,7 @@ import { SearchOverlay } from "@/components/chat/SearchOverlay";
 import { Sidebar } from "@/components/chat/Sidebar";
 import {
   filterRetained,
+  getUnreadCount,
   hydrate,
   joinSpace,
   markSpaceAsRead,
@@ -108,6 +109,25 @@ function Index() {
     if (!activeSpace) return [];
     return visibleMessages.filter((m) => m.spaceId === activeSpace.id);
   }, [visibleMessages, activeSpace]);
+
+  // Browser tab: WhatsApp-style "(3) HeyMamaEy" — total unread across all
+  // chats. The plain route title is captured once (it comes from the route
+  // head) and restored whenever the count drops to zero / on unmount.
+  const baseTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (baseTitleRef.current === null) {
+      baseTitleRef.current = document.title || "HeyMamaEy";
+    }
+    const base = baseTitleRef.current;
+    let total = 0;
+    for (const s of state.spaces) {
+      total += getUnreadCount(s.id, visibleMessages, state.userId, state.readTimestamps);
+    }
+    document.title = total > 0 ? `(${total}) ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [state.spaces, visibleMessages, state.userId, state.readTimestamps]);
 
   // Keep the back-button shim's snapshot fresh after every commit instead of
   // mutating the ref during render (a render-phase side effect).
