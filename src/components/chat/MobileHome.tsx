@@ -48,6 +48,7 @@ import {
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { useDrafts } from "@/lib/drafts";
+import { textMentions } from "@/lib/mentions";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -327,6 +328,13 @@ export function MobileHome({
 
   const renderSpaceCard = (space: Space) => {
     const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
+    // "@ You" tag: the newest message names you and it's still unread.
+    const lastMsg = messages.filter((m) => m.spaceId === space.id).at(-1);
+    const mentionsYou =
+      unread > 0 &&
+      !!lastMsg &&
+      lastMsg.authorId !== userId &&
+      textMentions(lastMsg.text, displayName);
     return (
       <button
         type="button"
@@ -362,6 +370,11 @@ export function MobileHome({
             </span>
           </span>
           <span className="mt-1 block truncate text-xs text-muted-foreground">
+            {mentionsYou && (
+              <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[9px] font-bold text-primary">
+                @ You
+              </span>
+            )}
             {drafts[space.code] ? (
               <span className="text-destructive">📝 {drafts[space.code]}</span>
             ) : (

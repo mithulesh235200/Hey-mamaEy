@@ -61,6 +61,7 @@ import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { useDrafts } from "@/lib/drafts";
+import { textMentions } from "@/lib/mentions";
 import {
   ACCENTS,
   PREFERENCES_EVENT,
@@ -363,6 +364,13 @@ export function Sidebar({
     const title = chatTitleFor(s, contacts);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
+    // "@ You" tag: the newest message names you and it's still unread.
+    const lastMsg = messages.filter((m) => m.spaceId === s.id).at(-1);
+    const mentionsYou =
+      unread > 0 &&
+      !!lastMsg &&
+      lastMsg.authorId !== userId &&
+      textMentions(lastMsg.text, displayName);
 
     return (
       <div
@@ -395,6 +403,11 @@ export function Sidebar({
               </span>
             </span>
             <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+              {mentionsYou && (
+                <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[9px] font-bold text-primary">
+                  @ You
+                </span>
+              )}
               {drafts[s.code] ? (
                 <span className="text-destructive">📝 {drafts[s.code]}</span>
               ) : (
