@@ -722,16 +722,27 @@ export function ChatPanel({
   };
 
   const exportChatHistory = () => {
-    if (messages.length === 0) {
+    // Same messages the chat shows: hidden/deleted-for-me and auto-destructed
+    // are already filtered upstream; poll-vote markers are internal only.
+    const exportable = messages.filter((m) => !m.text?.startsWith(POLL_VOTE_PREFIX));
+    if (exportable.length === 0) {
       toast.error("No chat history to export");
       return;
     }
     let content = `=========================================\nHEY MAMAEY - CHAT EXPORT BACKUP\nSpace: ${chatTitle || "Space"} (Code: ${space?.code})\nExported: ${new Date().toLocaleString()}\n=========================================\n\n`;
 
-    messages.forEach((m) => {
+    exportable.forEach((m) => {
       const dateStr = new Date(m.createdAt).toLocaleString();
       const author = m.authorName || "Member";
-      const body = m.text ? m.text : `[Attachment: ${m.fileName || m.kind}]`;
+      let body = m.text ? m.text : `[Attachment: ${m.fileName || m.kind}]`;
+      // Thread replies carry a machine marker after the visible text.
+      const threadAt = body.indexOf(THREAD_MARKER);
+      if (threadAt >= 0) body = body.slice(0, threadAt);
+      body = body.replace(/\s+$/, "");
+      const emojis = Object.entries(m.reactions ?? {})
+        .filter(([, value]) => value.count > 0)
+        .map(([emoji]) => emoji);
+      if (emojis.length > 0) body += `  ${emojis.join("")}`;
       content += `[${dateStr}] ${author}: ${body}\n`;
     });
 
