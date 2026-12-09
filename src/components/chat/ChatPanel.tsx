@@ -3513,6 +3513,27 @@ export function ChatPanel({
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void submitText();
+                return;
+              }
+              // WhatsApp desktop: ↑ in an EMPTY composer starts editing your
+              // last message. Anything typed keeps the normal caret behavior;
+              // polls, vote markers and unsent (queued) messages are skipped.
+              if (e.key === "ArrowUp" && text === "" && !editing && !readOnlyForMe) {
+                const last = [...messages]
+                  .reverse()
+                  .find(
+                    (m) =>
+                      m.authorId === userId &&
+                      m.kind === "text" &&
+                      Boolean(m.text?.trim()) &&
+                      !m.queued &&
+                      !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+                      !readPoll(m.text ?? ""),
+                  );
+                if (last) {
+                  e.preventDefault();
+                  handleStartEdit(last);
+                }
               }
             }}
             rows={1}
