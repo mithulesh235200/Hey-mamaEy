@@ -4,6 +4,8 @@ import {
   ArchiveRestore,
   Copy,
   Hash,
+  Mail,
+  MailOpen,
   LogOut,
   LockKeyhole,
   Megaphone,
@@ -35,6 +37,7 @@ import {
   pruneExpiredMutes,
   toggleArchive,
   togglePin,
+  toggleUnreadMark,
   useChatState,
   getUnreadCount,
   markSpaceAsRead,
@@ -345,11 +348,18 @@ export function Sidebar({
     toast.success(archived ? `Archived “${title}”` : `Unarchived “${title}”`);
   };
 
+  const handleToggleUnread = (s: Space) => {
+    const marked = toggleUnreadMark(s.code);
+    const title = chatTitleFor(s, contacts);
+    toast.success(marked ? `Marked “${title}” as unread` : `“${title}” marked as read`);
+  };
+
   const renderSpaceRow = (s: Space) => {
     const unread = getUnreadCount(s.id, messages, userId, chatState.readTimestamps);
     const pinned = pinnedSet.has(s.code);
     const archived = archivedSet.has(s.code);
     const muted = isChatMuted(chatState.mutedUntil, s.code);
+    const markedUnread = chatState.unreadMarked.includes(s.code);
     const title = chatTitleFor(s, contacts);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
@@ -411,6 +421,20 @@ export function Sidebar({
               }
             >
               <Pin className={"size-3.5 " + (pinned ? "fill-current" : "")} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleUnread(s)}
+              aria-label={markedUnread ? `Mark ${title} as read` : `Mark ${title} as unread`}
+              title={markedUnread ? "Mark as read" : "Mark as unread"}
+              className={
+                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                (markedUnread
+                  ? "text-primary opacity-100 hover:bg-primary/10"
+                  : "text-muted-foreground hover:bg-card hover:text-foreground")
+              }
+            >
+              {markedUnread ? <MailOpen className="size-3.5" /> : <Mail className="size-3.5" />}
             </button>
             <button
               type="button"

@@ -113,6 +113,8 @@ export type State = {
    * I turn it back on". Expired entries are pruned by `pruneExpiredMutes()`.
    */
   mutedUntil: Record<string, number>;
+  /** Chats marked "unread" by hand — badge sticks until the chat is opened. */
+  unreadMarked: string[];
   /** Recently opened spaces, newest first (codes, capped locally). */
   recents: SpaceRecent[];
   ready: boolean;
@@ -140,6 +142,8 @@ const MUTED_CHATS_KEY = "heymamaey.mutedChats.v1";
 // Legacy mute list: space IDs, no expiry. Migrated into the map above once
 // the space list is known (see migrateLegacyMutes).
 const LEGACY_MUTED_SPACES_KEY = "heymamaey.notificationMutedSpaces";
+// Chats the user marked as unread by hand — the badge sticks until opened.
+const UNREAD_MARKED_KEY = "heymamaey.unreadMarked.v1";
 const MAX_SNAPSHOT_MESSAGES = 300;
 const MAX_RECENT_SPACES = 8;
 const MAX_OUTBOX_ENTRIES = 50;
@@ -388,6 +392,11 @@ function forgetSpaceCode(code: string) {
     set({ mutedUntil: mutes });
     saveMutedUntil(mutes);
   }
+  if (state.unreadMarked.includes(code)) {
+    const remaining = state.unreadMarked.filter((c) => c !== code);
+    set({ unreadMarked: remaining });
+    saveStringList(UNREAD_MARKED_KEY, remaining);
+  }
   if (state.recents.some((r) => r.code === code)) {
     const recents = state.recents.filter((r) => r.code !== code);
     set({ recents });
@@ -496,6 +505,21 @@ export function toggleArchive(code: string): boolean {
   set({ archivedCodes: next });
   saveStringList(ARCHIVED_CHATS_KEY, next);
   return !archived;
+}
+
+/**
+ * Mark/unmark a chat as unread by hand (WhatsApp-style). The list badge
+ * sticks until the chat is opened — markSpaceAsRead clears it. Returns true
+ * when the chat is marked unread afterwards.
+ */
+export function toggleUnreadMark(code: string): boolean {
+  const marked = state.unreadMarked.includes(code);
+  const next = marked
+    ? state.unreadMarked.filter((c) => c !== code)
+    : [...state.unreadMarked, code];
+  set({ unreadMarked: next });
+  saveStringList(UNREAD_MARKED_KEY, next);
+  return !marked;
 }
 
 /** WhatsApp-style mute durations. */
@@ -726,6 +750,7 @@ const initialState: State = {
   pinnedCodes: [],
   archivedCodes: [],
   mutedUntil: {},
+  unreadMarked: [],
   recents: [],
   ready: false,
   syncError: false,
@@ -1822,6 +1847,7 @@ export function hydrate() {
       pinnedCodes: loadPinnedCodes(),
       archivedCodes: loadArchivedCodes(),
       mutedUntil: loadMutedUntil(),
+      unreadMarked: loadStringList(UNREAD_MARKED_KEY),
       recents: loadRecents(),
       ready: true,
     });
@@ -2962,6 +2988,13 @@ export function setTypingStatus(
 
 export function markSpaceAsRead(spaceId: string) {
   if (!spaceId) return;
+  // Opening the chat clears a manual "mark as unread".
+  const opened = state.spaces.find((s) => s.id === spaceId);
+  if (opened && state.unreadMarked.includes(opened.code)) {
+    const remaining = state.unreadMarked.filter((c) => c !== opened.code);
+    set({ unreadMarked: remaining });
+    saveStringList(UNREAD_MARKED_KEY, remaining);
+  }
   // Cover client/server clock skew: never stamp an earlier time than the
   // newest message we already hold for this space, or it would stay
   // "unread" forever after a reload.
@@ -3028,9 +3061,15 @@ export function getUnreadCount(
 ): number {
   if (!spaceId) return 0;
   const lastRead = readTimestamps[spaceId] || 0;
-  return messages.filter(
+  const count = messages.filter(
     (m) => m.spaceId === spaceId && m.authorId !== userId && m.createdAt > lastRead,
   ).length;
+  if (count > 0) return count;
+  // A manual "mark as unread" keeps the badge alive even when everything is
+  // read — it clears the moment the chat is opened (markSpaceAsRead).
+  const space = state.spaces.find((s) => s.id === spaceId);
+  if (space && state.unreadMarked.includes(space.code)) return 1;
+  return 0;
 }
 
 /* ---------- Permanent Access Key & Identity Restore ---------- */
@@ -3066,6 +3105,7 @@ function wipeStoredIdentity() {
     window.localStorage.removeItem(ARCHIVED_CHATS_KEY);
     window.localStorage.removeItem(MUTED_CHATS_KEY);
     window.localStorage.removeItem(LEGACY_MUTED_SPACES_KEY);
+    window.localStorage.removeItem(UNREAD_MARKED_KEY);
     window.localStorage.removeItem(RECENT_SPACES_KEY);
     window.localStorage.removeItem(LAST_SPACE_KEY);
     // Drafts quote real message text — they die with the identity too.
@@ -3103,6 +3143,7 @@ export function forgetIdentity() {
     pinnedCodes: [],
     archivedCodes: [],
     mutedUntil: {},
+    unreadMarked: [],
     recents: [],
   });
 }

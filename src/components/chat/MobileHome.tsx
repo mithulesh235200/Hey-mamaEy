@@ -15,6 +15,8 @@ import {
   Hash,
   LockKeyhole,
   LogOut,
+  Mail,
+  MailOpen,
   MessageCircle,
   Megaphone,
   Pin,
@@ -39,6 +41,7 @@ import {
   setDisplayName,
   toggleArchive,
   togglePin,
+  toggleUnreadMark,
   useChatState,
   type Message,
   type Space,
@@ -109,7 +112,7 @@ export function MobileHome({
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
-  const { pinnedCodes, archivedCodes, mutedUntil } = useChatState();
+  const { pinnedCodes, archivedCodes, mutedUntil, unreadMarked } = useChatState();
   const drafts = useDrafts();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
   const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
@@ -820,6 +823,22 @@ export function MobileHome({
               >
                 <Pin className="size-4 text-muted-foreground" aria-hidden="true" />
                 {pinnedSet.has(sheetFor.code) ? "Unpin from My Rooms" : "Pin to My Rooms"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const marked = toggleUnreadMark(sheetFor.code);
+                  toast.success(marked ? "Marked as unread" : "Marked as read");
+                  setSheetFor(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              >
+                {unreadMarked.includes(sheetFor.code) ? (
+                  <MailOpen className="size-4 text-primary" aria-hidden="true" />
+                ) : (
+                  <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
+                )}
+                {unreadMarked.includes(sheetFor.code) ? "Mark as read" : "Mark as unread"}
               </button>
               <button
                 type="button"
