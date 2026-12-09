@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Menu,
   ChevronLeft,
+  Captions,
   Mic,
   Paperclip,
   Phone,
@@ -121,6 +122,7 @@ import {
   showDesktopNotification,
 } from "@/lib/desktopNotifications";
 import { disableWebPush, enablePushForUser } from "@/lib/push";
+import { createDictation, dictationSupported, type DictationSession } from "@/lib/dictation";
 import {
   ACCEPT_AUDIO,
   ACCEPT_DOCUMENT,
@@ -395,6 +397,8 @@ export function ChatPanel({
     setActivePhotoFilter("none");
   };
   const [recording, setRecording] = useState(false);
+  // Voice typing: the mic button that writes your speech into the composer.
+  const [dictating, setDictating] = useState(false);
   const [recordSecs, setRecordSecs] = useState(0);
   const [editing, setEditing] = useState<Message | null>(null);
   // Inline reply-quote target: shown as a preview chip above the composer
@@ -581,6 +585,7 @@ export function ChatPanel({
   const dragDepthRef = useRef(0);
   const nearBottomRef = useRef(true);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const dictationRef = useRef<DictationSession | null>(null);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const p2pFileInputRef = useRef<HTMLInputElement>(null);
@@ -1314,10 +1319,26 @@ export function ChatPanel({
     };
   }, []);
 
+  // Voice typing must not survive leaving the chat (or the component) —
+  // otherwise it keeps writing into a composer the user has abandoned.
+  useEffect(() => {
+    return () => {
+      dictationRef.current?.stop();
+      dictationRef.current = null;
+    };
+  }, [space?.id]);
+
   // Global Escape: close dropdowns, drawers and modals in a predictable order.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Voice typing first: Escape stops the microphone, then the rest.
+      if (dictating) {
+        dictationRef.current?.stop();
+        dictationRef.current = null;
+        setDictating(false);
+        return;
+      }
       // Bulk select is a mode of its own: Escape leaves it before anything else.
       if (selectMode) {
         setSelectedIds(new Set());
@@ -1362,6 +1383,7 @@ export function ChatPanel({
     showDeleteSpaceModal,
     showPinSetup,
     showScheduleMenu,
+    dictating,
   ]);
 
   const handleTyping = (val: string) => {
@@ -2339,7 +2361,56 @@ export function ChatPanel({
     }
   };
 
+  /** Turn voice typing off (used by the button, Escape and cleanup). */
+  const stopDictation = () => {
+    dictationRef.current?.stop();
+    dictationRef.current = null;
+    setDictating(false);
+  };
+
+  /** Speak instead of type: phrases append straight into the composer. */
+  const toggleDictation = () => {
+    if (dictating) {
+      stopDictation();
+      return;
+    }
+    if (recording) {
+      toast.error("Stop the voice note first, then use voice typing.");
+      return;
+    }
+    if (!dictationSupported()) {
+      toast.error("Voice typing isn't supported in this browser", {
+        description: "Try Chrome, Edge or Safari.",
+      });
+      return;
+    }
+    const session = createDictation({
+      onFinal: (chunk) => {
+        const clean = chunk.trim();
+        if (!clean) return;
+        setText((prev) => (prev ? `${prev.replace(/\s+$/, "")} ${clean}` : clean));
+      },
+      onEnd: () => {
+        dictationRef.current = null;
+        setDictating(false);
+      },
+      onError: (message) => {
+        if (message) toast.error(message);
+      },
+    });
+    if (!session) {
+      toast.error("Voice typing isn't available in this browser.");
+      return;
+    }
+    dictationRef.current = session;
+    setDictating(true);
+    session.start();
+    toast.success("Voice typing on — speak, your words appear in the message box.");
+  };
+
   const toggleRecording = async () => {
+    // One microphone at a time: dictation yields to a voice note.
+    if (dictating) stopDictation();
     if (recording) {
       recorderRef.current?.stop();
       if (recordTimerRef.current) clearInterval(recordTimerRef.current);
@@ -4114,6 +4185,14 @@ export function ChatPanel({
             className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
           />
           <IconBtn
+            label={dictating ? "Stop voice typing" : "Voice typing — speak to write"}
+            onClick={toggleDictation}
+            disabled={readOnlyForMe}
+            className={dictating ? "bg-primary/15 !text-primary animate-pulse" : ""}
+          >
+            <Captions className="size-4" />
+          </IconBtn>
+          <IconBtn
             label={recording ? "Stop recording" : "Record voice note"}
             onClick={toggleRecording}
             className={recording ? "bg-destructive text-foreground animate-bounce" : ""}
@@ -5180,20 +5259,23 @@ function IconBtn({
   label,
   onClick,
   className = "",
+  disabled = false,
 }: {
   children: React.ReactNode;
   label: string;
   onClick: () => void | Promise<void>;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={() => void onClick()}
+      disabled={disabled}
       aria-label={label}
       title={label}
       className={
-        "flex size-10 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:text-primary " +
+        "flex size-10 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:text-primary disabled:opacity-40 " +
         className
       }
     >
