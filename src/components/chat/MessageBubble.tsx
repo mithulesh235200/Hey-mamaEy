@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   Check,
   CheckCheck,
@@ -79,10 +85,19 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * A plain (non-URL) chunk of text: known mentions recolored, and the active
- * search query highlighted so matches pop out of the filtered list.
+ * WhatsApp-style inline formatting: `code`, *bold*, _italic_, ~strike~.
+ * Openers must start at a boundary and hug their content, so `2 * 3 * 4`
+ * and snake_case identifiers stay plain text. Backticks skip the boundary
+ * check — they're rare enough in prose and common around commands.
  */
-function renderPlainChunk(
+const FORMAT_RE =
+  /`([^`\n]+)`|\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)|_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)|~(?!\s)([^~\n]+?)(?<!\s)~(?!\w)/g;
+
+/**
+ * One plain (non-URL, non-format) run of text: known mentions recolored,
+ * and the active search query highlighted so matches pop out.
+ */
+function renderLeaf(
   part: string,
   keyPrefix: string,
   mentionPattern?: RegExp | null,
@@ -121,6 +136,80 @@ function renderPlainChunk(
     }
     return <span key={key}>{piece}</span>;
   });
+}
+
+/**
+ * A non-URL chunk: split out inline formatting first (`code`, *bold*,
+ * _italic_, ~strike~ — nesting allowed, e.g. `*bold _and italic_*`), then
+ * render each plain run through the mention + search-highlight leaf.
+ */
+function renderPlainChunk(
+  part: string,
+  keyPrefix: string,
+  mentionPattern?: RegExp | null,
+  highlight?: string | null,
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  let cursor = 0;
+  let seq = 0;
+  let match: RegExpExecArray | null;
+  FORMAT_RE.lastIndex = 0;
+  while ((match = FORMAT_RE.exec(part)) !== null) {
+    const opener = match[0][0];
+    const prev = match.index > 0 ? part[match.index - 1] : "";
+    // `_`, `*`, `~` mid-word (`some_var`, `a*b*c`) are not formatting.
+    if (opener !== "`" && prev && /[\w]/.test(prev)) {
+      FORMAT_RE.lastIndex = match.index + 1;
+      continue;
+    }
+    const before = part.slice(cursor, match.index);
+    if (before) {
+      out.push(
+        <span key={`${keyPrefix}t${seq}`}>
+          {renderLeaf(before, `${keyPrefix}t${seq}-`, mentionPattern, highlight)}
+        </span>,
+      );
+      seq += 1;
+    }
+    const inner = match[1] ?? match[2] ?? match[3] ?? match[4] ?? "";
+    const key = `${keyPrefix}m${seq}`;
+    seq += 1;
+    if (opener === "`") {
+      out.push(
+        <code key={key} className="rounded bg-muted px-1 py-px font-mono text-[0.9em]">
+          {inner}
+        </code>,
+      );
+    } else if (opener === "*") {
+      out.push(
+        <span key={key} className="font-bold">
+          {renderPlainChunk(inner, `${key}-`, mentionPattern, highlight)}
+        </span>,
+      );
+    } else if (opener === "_") {
+      out.push(
+        <span key={key} className="italic">
+          {renderPlainChunk(inner, `${key}-`, mentionPattern, highlight)}
+        </span>,
+      );
+    } else {
+      out.push(
+        <span key={key} className="line-through">
+          {renderPlainChunk(inner, `${key}-`, mentionPattern, highlight)}
+        </span>,
+      );
+    }
+    cursor = match.index + match[0].length;
+  }
+  const tail = part.slice(cursor);
+  if (tail) {
+    out.push(
+      <span key={`${keyPrefix}t${seq}`}>
+        {renderLeaf(tail, `${keyPrefix}t${seq}-`, mentionPattern, highlight)}
+      </span>,
+    );
+  }
+  return out;
 }
 
 function linkify(
