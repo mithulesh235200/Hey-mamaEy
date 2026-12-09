@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { clearRoomPassword } from "./roomCrypto";
 import { clearDrafts } from "./drafts";
+import { clearRecentEmojis } from "./recentEmojis";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
 
@@ -3110,6 +3111,7 @@ function wipeStoredIdentity() {
     window.localStorage.removeItem(LAST_SPACE_KEY);
     // Drafts quote real message text — they die with the identity too.
     clearDrafts();
+    clearRecentEmojis();
   } catch {
     /* ignore */
   }

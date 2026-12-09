@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { addRecentEmoji, useRecentEmojis } from "@/lib/recentEmojis";
 
 // Composer emoji picker: a categorized grid (no network, no dependencies).
 // Kept modest on purpose — the quick-row emojis stay one tap away and the
@@ -641,9 +642,13 @@ const CATEGORIES = [
   },
 ] as const;
 
+/** Pseudo-category shown first — the picker's ⏱️ tab. */
+const RECENT_TAB = { id: "recent", icon: "⏱️", label: "Recently used" };
+
 /**
  * Categorized emoji grid for the composer. `onPick` receives the raw emoji;
- * the popup stays open so several can be inserted in a row.
+ * the popup stays open so several can be inserted in a row. Every pick is
+ * recorded in the local recents list (⏱️ tab, first in the row).
  */
 export function EmojiPicker({
   onPick,
@@ -653,7 +658,18 @@ export function EmojiPicker({
   className?: string;
 }) {
   const [activeId, setActiveId] = useState<string>(CATEGORIES[0].id);
-  const active = CATEGORIES.find((category) => category.id === activeId) ?? CATEGORIES[0];
+  const recents = useRecentEmojis();
+  const showingRecent = activeId === RECENT_TAB.id;
+  const category = showingRecent
+    ? null
+    : (CATEGORIES.find((item) => item.id === activeId) ?? CATEGORIES[0]);
+  const activeLabel = category ? category.label : RECENT_TAB.label;
+  const emojis = category ? category.emojis : recents;
+
+  const handlePick = (emoji: string) => {
+    addRecentEmoji(emoji);
+    onPick(emoji);
+  };
 
   return (
     <div
@@ -664,39 +680,45 @@ export function EmojiPicker({
         aria-label="Emoji categories"
         className="flex gap-0.5 border-b border-border px-1.5 py-1"
       >
-        {CATEGORIES.map((category) => (
+        {[RECENT_TAB, ...CATEGORIES].map((tab) => (
           <button
-            key={category.id}
+            key={tab.id}
             type="button"
             role="tab"
-            aria-selected={category.id === active.id}
-            aria-label={category.label}
-            title={category.label}
-            onClick={() => setActiveId(category.id)}
+            aria-selected={tab.id === activeId}
+            aria-label={tab.label}
+            title={tab.label}
+            onClick={() => setActiveId(tab.id)}
             className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-sm transition-colors ${
-              category.id === active.id ? "bg-primary/15" : "hover:bg-secondary"
+              tab.id === activeId ? "bg-primary/15" : "hover:bg-secondary"
             }`}
           >
-            {category.icon}
+            {tab.icon}
           </button>
         ))}
       </div>
       <div
         role="tabpanel"
-        aria-label={active.label}
+        aria-label={activeLabel}
         className="thin-scroll grid max-h-52 grid-cols-8 gap-0.5 overflow-y-auto p-1.5 sm:grid-cols-10"
       >
-        {active.emojis.map((emoji, index) => (
-          <button
-            key={`${emoji}-${index}`}
-            type="button"
-            onClick={() => onPick(emoji)}
-            aria-label={`Insert ${emoji}`}
-            className="flex size-9 items-center justify-center rounded-lg text-xl transition-colors hover:bg-secondary focus-visible:bg-secondary"
-          >
-            {emoji}
-          </button>
-        ))}
+        {showingRecent && recents.length === 0 ? (
+          <p className="col-span-full px-1 py-3 text-center text-[11px] text-muted-foreground">
+            Emojis you use will appear here.
+          </p>
+        ) : (
+          emojis.map((emoji, index) => (
+            <button
+              key={`${emoji}-${index}`}
+              type="button"
+              onClick={() => handlePick(emoji)}
+              aria-label={`Insert ${emoji}`}
+              className="flex size-9 items-center justify-center rounded-lg text-xl transition-colors hover:bg-secondary focus-visible:bg-secondary"
+            >
+              {emoji}
+            </button>
+          ))
+        )}
       </div>
     </div>
   );
