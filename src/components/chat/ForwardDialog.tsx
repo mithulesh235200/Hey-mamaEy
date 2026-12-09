@@ -1,4 +1,4 @@
-import { Hash, X } from "lucide-react";
+import { Circle, CircleCheck, Hash, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { forwardMessage, type Message, type Space } from "@/lib/heymama";
@@ -14,7 +14,10 @@ export function ForwardDialog({
   spaces: Space[];
   onClose: () => void;
 }) {
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // WhatsApp-style multi-target forward: tick any number of chats, then one
+  // button sends everything to all of them.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const contacts = useContacts();
 
   // Escape closes the dialog — the only modal in the app that lacked it.
@@ -27,6 +30,12 @@ export function ForwardDialog({
     return () => document.removeEventListener("keydown", onKey);
   }, [messages, onClose]);
 
+  // A fresh open starts with no chats ticked (the dialog stays mounted
+  // between opens — it just returns null).
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [messages]);
+
   if (!messages || messages.length === 0) return null;
 
   // Locked / still-encrypted messages have nothing forwardable in them —
@@ -34,6 +43,45 @@ export function ForwardDialog({
   const forwardable = messages.filter((m) => !(m.locked || m.text?.startsWith("__enc1__.")));
   const skipped = messages.length - forwardable.length;
   const plural = messages.length === 1 ? "message" : "messages";
+
+  const toggleSpace = (id: string) => {
+    if (busy) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const targetCount = selectedIds.size;
+  const targetLabel = `chat${targetCount === 1 ? "" : "s"}`;
+
+  const handleForward = async () => {
+    if (busy || targetCount === 0 || forwardable.length === 0) return;
+    const targets = spaces.filter((s) => selectedIds.has(s.id));
+    if (targets.length === 0) return;
+    setBusy(true);
+    try {
+      let sent = 0;
+      // Sequential per chat so a big selection can't burst the network.
+      for (const target of targets) {
+        const results = await Promise.all(forwardable.map((m) => forwardMessage(m, target.id)));
+        sent += results.filter(Boolean).length;
+      }
+      if (sent > 0) {
+        const titles = targets.map((s) => chatTitleFor(s, contacts));
+        const shown = titles.slice(0, 2).join(", ");
+        const dest = titles.length <= 2 ? shown : `${shown} and ${titles.length - 2} more`;
+        toast.success(`Forwarded ${sent} ${plural} to ${dest}`);
+        onClose();
+      } else {
+        toast.error("Couldn't forward these messages — check your connection");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div
@@ -68,44 +116,50 @@ export function ForwardDialog({
           {spaces
             // Hide a Space only when EVERY selected message already lives there.
             .filter((s) => messages.some((m) => m.spaceId !== s.id))
-            .map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                disabled={forwardable.length === 0 || busyId !== null}
-                onClick={async () => {
-                  if (busyId !== null) return;
-                  setBusyId(s.id);
-                  try {
-                    const results = await Promise.all(
-                      forwardable.map((m) => forwardMessage(m, s.id)),
-                    );
-                    const sent = results.filter(Boolean).length;
-                    if (sent > 0) {
-                      toast.success(
-                        `Forwarded ${sent} ${sent === 1 ? "message" : "messages"} to ${chatTitleFor(s, contacts)}`,
-                      );
-                      onClose();
-                    } else {
-                      toast.error("Couldn't forward these messages — check your connection");
-                    }
-                  } finally {
-                    setBusyId(null);
-                  }
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-secondary"
-              >
-                <span className="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary">
-                  <Hash className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    {chatTitleFor(s, contacts)}
+            .map((s) => {
+              const selected = selectedIds.has(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  disabled={forwardable.length === 0 || busy}
+                  aria-pressed={selected}
+                  onClick={() => toggleSpace(s.id)}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-secondary ${
+                    selected ? "bg-primary/10 ring-1 ring-primary/40" : ""
+                  }`}
+                >
+                  <span className="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary">
+                    <Hash className="size-4" />
                   </span>
-                  <span className="font-mono text-[10px] text-muted-foreground">{s.code}</span>
-                </span>
-              </button>
-            ))}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {chatTitleFor(s, contacts)}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{s.code}</span>
+                  </span>
+                  {selected ? (
+                    <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  ) : (
+                    <Circle className="size-5 shrink-0 text-border" aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+        </div>
+        <div className="border-t border-border p-3">
+          <button
+            type="button"
+            onClick={() => void handleForward()}
+            disabled={targetCount === 0 || busy || forwardable.length === 0}
+            className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            {busy
+              ? "Forwarding…"
+              : targetCount === 0
+                ? "Select chats to forward to"
+                : `Forward to ${targetCount} ${targetLabel}`}
+          </button>
         </div>
       </div>
     </div>
