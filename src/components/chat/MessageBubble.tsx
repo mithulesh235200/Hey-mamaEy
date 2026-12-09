@@ -33,6 +33,7 @@ import { saveAttachmentToDevice } from "@/lib/attachments";
 import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
+import { LinkPreviewCard } from "./LinkPreviewCard";
 
 const QUOTE_PREFIX = "> Replying to @";
 
@@ -630,6 +631,13 @@ export function MessageBubble({
       ? emojiOnlyBody(message.text ?? "")
       : null;
 
+  // First link in the message → a WhatsApp-style preview card underneath.
+  // Skips emoji-only messages, code fences and trailing punctuation.
+  const linkBody = message.kind === "text" && !bigEmoji ? bodyWithoutQuote(message.text ?? "") : "";
+  const firstLink =
+    linkBody && !linkBody.includes("```") ? linkBody.match(/https?:\/\/\S+/)?.[0] : undefined;
+  const previewUrl = firstLink ? firstLink.replace(/[.,;:!?)\]}]+$/, "") : null;
+
   // Call history rows: a centered, inert system chip instead of a bubble —
   // no swipe, no reactions, no menu, identical on both sides of the call.
   const callLog = message.kind === "text" ? parseCallLog(message.text) : null;
@@ -835,6 +843,8 @@ export function MessageBubble({
               )}
             </div>
           )}
+
+          {previewUrl && <LinkPreviewCard url={previewUrl} />}
 
           {viewOnceMedia && (
             <div className="space-y-1">

@@ -3112,6 +3112,8 @@ function wipeStoredIdentity() {
     window.localStorage.removeItem(LAST_SPACE_KEY);
     // Custom wallpapers are real photos — they die with the identity too.
     window.localStorage.removeItem("heymamaey.customWallpapers.v1");
+    // Link previews remember which pages you were sent — same story.
+    window.localStorage.removeItem("heymamaey.linkPreviews.v1");
     // Drafts quote real message text — they die with the identity too.
     clearDrafts();
     clearRecentEmojis();
