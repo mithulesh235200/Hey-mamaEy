@@ -134,11 +134,14 @@ export function InAppCall({
   userId,
   requestedMode,
   onClose,
+  onCallEnded,
 }: {
   spaceCode: string;
   userId: string;
   requestedMode: CallMode | null;
   onClose: () => void;
+  /** Caller side only, once per call: parent drops a call row in the chat. */
+  onCallEnded?: (info: { mode: CallMode; seconds: number }) => void;
 }) {
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const channelSubscribedRef = useRef(false);
@@ -176,6 +179,14 @@ export function InAppCall({
 
   const activeRef = useRef(false);
   const incomingRef = useRef<CallSignal | null>(null);
+  // Call log: only the side that placed the call reports it, at most once
+  // per callId (local hang-up and remote hang-up both reach reportCallEnd).
+  const isCallerRef = useRef(false);
+  const reportedCallIdRef = useRef<string | null>(null);
+  // The signaling-channel effect only re-runs on space/user change, so its
+  // closures would freeze mode/connected/duration — reportCallEnd reads this
+  // ref instead, synced on every render.
+  const latestCallStateRef = useRef({ mode: "video" as CallMode, connected: false, duration: 0 });
 
   const clearTimers = () => {
     if (offerRetryTimerRef.current) {
@@ -407,6 +418,7 @@ export function InAppCall({
 
   const startCall = async (callMode: CallMode) => {
     if (activeRef.current) return;
+    isCallerRef.current = true;
     setError("");
 
     const session = callSessionRef.current;
@@ -466,6 +478,7 @@ export function InAppCall({
   const acceptCall = async () => {
     const offerSignal = pendingOfferRef.current;
     if (!offerSignal?.offer) return;
+    isCallerRef.current = false;
     setError("");
     const session = callSessionRef.current;
     const isStale = () => unmountedRef.current || session !== callSessionRef.current;
@@ -516,11 +529,23 @@ export function InAppCall({
     }
   };
 
+  // WhatsApp-style call row: report the outcome to the parent exactly once.
+  // `connected`/`duration` come from this render's state — endCall and the
+  // remote hang-up handler both run while the call UI is still mounted.
+  const reportCallEnd = () => {
+    const callId = callIdRef.current;
+    if (!isCallerRef.current || !callId || reportedCallIdRef.current === callId) return;
+    reportedCallIdRef.current = callId;
+    const latest = latestCallStateRef.current;
+    onCallEnded?.({ mode: latest.mode, seconds: latest.connected ? latest.duration : 0 });
+  };
+
   const endCall = async () => {
     const callId = callIdRef.current ?? incomingRef.current?.callId ?? incoming?.callId;
     if (callId) {
       await send("call-end", { callId, from: userId });
     }
+    reportCallEnd();
     closePeer();
     onClose();
   };
@@ -613,6 +638,7 @@ export function InAppCall({
           payload.callId === callIdRef.current ||
           payload.callId === incomingRef.current?.callId
         ) {
+          reportCallEnd();
           closePeer();
           onClose();
         }
@@ -653,6 +679,12 @@ export function InAppCall({
     const timer = setInterval(() => setDuration((d) => d + 1), 1000);
     return () => clearInterval(timer);
   }, [connected]);
+
+  // Keep the report ref in step with the latest render (no deps → every
+  // render, flushed before any browser event can reach reportCallEnd).
+  useEffect(() => {
+    latestCallStateRef.current = { mode, connected, duration };
+  });
 
   useEffect(() => {
     if (remoteStreamRef.current) {

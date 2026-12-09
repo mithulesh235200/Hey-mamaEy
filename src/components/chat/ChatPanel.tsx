@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+} from "react";
 import { Capacitor } from "@capacitor/core";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -117,6 +126,7 @@ import {
   parseVoteIndices,
   readPoll,
 } from "@/lib/polls";
+import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -755,6 +765,9 @@ export function ChatPanel({
       const dateStr = new Date(m.createdAt).toLocaleString();
       const author = m.authorName || "Member";
       let body = m.text ? m.text : `[Attachment: ${m.fileName || m.kind}]`;
+      // Call rows export as their human label, not the marker text.
+      const callLog = parseCallLog(m.text);
+      if (callLog) body = formatCallLog(callLog);
       // Thread replies carry a machine marker after the visible text.
       const threadAt = body.indexOf(THREAD_MARKER);
       if (threadAt >= 0) body = body.slice(0, threadAt);
@@ -896,7 +909,7 @@ export function ChatPanel({
       clearSelection();
       return;
     }
-    setSelectedIds(new Set(filteredMessages.map((m) => m.id)));
+    setSelectedIds(new Set(selectableMessages.map((m) => m.id)));
   };
 
   const handleToggleSelect = (m: Message) => {
@@ -1499,8 +1512,14 @@ export function ChatPanel({
     [messages, searchQuery],
   );
   // Whether the bulk bar's "Select all" would flip to "Unselect all".
+  // Call-log rows render as centered system rows (no tap target), so they
+  // are never part of the selection.
+  const selectableMessages = useMemo(
+    () => filteredMessages.filter((m) => !parseCallLog(m.text)),
+    [filteredMessages],
+  );
   const allVisibleSelected =
-    filteredMessages.length > 0 && filteredMessages.every((m) => selectedIds.has(m.id));
+    selectableMessages.length > 0 && selectableMessages.every((m) => selectedIds.has(m.id));
 
   const mediaMessages = useMemo(
     // View-once media never browses in the gallery: it exists to be opened
@@ -1618,6 +1637,18 @@ export function ChatPanel({
       : [lines[0] ?? "", POLL_CLOSED_MARKER, ...lines.slice(1)];
     const ok = await editMessage(poll.id, poll.spaceId, next.join("\n"));
     if (!ok) toast.error("Could not update the poll. Check your connection.");
+  };
+
+  // Call finished (reported by InAppCall, caller side, once per call): drop
+  // a WhatsApp-style call row into the chat. Silent send — no chime, and a
+  // failed send simply means no row appears.
+  const handleCallEnded = (info: { mode: "voice" | "video"; seconds: number }) => {
+    if (!space?.id || readOnlyForMe) return;
+    void sendMessage({
+      spaceId: space.id,
+      kind: "text",
+      text: `${CALL_LOG_PREFIX}${info.mode}:${info.seconds}`,
+    });
   };
 
   const push = async (
@@ -3169,41 +3200,55 @@ export function ChatPanel({
                 : "No messages yet — send text, images, video, voice notes or documents."}
           </p>
         )}
-        {filteredMessages.map((m) => (
-          <MessageBubble
-            key={m.id}
-            message={m}
-            mine={m.authorId === userId}
-            allMessages={messages}
-            currentUserId={userId}
-            onPollVote={handlePollVote}
-            onForward={onForward}
-            onOpenImage={openLightbox}
-            onOpenViewOnce={handleOpenViewOnce}
-            onPin={(message) => {
-              handlePin(message);
-            }}
-            onStar={toggleStar}
-            onReply={handleReplyQuote}
-            onOpenThread={(message) => setActiveThreadMessage(message)}
-            isStarred={starredIds.has(m.id)}
-            onToggleReaction={(emoji) => handleToggleReaction(m, emoji)}
-            onEdit={handleStartEdit}
-            onDelete={(message) => {
-              void handleDeleteForEveryone(message);
-            }}
-            onDeleteForMe={handleDeleteForMe}
-            selectMode={selectMode}
-            selected={selectedIds.has(m.id)}
-            onToggleSelect={handleToggleSelect}
-            onStartSelect={handleStartSelect}
-            onShowInfo={setInfoMessage}
-            onViewVotes={setPollVotesFor}
-            onTogglePollClose={(poll) => void handleTogglePollClose(poll)}
-            onJumpToMessage={requestMessageJump}
-            swipeable
-          />
-        ))}
+        {filteredMessages.map((m, index) => {
+          const previous = index > 0 ? filteredMessages[index - 1] : undefined;
+          const dayChanged =
+            !previous ||
+            new Date(previous.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
+          return (
+            <Fragment key={m.id}>
+              {dayChanged && (
+                <div className="flex justify-center py-1">
+                  <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {dateDividerLabel(m.createdAt)}
+                  </span>
+                </div>
+              )}
+              <MessageBubble
+                message={m}
+                mine={m.authorId === userId}
+                allMessages={messages}
+                currentUserId={userId}
+                onPollVote={handlePollVote}
+                onForward={onForward}
+                onOpenImage={openLightbox}
+                onOpenViewOnce={handleOpenViewOnce}
+                onPin={(message) => {
+                  handlePin(message);
+                }}
+                onStar={toggleStar}
+                onReply={handleReplyQuote}
+                onOpenThread={(message) => setActiveThreadMessage(message)}
+                isStarred={starredIds.has(m.id)}
+                onToggleReaction={(emoji) => handleToggleReaction(m, emoji)}
+                onEdit={handleStartEdit}
+                onDelete={(message) => {
+                  void handleDeleteForEveryone(message);
+                }}
+                onDeleteForMe={handleDeleteForMe}
+                selectMode={selectMode}
+                selected={selectedIds.has(m.id)}
+                onToggleSelect={handleToggleSelect}
+                onStartSelect={handleStartSelect}
+                onShowInfo={setInfoMessage}
+                onViewVotes={setPollVotesFor}
+                onTogglePollClose={(poll) => void handleTogglePollClose(poll)}
+                onJumpToMessage={requestMessageJump}
+                swipeable
+              />
+            </Fragment>
+          );
+        })}
         <div ref={bottomRef} />
 
         {(showScrollBottom || newCount > 0) && (
@@ -4550,10 +4595,22 @@ export function ChatPanel({
           userId={userId}
           requestedMode={callMode}
           onClose={() => setCallMode(null)}
+          onCallEnded={handleCallEnded}
         />
       </Suspense>
     </section>
   );
+}
+
+// WhatsApp-style day separators: TODAY / YESTERDAY / 12 Dec 2026.
+function dateDividerLabel(value: string | number | Date): string {
+  const date = new Date(value);
+  const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = dayStart(new Date());
+  const that = dayStart(date);
+  if (that === today) return "Today";
+  if (that === today - 86_400_000) return "Yesterday";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function IconBtn({

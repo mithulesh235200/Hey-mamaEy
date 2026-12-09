@@ -22,10 +22,13 @@ import {
   ExternalLink,
   ListChecks,
   MessageSquare,
+  Phone,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
+import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
@@ -507,6 +510,24 @@ export function MessageBubble({
   const reactionEntries = Object.entries(message.reactions ?? {}).filter(
     ([, value]) => value.count > 0,
   );
+
+  // Call history rows: a centered, inert system chip instead of a bubble —
+  // no swipe, no reactions, no menu, identical on both sides of the call.
+  const callLog = message.kind === "text" ? parseCallLog(message.text) : null;
+  if (callLog) {
+    return (
+      <div data-message-id={message.id} className="message-row flex w-full justify-center py-0.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-semibold text-muted-foreground">
+          {callLog.mode === "video" ? (
+            <Video className="size-3.5" aria-hidden="true" />
+          ) : (
+            <Phone className="size-3.5" aria-hidden="true" />
+          )}
+          {formatCallLog(callLog)}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div
