@@ -261,13 +261,22 @@ export function ChatPanel({
   );
   const [showBulkDeleteMenu, setShowBulkDeleteMenu] = useState(false);
 
-  // Global-search jump: reveal + flash the message a result points at.
-  // Retries across message loads (the target space may still be hydrating),
-  // drops any in-chat search filter that could hide it, and self-clears
-  // after 8s when the message never appears (e.g. pruned / too old).
+  // Global-search / reply-quote jump: reveal + flash the message a result
+  // points at. Retries across message loads (the target space may still be
+  // hydrating), pages older history when the target predates the loaded
+  // window, drops any in-chat search filter that could hide it, and
+  // self-clears after 8s when the message never appears (e.g. pruned).
+  const jumpLoadRef = useRef(false);
+  const jumpPagesRef = useRef({ id: "", pages: 0 });
   useEffect(() => {
-    if (!jumpMessageId) return;
+    if (!jumpMessageId) {
+      jumpPagesRef.current = { id: "", pages: 0 };
+      return;
+    }
     setSearchQuery("");
+    if (jumpPagesRef.current.id !== jumpMessageId) {
+      jumpPagesRef.current = { id: jumpMessageId, pages: 0 };
+    }
     const safety = window.setTimeout(() => requestMessageJump(null), 8000);
     const el = document.querySelector(`[data-message-id="${CSS.escape(jumpMessageId)}"]`);
     if (el) {
@@ -276,9 +285,27 @@ export function ChatPanel({
       window.setTimeout(() => el.removeAttribute("data-flash"), 2600);
       requestMessageJump(null);
       window.clearTimeout(safety);
+    } else if (space?.id && !jumpLoadRef.current) {
+      // Old reply quotes can point far back: fetch one older page — this
+      // effect re-runs when `messages` arrives — bounded so a deleted
+      // target can never scan the whole history.
+      if (jumpPagesRef.current.pages >= 10) {
+        requestMessageJump(null);
+        window.clearTimeout(safety);
+      } else {
+        jumpPagesRef.current.pages += 1;
+        jumpLoadRef.current = true;
+        void loadOlderMessages(space.id)
+          .then((loaded) => {
+            if (loaded <= 0) requestMessageJump(null); // nowhere older to look
+          })
+          .finally(() => {
+            jumpLoadRef.current = false;
+          });
+      }
     }
     return () => window.clearTimeout(safety);
-  }, [jumpMessageId, messages]);
+  }, [jumpMessageId, messages, space?.id]);
   const [showMobileActions, setShowMobileActions] = useState(false);
   const [showMobileAttachments, setShowMobileAttachments] = useState(false);
   const [showMobileEmojis, setShowMobileEmojis] = useState(false);
@@ -2933,6 +2960,7 @@ export function ChatPanel({
             onStartSelect={handleStartSelect}
             onShowInfo={setInfoMessage}
             onViewVotes={setPollVotesFor}
+            onJumpToMessage={requestMessageJump}
             swipeable
           />
         ))}

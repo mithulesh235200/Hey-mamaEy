@@ -153,6 +153,7 @@ export function MessageBubble({
   onStartSelect,
   onShowInfo,
   onViewVotes,
+  onJumpToMessage,
   swipeable,
 }: {
   message: Message;
@@ -196,6 +197,11 @@ export function MessageBubble({
    * info). Without it the footer stays a plain vote count.
    */
   onViewVotes?: (m: Message) => void;
+  /**
+   * Reply quote → scroll to + flash the original message (main list only).
+   * Without it the quote stays a plain block.
+   */
+  onJumpToMessage?: (id: string) => void;
   /**
    * Touch swipe gestures (main message list only): swipe right → reply,
    * swipe left → start a selection. Off in modals/threads where a swipe
@@ -528,20 +534,42 @@ export function MessageBubble({
                 const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
                 const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
                 const body = legacy ? legacy.rest : (message.text ?? "");
+                const parentId = parent?.id;
+                const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] leading-snug ${
+                  mine
+                    ? "border-primary-foreground/60 bg-primary-foreground/10"
+                    : "border-primary/60 bg-secondary"
+                }`;
                 return (
                   <>
-                    <div
-                      className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] leading-snug ${
-                        mine
-                          ? "border-primary-foreground/60 bg-primary-foreground/10"
-                          : "border-primary/60 bg-secondary"
-                      }`}
-                    >
-                      <p className="truncate font-semibold opacity-90">
-                        {author ? `↩ ${author}` : "↩ Replied message"}
-                      </p>
-                      {snippet && <p className="line-clamp-2 break-words opacity-75">{snippet}</p>}
-                    </div>
+                    {/* A resolvable parent makes the quote a jump link —
+                        WhatsApp-style "tap to see the original message". */}
+                    {parentId && onJumpToMessage ? (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToMessage(parentId)}
+                        title="Jump to the original message"
+                        className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
+                      >
+                        <span className="block truncate font-semibold opacity-90">
+                          {author ? `↩ ${author}` : "↩ Replied message"}
+                        </span>
+                        {snippet && (
+                          <span className="block line-clamp-2 break-words opacity-75">
+                            {snippet}
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <div className={quoteClass}>
+                        <p className="truncate font-semibold opacity-90">
+                          {author ? `↩ ${author}` : "↩ Replied message"}
+                        </p>
+                        {snippet && (
+                          <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
+                        )}
+                      </div>
+                    )}
                     {body && renderRichText(body, mine, "rest-")}
                   </>
                 );
