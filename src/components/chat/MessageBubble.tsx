@@ -230,6 +230,8 @@ export function MessageBubble({
   // hard ceiling so the row can't be flung off-screen.
   const [dragX, setDragX] = useState(0);
   const dragRef = useRef<{ id: number; x: number; y: number; axis: "x" | "y" | null } | null>(null);
+  // Double-tap → quick ❤️ reaction: timestamp + spot of the previous tap.
+  const lastTapRef = useRef({ time: 0, x: 0, y: 0 });
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!swipeable || selectMode) return;
@@ -279,6 +281,35 @@ export function MessageBubble({
   const cancelSwipe = () => {
     dragRef.current = null;
     setDragX(0);
+  };
+
+  // Double-tap (any pointer, including mouse double-click) on the message
+  // body → WhatsApp-style quick ❤️ toggle. Never fires after a swipe, in
+  // select mode, on interactive/media targets, or on a mouse drag-select.
+  const handleBubblePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const wasSwipe = drag !== null && drag.axis === "x";
+    finishSwipe(e);
+    if (wasSwipe || !swipeable || selectMode || message.queued) return;
+    // Touch/pen must have registered a clean pointerdown on this bubble:
+    // no dragRef means a scroll (or an excluded target) — never a tap.
+    if (e.pointerType !== "mouse" && drag === null) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, textarea, select, img, video, audio")) return;
+    if (actionsRef.current?.contains(target)) return;
+    if (e.pointerType === "mouse") {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString()) return;
+    }
+    const now = Date.now();
+    const prev = lastTapRef.current;
+    const isDouble =
+      now - prev.time < 350 &&
+      Math.abs(e.clientX - prev.x) < 40 &&
+      Math.abs(e.clientY - prev.y) < 40;
+    // Reset after a hit so a stray third tap can't chain another reaction.
+    lastTapRef.current = { time: isDouble ? 0 : now, x: e.clientX, y: e.clientY };
+    if (isDouble) toggleReaction("❤️");
   };
 
   // Clicking Reply or anywhere else inside the chat panel must not leave a
@@ -433,7 +464,7 @@ export function MessageBubble({
       style={{ touchAction: "pan-y" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={finishSwipe}
+      onPointerUp={handleBubblePointerUp}
       onPointerCancel={cancelSwipe}
     >
       {/* Swipe affordance, shown in the gap the row opens up while dragged
