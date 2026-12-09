@@ -294,6 +294,9 @@ export function ChatPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [searchFilter, setSearchFilter] = useState<SearchFilterId>("all");
+  // @mention picker: null = closed, otherwise the text typed after "@".
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
 
   // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
   // Forward / Delete for the whole selection. Mode is simply "something is
@@ -1160,6 +1163,7 @@ export function ChatPanel({
     setSearchQuery("");
     setSearchFilter("all");
     setShowSearch(false);
+    setMentionQuery(null);
     setRoomPasswordSettingInput("");
     // Bulk selection never survives a Space switch.
     setSelectedIds(new Set());
@@ -1550,6 +1554,68 @@ export function ChatPanel({
   );
   const allVisibleSelected =
     selectableMessages.length > 0 && selectableMessages.every((m) => selectedIds.has(m.id));
+
+  // --- @mentions ---------------------------------------------------------
+  // There is no member roster in the app — the people who have spoken here
+  // ARE the mentionable set. `authorNames` feeds the highlight pattern (all
+  // authors, including you), `mentionRoster` the picker (everyone but you).
+  const myName = displayName.trim() || "Anonymous";
+  const authorNames = useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of messages) {
+      const name = m.authorName?.trim();
+      if (name) seen.add(name);
+    }
+    return [...seen];
+  }, [messages]);
+  const mentionRoster = useMemo(
+    () => authorNames.filter((name) => name.toLowerCase() !== myName.toLowerCase()),
+    [authorNames, myName],
+  );
+  // Compiled once: `@Full Name` when followed by space/punctuation/EOL,
+  // longest names first so "Mary Jane" wins over "Mary".
+  const mentionPattern = useMemo(() => {
+    if (authorNames.length === 0) return null;
+    const escaped = authorNames
+      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .sort((a, b) => b.length - a.length);
+    return new RegExp(`@(?:${escaped.join("|")})(?=\\s|[.,!?;:)]|$)`, "i");
+  }, [authorNames]);
+  const mentionMatches = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const q = mentionQuery.toLowerCase();
+    return mentionRoster.filter((name) => name.toLowerCase().includes(q)).slice(0, 6);
+  }, [mentionRoster, mentionQuery]);
+
+  // Track the "@partial" word before the caret as the user types.
+  const updateMentionQuery = (value: string, caret: number) => {
+    const before = value.slice(0, caret);
+    const match = /(^|\s)@([^\s@]*)$/.exec(before);
+    setMentionQuery(match && mentionRoster.length > 0 ? (match[2] ?? "") : null);
+    setMentionIndex(0);
+  };
+
+  // Replace the "@partial" with "@Full Name " and put the caret after it.
+  const insertMention = (name: string) => {
+    const el = composerRef.current;
+    const caret = el?.selectionStart ?? text.length;
+    const before = text.slice(0, caret);
+    const after = text.slice(caret);
+    const match = /(^|\s)@([^\s@]*)$/.exec(before);
+    if (!match) {
+      setMentionQuery(null);
+      return;
+    }
+    const at = before.length - match[0].length + (match[1]?.length ?? 0);
+    const inserted = `@${name} `;
+    setText(before.slice(0, at) + inserted + after);
+    setMentionQuery(null);
+    const pos = at + inserted.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(pos, pos);
+    });
+  };
 
   const mediaMessages = useMemo(
     // View-once media never browses in the gallery: it exists to be opened
@@ -3304,6 +3370,8 @@ export function ChatPanel({
                 onTogglePollClose={(poll) => void handleTogglePollClose(poll)}
                 onJumpToMessage={requestMessageJump}
                 swipeable
+                mentionPattern={mentionPattern}
+                myName={myName}
               />
             </Fragment>
           );
@@ -3607,6 +3675,34 @@ export function ChatPanel({
             </button>
           </div>
         )}
+        {mentionQuery !== null && mentionMatches.length > 0 && (
+          <div
+            role="listbox"
+            aria-label="Mention someone"
+            className="thin-scroll mb-2 max-h-44 w-64 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
+          >
+            {mentionMatches.map((name, index) => (
+              <button
+                key={name}
+                type="button"
+                role="option"
+                aria-selected={index === Math.min(mentionIndex, mentionMatches.length - 1)}
+                onMouseEnter={() => setMentionIndex(index)}
+                onClick={() => insertMention(name)}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                  index === Math.min(mentionIndex, mentionMatches.length - 1)
+                    ? "bg-primary/15 text-foreground"
+                    : "text-muted-foreground hover:bg-secondary"
+                }`}
+              >
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                  {name.charAt(0).toUpperCase()}
+                </span>
+                <span className="truncate">{name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-2">
           <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
             <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
@@ -3665,9 +3761,40 @@ export function ChatPanel({
           <textarea
             ref={composerRef}
             value={text}
-            onChange={(e) => handleTyping(e.target.value)}
+            onChange={(e) => {
+              handleTyping(e.target.value);
+              updateMentionQuery(
+                e.target.value,
+                e.currentTarget.selectionStart ?? e.target.value.length,
+              );
+            }}
             onPaste={handleComposerPaste}
             onKeyDown={(e) => {
+              // @mention picker intercepts Escape first, then navigation/confirm keys.
+              if (mentionQuery !== null && e.key === "Escape") {
+                e.preventDefault();
+                setMentionQuery(null);
+                return;
+              }
+              if (mentionQuery !== null && mentionMatches.length > 0) {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setMentionIndex((i) => (i + 1) % mentionMatches.length);
+                  return;
+                }
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMentionIndex((i) => (i - 1 + mentionMatches.length) % mentionMatches.length);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  insertMention(
+                    mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)] ?? "",
+                  );
+                  return;
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void submitText();

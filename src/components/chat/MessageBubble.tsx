@@ -73,10 +73,26 @@ function quoteSnippet(m: Message): string {
 // the href is built from the regex, never from raw markup.
 const URL_SPLIT_RE = /(https?:\/\/\S+)/g;
 
-function linkify(text: string, keyPrefix: string) {
+function linkify(text: string, keyPrefix: string, mentionPattern?: RegExp | null) {
   return text.split(URL_SPLIT_RE).map((part, i) => {
     if (!/^https?:\/\//.test(part)) {
-      return <span key={`${keyPrefix}${i}`}>{part}</span>;
+      if (!mentionPattern) return <span key={`${keyPrefix}${i}`}>{part}</span>;
+      // Non-global pattern → .test is stateless. Only whole "@Full Name"
+      // tokens that ended the split are recolored; code-ish text never
+      // reaches here (code blocks skip linkify).
+      return (
+        <span key={`${keyPrefix}${i}`}>
+          {part.split(mentionPattern).map((piece, j) =>
+            piece && mentionPattern.test(piece) ? (
+              <span key={`${keyPrefix}${i}-${j}`} className="font-semibold text-primary">
+                {piece}
+              </span>
+            ) : (
+              <span key={`${keyPrefix}${i}-${j}`}>{piece}</span>
+            ),
+          )}
+        </span>
+      );
     }
     const m = part.match(/^(https?:\/\/.+?)([.,;:!?)\]}]*)$/);
     const href = m?.[1] ?? part;
@@ -97,15 +113,22 @@ function linkify(text: string, keyPrefix: string) {
   });
 }
 
-function renderRichText(body: string, mine: boolean, keyPrefix = "") {
+function renderRichText(
+  body: string,
+  mine: boolean,
+  keyPrefix = "",
+  mentionPattern?: RegExp | null,
+) {
   if (!body.includes("```"))
-    return <span key={`${keyPrefix}plain`}>{linkify(body, keyPrefix)}</span>;
+    return <span key={`${keyPrefix}plain`}>{linkify(body, keyPrefix, mentionPattern)}</span>;
   return body.split(/(```[\s\S]*?```)/g).map((chunk, i) => {
     if (chunk.startsWith("```") && chunk.endsWith("```")) {
       const innerCode = chunk.slice(3, -3);
       return <CodeSnippet key={`${keyPrefix}${i}`} codeText={innerCode} mine={mine} />;
     }
-    return <span key={`${keyPrefix}${i}`}>{linkify(chunk, `${keyPrefix}${i}-`)}</span>;
+    return (
+      <span key={`${keyPrefix}${i}`}>{linkify(chunk, `${keyPrefix}${i}-`, mentionPattern)}</span>
+    );
   });
 }
 
@@ -190,6 +213,8 @@ export function MessageBubble({
   onTogglePollClose,
   onJumpToMessage,
   swipeable,
+  mentionPattern,
+  myName,
 }: {
   message: Message;
   mine: boolean;
@@ -248,6 +273,13 @@ export function MessageBubble({
    * would fight that container's scroll.
    */
   swipeable?: boolean;
+  /**
+   * Compiled "@Full Name" pattern from the chat (main list only) — mentions
+   * of known authors are recolored inside the rendered text.
+   */
+  mentionPattern?: RegExp | null;
+  /** Viewer's own display name — enables the "mentioned you" badge. */
+  myName?: string;
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
@@ -511,6 +543,17 @@ export function MessageBubble({
     ([, value]) => value.count > 0,
   );
 
+  // "@You" badge: someone else's text message names you (quote line excluded).
+  const trimmedName = (myName ?? "").trim();
+  const mentionsMe =
+    !mine &&
+    trimmedName.length > 0 &&
+    message.kind === "text" &&
+    new RegExp(
+      `@${trimmedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s|[.,!?;:)]|$)`,
+      "i",
+    ).test(bodyWithoutQuote(message.text ?? ""));
+
   // Call history rows: a centered, inert system chip instead of a bubble —
   // no swipe, no reactions, no menu, identical on both sides of the call.
   const callLog = message.kind === "text" ? parseCallLog(message.text) : null;
@@ -645,6 +688,11 @@ export function MessageBubble({
           )}
           {!poll && message.kind === "text" && message.text && (
             <div className="whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium">
+              {mentionsMe && (
+                <span className="mb-1 inline-block rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary">
+                  mentioned you
+                </span>
+              )}
               {(() => {
                 // First-class replies carry the relation in reply_to — resolve
                 // the parent message for author + snippet. Legacy messages
@@ -654,7 +702,7 @@ export function MessageBubble({
                   : undefined;
                 const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
                 if (!message.replyToId && !legacy) {
-                  return renderRichText(message.text ?? "", mine);
+                  return renderRichText(message.text ?? "", mine, "", mentionPattern);
                 }
                 const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
                 const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
@@ -695,7 +743,7 @@ export function MessageBubble({
                         )}
                       </div>
                     )}
-                    {body && renderRichText(body, mine, "rest-")}
+                    {body && renderRichText(body, mine, "rest-", mentionPattern)}
                   </>
                 );
               })()}
