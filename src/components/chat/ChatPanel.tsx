@@ -356,9 +356,30 @@ export function ChatPanel({
       : muteUntilMs === MUTE_FOREVER
         ? "Until you turn it off"
         : formatMuteRemaining(muteUntilMs - Date.now());
-  const [wallpaper, setWallpaper] = useState<WallpaperStyle>(() => {
+  const [globalWallpaper, setGlobalWallpaper] = useState<WallpaperStyle>(() => {
     return (localStorage.getItem("heymamaey.wallpaper") as WallpaperStyle) || "default";
   });
+  // Per-chat theme: space code → style (WhatsApp-style: the wallpaper
+  // belongs to the conversation). The derived `wallpaper` below prefers the
+  // chat's own theme, so switching chats repaints with no extra plumbing.
+  const [chatWallpapers, setChatWallpapers] = useState<Record<string, WallpaperStyle>>(() => {
+    try {
+      const raw = localStorage.getItem("heymamaey.chatWallpapers.v1");
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      const out: Record<string, WallpaperStyle> = {};
+      for (const [code, style] of Object.entries(parsed as Record<string, unknown>)) {
+        if (style === "default" || style === "dots" || style === "grid" || style === "cosmic") {
+          out[code] = style;
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  });
+  const wallpaper: WallpaperStyle =
+    (space ? chatWallpapers[space.code] : undefined) ?? globalWallpaper;
   // Auto-destruct policy lives on the Space row (spaces.retention) so every
   // member's device enforces the same window — derived, never a local copy.
   const disappearingTimer: DisappearingTimer = space?.retention ?? "off";
@@ -626,11 +647,43 @@ export function ChatPanel({
     }
   };
 
+  const saveChatWallpapers = (next: Record<string, WallpaperStyle>) => {
+    setChatWallpapers(next);
+    try {
+      localStorage.setItem("heymamaey.chatWallpapers.v1", JSON.stringify(next));
+    } catch {
+      /* storage full/denied — cosmetic, best-effort */
+    }
+  };
+
+  /** Theme THIS chat (the wallpaper belongs to the conversation). */
   const changeWallpaper = (w: WallpaperStyle) => {
-    setWallpaper(w);
-    localStorage.setItem("heymamaey.wallpaper", w);
+    if (!space) return;
+    saveChatWallpapers({ ...chatWallpapers, [space.code]: w });
     setShowWallpaperMenu(false);
-    toast.success(`Wallpaper changed to ${w}`);
+    toast.success(`Chat wallpaper set to ${w}`);
+  };
+
+  /** Drop this chat's theme → it follows the shared default again. */
+  const clearChatWallpaper = () => {
+    if (!space) return;
+    const next = { ...chatWallpapers };
+    delete next[space.code];
+    saveChatWallpapers(next);
+    setShowWallpaperMenu(false);
+    toast.success("Chat wallpaper back to default");
+  };
+
+  /** Promote this chat's look to the default every unthemed chat follows. */
+  const makeWallpaperGlobal = () => {
+    if (!space) return;
+    setGlobalWallpaper(wallpaper);
+    localStorage.setItem("heymamaey.wallpaper", wallpaper);
+    const next = { ...chatWallpapers };
+    delete next[space.code];
+    saveChatWallpapers(next);
+    setShowWallpaperMenu(false);
+    toast.success("Default wallpaper updated for all chats");
   };
 
   const changeDisappearingTimer = async (timer: DisappearingTimer) => {
@@ -2298,7 +2351,10 @@ export function ChatPanel({
               <Sparkles className="size-4" />
             </button>
             {showWallpaperMenu && (
-              <div className="absolute right-0 top-10 z-40 w-36 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+              <div className="absolute right-0 top-10 z-40 w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  This chat
+                </p>
                 {(["default", "dots", "grid", "cosmic"] as WallpaperStyle[]).map((w) => (
                   <button
                     key={w}
@@ -2315,6 +2371,25 @@ export function ChatPanel({
                     {wallpaper === w && <Check className="size-3" />}
                   </button>
                 ))}
+                {space && chatWallpapers[space.code] && (
+                  <>
+                    <div className="mx-2 my-1 h-px bg-border" />
+                    <button
+                      type="button"
+                      onClick={clearChatWallpaper}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                    >
+                      <Check className="size-3.5" aria-hidden="true" /> Use default for this chat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={makeWallpaperGlobal}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
+                    >
+                      <Sparkles className="size-3.5" aria-hidden="true" /> Apply to all chats
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
