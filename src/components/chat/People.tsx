@@ -8,6 +8,7 @@ import {
   Copy,
   Inbox,
   MessageCircle,
+  Pencil,
   QrCode,
   ScanLine,
   Send,
@@ -23,6 +24,7 @@ import {
   linkContactSpace,
   openDirectChat,
   removeContact,
+  renameContact,
   sendDmRequestPush,
   sendFriendInvite,
   useContacts,
@@ -44,6 +46,59 @@ type PeopleProps = {
   onDone?: (() => void) | undefined;
 };
 
+/**
+ * Inline nickname editor (shown in place of the name while renaming).
+ * Enter/✓ save, Escape/✗ cancel — the rename is local-only, so there is
+ * no network round-trip and no blur-save (blur would beat Cancel on tap).
+ */
+function RenameEditor({
+  label,
+  value,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") onSave();
+          if (event.key === "Escape") onCancel();
+        }}
+        autoFocus
+        aria-label={`Rename ${label}`}
+        className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground focus-visible:outline-none"
+      />
+      <button
+        type="button"
+        onClick={onSave}
+        aria-label="Save name"
+        title="Save"
+        className="rounded-lg p-1.5 text-emerald-400 transition-colors hover:bg-secondary"
+      >
+        <Check className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label="Cancel rename"
+        title="Cancel"
+        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary"
+      >
+        <X className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
 export function People({ userId, variant, onDone }: PeopleProps) {
   const contacts = useContacts();
   const dmRequests = useDmRequests();
@@ -53,6 +108,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
   // QR quick-add: show my code / scan theirs.
   const [showMyQr, setShowMyQr] = useState(false);
   const [showScan, setShowScan] = useState(false);
+  // Inline nickname rename (local label only).
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const isMobile = variant === "mobile";
 
   // The inbox is polled app-wide (routes/index.tsx); refresh on mount too so
@@ -182,6 +240,18 @@ export function People({ userId, variant, onDone }: PeopleProps) {
     if (!window.confirm(`Remove ${contact.nickname} from your people?`)) return;
     removeContact(contact.id);
     toast.success(`Removed ${contact.nickname}`);
+  };
+
+  const startRename = (contact: Contact) => {
+    setRenamingId(contact.id);
+    setRenameValue(contact.nickname);
+  };
+
+  const saveRename = (contact: Contact) => {
+    const value = renameValue;
+    setRenamingId(null);
+    if (!value.trim() || value.trim() === contact.nickname) return;
+    if (renameContact(contact.id, value)) toast.success(`Renamed to ${value.trim()}`);
   };
 
   const requestLabel = (req: DmRequest) => req.name || req.requester;
@@ -395,7 +465,17 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                     <MessageCircle className="size-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-sm font-semibold">{c.nickname}</span>
+                    {renamingId === c.id ? (
+                      <RenameEditor
+                        label={c.nickname}
+                        value={renameValue}
+                        onChange={setRenameValue}
+                        onSave={() => saveRename(c)}
+                        onCancel={() => setRenamingId(null)}
+                      />
+                    ) : (
+                      <span className="block truncate text-sm font-semibold">{c.nickname}</span>
+                    )}
                     <span className="mt-1 block truncate font-mono text-[11px] text-muted-foreground">
                       {c.id}
                     </span>
@@ -414,6 +494,15 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => startRename(c)}
+                      aria-label={`Rename ${c.nickname}`}
+                      title="Rename"
+                      className="mobile-icon-button"
+                    >
+                      <Pencil className="size-4 text-muted-foreground" aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleChat(c)}
@@ -580,29 +669,52 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               key={c.id}
               className="group flex items-center gap-2 rounded-xl px-2 py-1.5 text-muted-foreground hover:bg-card hover:text-foreground"
             >
+              {renamingId === c.id ? (
+                // An input can't live inside the row's chat <button>, so the
+                // whole row swaps to the editor while the name is being typed.
+                <div className="min-w-0 flex-1">
+                  <RenameEditor
+                    label={c.nickname}
+                    value={renameValue}
+                    onChange={setRenameValue}
+                    onSave={() => saveRename(c)}
+                    onCancel={() => setRenamingId(null)}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleChat(c)}
+                  disabled={actionBusy}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-foreground">
+                      {c.nickname}
+                    </span>
+                    <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                      {c.id}
+                    </span>
+                    <span className="block truncate text-[10px]">
+                      {c.keyChanged ? (
+                        <span className="font-semibold text-destructive">⚠ Key changed</span>
+                      ) : c.keyprint ? (
+                        <span className="text-emerald-400">✓ {c.keyprint.slice(0, 9)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">Unverified</span>
+                      )}
+                    </span>
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void handleChat(c)}
-                disabled={actionBusy}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
+                onClick={() => startRename(c)}
+                aria-label={`Rename ${c.nickname}`}
+                title="Rename"
+                className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-foreground">
-                    {c.nickname}
-                  </span>
-                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    {c.id}
-                  </span>
-                  <span className="block truncate text-[10px]">
-                    {c.keyChanged ? (
-                      <span className="font-semibold text-destructive">⚠ Key changed</span>
-                    ) : c.keyprint ? (
-                      <span className="text-emerald-400">✓ {c.keyprint.slice(0, 9)}</span>
-                    ) : (
-                      <span className="text-muted-foreground">Unverified</span>
-                    )}
-                  </span>
-                </span>
+                <Pencil className="size-3.5" />
               </button>
               <button
                 type="button"

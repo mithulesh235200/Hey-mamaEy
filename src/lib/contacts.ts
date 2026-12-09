@@ -227,6 +227,23 @@ export function removeContact(id: string): boolean {
   return true;
 }
 
+/**
+ * Rename a friend — only YOUR local label changes (the other side never
+ * sees it). Returns false when nothing changed.
+ */
+export function renameContact(id: string, nickname: string): boolean {
+  const key = normalizeContactId(id);
+  const name = (nickname ?? "").trim().slice(0, 40);
+  if (!key || !name) return false;
+  const index = contacts.findIndex((c) => c.id === key);
+  const existing = contacts[index];
+  if (!existing || existing.nickname === name) return false;
+  const next = [...contacts];
+  next[index] = { ...existing, nickname: name };
+  set(next);
+  return true;
+}
+
 export function linkContactSpace(id: string, spaceCode: string): void {
   const key = normalizeContactId(id);
   const code = (spaceCode ?? "").trim();
