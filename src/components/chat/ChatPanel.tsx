@@ -110,7 +110,13 @@ import {
   withMimeExtension,
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
-import { POLL_MULTIPLE_MARKER, POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
+import {
+  POLL_CLOSED_MARKER,
+  POLL_MULTIPLE_MARKER,
+  POLL_VOTE_PREFIX,
+  parseVoteIndices,
+  readPoll,
+} from "@/lib/polls";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -1552,6 +1558,10 @@ export function ChatPanel({
       ? parseVoteIndices(previousVote.text.slice(votePrefix.length))
       : [];
     const pollDef = poll.text ? readPoll(poll.text) : null;
+    if (pollDef?.closed) {
+      toast.error("This poll is closed — the creator ended voting.");
+      return;
+    }
 
     if (pollDef?.multiple) {
       // Multi-answer: toggle this option inside the person's set — the new
@@ -1578,6 +1588,21 @@ export function ChatPanel({
     void sendMessage({ spaceId: poll.spaceId, kind: "text", text: voteText }).then((sent) => {
       if (!sent) toast.error("Your poll vote could not be saved. Check your connection.");
     });
+  };
+
+  // Creator-only close/reopen: flips a [CLOSED] marker line inside the poll's
+  // own text via a regular edit (the server checks author_id on the edit),
+  // so every member sees the state change through the normal message sync.
+  const handleTogglePollClose = async (poll: Message) => {
+    if (poll.authorId !== userId || !poll.text) return;
+    const def = readPoll(poll.text);
+    if (!def) return;
+    const lines = poll.text.split("\n");
+    const next = def.closed
+      ? lines.filter((line) => line.trim() !== POLL_CLOSED_MARKER)
+      : [lines[0] ?? "", POLL_CLOSED_MARKER, ...lines.slice(1)];
+    const ok = await editMessage(poll.id, poll.spaceId, next.join("\n"));
+    if (!ok) toast.error("Could not update the poll. Check your connection.");
   };
 
   const push = async (
@@ -3152,6 +3177,7 @@ export function ChatPanel({
             onStartSelect={handleStartSelect}
             onShowInfo={setInfoMessage}
             onViewVotes={setPollVotesFor}
+            onTogglePollClose={(poll) => void handleTogglePollClose(poll)}
             onJumpToMessage={requestMessageJump}
             swipeable
           />

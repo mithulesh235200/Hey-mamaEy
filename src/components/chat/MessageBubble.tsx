@@ -153,6 +153,7 @@ export function MessageBubble({
   onStartSelect,
   onShowInfo,
   onViewVotes,
+  onTogglePollClose,
   onJumpToMessage,
   swipeable,
 }: {
@@ -197,6 +198,11 @@ export function MessageBubble({
    * info). Without it the footer stays a plain vote count.
    */
   onViewVotes?: (m: Message) => void;
+  /**
+   * Poll footer (creator only, main list) → close or reopen voting.
+   * The server enforces authorship on the edit itself.
+   */
+  onTogglePollClose?: (poll: Message) => void;
   /**
    * Reply quote → scroll to + flash the original message (main list only).
    * Without it the quote stays a plain block.
@@ -514,6 +520,11 @@ export function MessageBubble({
               {poll.multiple && (
                 <p className="text-[10px] font-medium opacity-70">Multiple answers allowed</p>
               )}
+              {poll.closed && (
+                <p className="text-[10px] font-semibold opacity-80">
+                  🔒 Poll closed — voting ended
+                </p>
+              )}
               {poll.options.map((option, index) => {
                 const count = voteCounts[index] ?? 0;
                 const total = totalVoters;
@@ -523,9 +534,13 @@ export function MessageBubble({
                   <button
                     key={`${index}-${option}`}
                     type="button"
-                    onClick={() => onPollVote?.(message, index)}
+                    disabled={poll.closed}
+                    onClick={() => {
+                      if (poll.closed) return;
+                      onPollVote?.(message, index);
+                    }}
                     aria-pressed={picked}
-                    className="relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-lg border border-border/70 px-3 text-left text-xs transition-colors hover:border-primary"
+                    className="relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-lg border border-border/70 px-3 text-left text-xs transition-colors hover:border-primary disabled:cursor-not-allowed disabled:hover:border-border/70"
                   >
                     <span
                       className="absolute inset-y-0 left-0 bg-primary/15"
@@ -552,6 +567,15 @@ export function MessageBubble({
                 </button>
               ) : (
                 <p className="text-[10px] opacity-70">{totalVoters} votes</p>
+              )}
+              {mine && onTogglePollClose && (
+                <button
+                  type="button"
+                  onClick={() => onTogglePollClose(message)}
+                  className="block text-[10px] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
+                >
+                  {poll.closed ? "↻ Reopen poll" : "🔒 Close poll"}
+                </button>
               )}
             </div>
           )}
