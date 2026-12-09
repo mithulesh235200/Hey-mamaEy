@@ -129,6 +129,7 @@ import {
   readPoll,
 } from "@/lib/polls";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
+import { cancelScheduled, scheduleMessage, useScheduled } from "@/lib/scheduled";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -299,6 +300,9 @@ export function ChatPanel({
   // @mention picker: null = closed, otherwise the text typed after "@".
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  // "Send later" popover: datetime-local value while open.
+  const [showScheduleMenu, setShowScheduleMenu] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
 
   // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
   // Forward / Delete for the whole selection. Mode is simply "something is
@@ -1170,6 +1174,7 @@ export function ChatPanel({
     setSearchFilter("all");
     setShowSearch(false);
     setMentionQuery(null);
+    setShowScheduleMenu(false);
     setRoomPasswordSettingInput("");
     // Bulk selection never survives a Space switch.
     setSelectedIds(new Set());
@@ -1240,6 +1245,7 @@ export function ChatPanel({
       if (showQrModal) return setShowQrModal(false);
       if (showDeleteSpaceModal) return setShowDeleteSpaceModal(false);
       if (showPinSetup) return setShowPinSetup(false);
+      if (showScheduleMenu) return setShowScheduleMenu(false);
       setShowGifsMenu(false);
       setShowSnippetsMenu(false);
       setShowDisappearingMenu(false);
@@ -1263,6 +1269,7 @@ export function ChatPanel({
     showQrModal,
     showDeleteSpaceModal,
     showPinSetup,
+    showScheduleMenu,
   ]);
 
   const handleTyping = (val: string) => {
@@ -1657,6 +1664,11 @@ export function ChatPanel({
       return prev?.id === found?.id ? prev : found;
     });
   }, [pinnedId, messages]);
+
+  // "Send later" queue (whole chat list; filtered per space below). The hook
+  // sits here because everything after the `if (!space)` return must not run
+  // conditionally.
+  const scheduledForChat = useScheduled().filter((item) => item.spaceId === space?.id);
 
   if (!space) {
     return (
@@ -2145,6 +2157,37 @@ export function ChatPanel({
     if (files.length === 0) return;
     toast.info(`Sending ${files.length === 1 ? "dropped file" : `${files.length} files`}...`);
     void handleFiles(files).catch(() => undefined);
+  };
+
+  // --- Send later --------------------------------------------------------
+  const openScheduleMenu = () => {
+    // Sensible default: one hour from now, rounded to the minute.
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setSeconds(0, 0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    setScheduleAt(
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    );
+    setShowScheduleMenu(true);
+  };
+
+  const handleScheduleMessage = () => {
+    const body = text.trim();
+    if (!body || !space) return;
+    const when = new Date(scheduleAt).getTime();
+    if (!Number.isFinite(when) || when <= Date.now()) {
+      toast.error("Pick a time in the future.");
+      return;
+    }
+    if (when > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+      toast.error("Pick a time within the next year.");
+      return;
+    }
+    scheduleMessage({ spaceId: space.id, text: body, at: when });
+    setText("");
+    setShowScheduleMenu(false);
+    setScheduleAt("");
+    toast.success(`Message scheduled for ${formatScheduleTime(when)}`);
   };
 
   const handleP2PFileShare = async (files: FileList | File[] | null) => {
@@ -3766,6 +3809,31 @@ export function ChatPanel({
             ))}
           </div>
         )}
+        {scheduledForChat.length > 0 && (
+          <div className="mb-2 flex flex-col gap-1">
+            {scheduledForChat.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 text-[11px]"
+              >
+                <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="shrink-0 font-bold text-primary">
+                  {formatScheduleTime(item.at)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.text}</span>
+                <button
+                  type="button"
+                  onClick={() => cancelScheduled(item.id)}
+                  aria-label="Cancel scheduled message"
+                  title="Cancel scheduled message"
+                  className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-2">
           <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
             <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
@@ -3905,6 +3973,52 @@ export function ChatPanel({
           >
             {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
           </IconBtn>
+          <div className="relative shrink-0">
+            <IconBtn
+              label="Send later"
+              onClick={() => {
+                if (showScheduleMenu) setShowScheduleMenu(false);
+                else openScheduleMenu();
+              }}
+              className={showScheduleMenu ? "bg-primary/15 !text-primary" : ""}
+            >
+              <Clock className="size-4" />
+            </IconBtn>
+            {showScheduleMenu && (
+              <div className="absolute bottom-12 right-0 z-40 w-64 rounded-xl border border-border bg-card p-3 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Send later
+                </p>
+                <input
+                  type="datetime-local"
+                  value={scheduleAt}
+                  aria-label="Send time"
+                  onChange={(e) => setScheduleAt(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
+                />
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleScheduleMessage}
+                    disabled={!text.trim()}
+                    className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    Schedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleMenu(false)}
+                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <p className="mt-2 text-[10px] text-muted-foreground">
+                  Goes out automatically while the app is open.
+                </p>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => void submitText()}
@@ -4860,6 +4974,14 @@ function dateDividerLabel(value: string | number | Date): string {
   if (that === today) return "Today";
   if (that === today - 86_400_000) return "Yesterday";
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+// "8:05 PM" today, "12 Dec, 8:05 PM" otherwise — for scheduled-message chips.
+function formatScheduleTime(at: number): string {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === new Date().toDateString()) return time;
+  return `${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
 }
 
 function IconBtn({
