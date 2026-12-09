@@ -25,11 +25,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatBytes, type Message } from "@/lib/heymama";
+import { POLL_VOTE_PREFIX, readPoll } from "@/lib/polls";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { AudioMessage } from "./AudioMessage";
 import { P2PFileBubble } from "./P2PFileBubble";
-
-const POLL_VOTE_PREFIX = "__poll_vote__:";
 
 const QUOTE_PREFIX = "> Replying to @";
 
@@ -74,17 +73,6 @@ function renderRichText(body: string, mine: boolean, keyPrefix = "") {
     }
     return <span key={`${keyPrefix}${i}`}>{chunk}</span>;
   });
-}
-
-function readPoll(text: string) {
-  const lines = text.split("\n");
-  const match = lines[0]?.match(/^📊\s*\*\*POLL:\s*(.*?)\*\*$/);
-  if (!match) return null;
-  const options = lines
-    .slice(1)
-    .map((line) => line.match(/^\d+\.\s*(.+)$/)?.[1])
-    .filter((value): value is string => Boolean(value));
-  return options.length >= 2 ? { question: match[1], options } : null;
 }
 
 const REACTION_EMOJIS = ["❤️", "👍", "😂", "🔥", "😮", "😢"];
@@ -164,6 +152,7 @@ export function MessageBubble({
   onToggleSelect,
   onStartSelect,
   onShowInfo,
+  onViewVotes,
   swipeable,
 }: {
   message: Message;
@@ -202,6 +191,11 @@ export function MessageBubble({
    * dialog. Main list only, like select — modals/threads keep their menus short.
    */
   onShowInfo?: (m: Message) => void;
+  /**
+   * Footer of a poll → opens "who voted" (main list only, like Message
+   * info). Without it the footer stays a plain vote count.
+   */
+  onViewVotes?: (m: Message) => void;
   /**
    * Touch swipe gestures (main message list only): swipe right → reply,
    * swipe left → start a selection. Off in modals/threads where a swipe
@@ -504,7 +498,18 @@ export function MessageBubble({
                   </button>
                 );
               })}
-              <p className="text-[10px] opacity-70">{[...latestVotes.values()].length} votes</p>
+              {onViewVotes && [...latestVotes.values()].length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onViewVotes(message)}
+                  title="See who voted"
+                  className="text-[10px] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
+                >
+                  {[...latestVotes.values()].length} votes · View
+                </button>
+              ) : (
+                <p className="text-[10px] opacity-70">{[...latestVotes.values()].length} votes</p>
+              )}
             </div>
           )}
           {!poll && message.kind === "text" && message.text && (

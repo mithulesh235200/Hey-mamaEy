@@ -109,8 +109,10 @@ import {
   withMimeExtension,
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
+import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
+import { PollVotesDialog } from "./PollVotesDialog";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -127,7 +129,6 @@ const MAX_BYTES = 20 * 1024 * 1024; // 20 MB server-upload limit (larger files: 
  * than failing after encryption.
  */
 const MAX_INLINE_DATA_URL_CHARS = 18_000_000;
-const POLL_VOTE_PREFIX = "__poll_vote__:";
 const QUOTE_PREFIX = "> Replying to @";
 
 /** Editable body: drop the quote line (reply) so Edit never shows raw quote syntax. */
@@ -397,6 +398,8 @@ export function ChatPanel({
   const [showQrModal, setShowQrModal] = useState(false);
   // Message Info (read receipts) — the message whose "Read by" list is open.
   const [infoMessage, setInfoMessage] = useState<Message | null>(null);
+  // Poll "View votes" — the poll whose voter list is open.
+  const [pollVotesFor, setPollVotesFor] = useState<Message | null>(null);
   const [showDeleteSpaceModal, setShowDeleteSpaceModal] = useState(false);
   const [deleteSpaceMode, setDeleteSpaceMode] = useState<"me" | "everyone">("me");
   const [deletingSpace, setDeletingSpace] = useState(false);
@@ -2929,6 +2932,7 @@ export function ChatPanel({
             onToggleSelect={handleToggleSelect}
             onStartSelect={handleStartSelect}
             onShowInfo={setInfoMessage}
+            onViewVotes={setPollVotesFor}
             swipeable
           />
         ))}
@@ -3577,6 +3581,16 @@ export function ChatPanel({
           spaceCode={spaceCode}
           namesById={memberNamesById}
           onClose={() => setInfoMessage(null)}
+        />
+      )}
+
+      {/* Poll votes — who picked which option, latest vote per person. */}
+      {pollVotesFor && (
+        <PollVotesDialog
+          message={pollVotesFor}
+          messages={messages}
+          namesById={memberNamesById}
+          onClose={() => setPollVotesFor(null)}
         />
       )}
 
