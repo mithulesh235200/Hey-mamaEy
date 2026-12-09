@@ -58,6 +58,7 @@ import {
   Forward,
   Bell,
   BellOff,
+  BellRing,
   EyeOff,
   WifiOff,
   Upload,
@@ -97,6 +98,7 @@ import {
   setSpaceRetention,
   loadOlderMessages,
   requestMessageJump,
+  setActiveSpace,
   THREAD_MARKER,
   type MediaKind,
   type Message,
@@ -113,6 +115,12 @@ import {
   uploadAttachment,
 } from "@/lib/attachments";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import {
+  disableDesktopNotifications,
+  enableDesktopNotifications,
+  showDesktopNotification,
+} from "@/lib/desktopNotifications";
+import { disableWebPush, enablePushForUser } from "@/lib/push";
 import {
   ACCEPT_AUDIO,
   ACCEPT_DOCUMENT,
@@ -672,22 +680,21 @@ export function ChatPanel({
         last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
       const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
       playChime("receive", mutedSound || !soundEffectsEnabled || lastMuted);
-      if (
-        typeof window !== "undefined" &&
-        document.hidden &&
-        notificationsEnabled &&
-        !lastMuted &&
-        "Notification" in window &&
-        Notification.permission === "granted"
-      ) {
-        try {
-          new Notification(`New message in ${chatTitle || "Space"}`, {
-            body: `${last.authorName}: ${last.text || last.fileName || "Shared media"}`,
-            icon: "/heymama.jpeg",
-          });
-        } catch {
-          /* ignore notification error */
-        }
+      if (document.hidden && notificationsEnabled && !lastMuted) {
+        // Name the chat the message actually landed in (it may not be the
+        // one on screen), and never leak encrypted content in a preview.
+        const lastTitle = lastSpace ? chatTitleFor(lastSpace, contacts) : chatTitle || "Space";
+        const leaked = last.locked || last.text?.startsWith("__enc1__") ? "" : (last.text ?? "");
+        const preview = leaked || last.fileName || "Shared media";
+        showDesktopNotification({
+          title: `New message in ${lastTitle}`,
+          body: `${last.authorName}: ${preview}`,
+          tag: `space-${last.spaceId}`,
+          onClick: () => {
+            setActiveSpace(last.spaceId);
+            markSpaceAsRead(last.spaceId);
+          },
+        });
       }
     }
   }, [
@@ -700,7 +707,39 @@ export function ChatPanel({
     chatTitle,
     mutedUntil,
     allSpaces,
+    contacts,
   ]);
+
+  /** Header bell: turn desktop notifications on (asks browser permission
+   *  once, from the click) or back off. Same preference Settings uses. */
+  const toggleDesktopNotifications = async () => {
+    if (notificationsEnabled) {
+      disableDesktopNotifications();
+      setNotificationsEnabled(false);
+      // Stop background delivery too (web push), same as Settings does.
+      void disableWebPush();
+      toast.success("Desktop notifications turned off");
+      return;
+    }
+    const result = await enableDesktopNotifications();
+    if (result === "on") {
+      setNotificationsEnabled(true);
+      // Best effort: also subscribe for push so alerts keep coming even
+      // when the tab is closed. Local notifications work either way.
+      void enablePushForUser(userId).catch(() => false);
+      toast.success("Desktop notifications on", {
+        description:
+          "You'll get an alert when a message arrives while this tab is in the background.",
+      });
+    } else if (result === "denied") {
+      toast.error("Notifications are blocked", {
+        description:
+          "Allow notifications from the lock icon in your browser's address bar, then try again.",
+      });
+    } else {
+      toast.error("This browser doesn't support desktop notifications.");
+    }
+  };
 
   const unlockSpace = () => {
     if (pinInput === spacePin) {
@@ -2896,6 +2935,29 @@ export function ChatPanel({
             }
           >
             <Search className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleDesktopNotifications()}
+            title={
+              notificationsEnabled
+                ? "Desktop notifications: on (click to turn off)"
+                : "Turn on desktop notifications"
+            }
+            aria-label={
+              notificationsEnabled
+                ? "Turn off desktop notifications"
+                : "Turn on desktop notifications"
+            }
+            aria-pressed={notificationsEnabled}
+            className={
+              "rounded-xl bg-card p-2 transition-colors shrink-0 " +
+              (notificationsEnabled
+                ? "text-primary ring-1 ring-primary/40"
+                : "text-muted-foreground hover:text-primary")
+            }
+          >
+            {notificationsEnabled ? <BellRing className="size-4" /> : <Bell className="size-4" />}
           </button>
           <div className="relative shrink-0">
             <button
