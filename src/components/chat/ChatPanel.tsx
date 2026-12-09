@@ -236,6 +236,32 @@ const DRAFT_TEMPLATES = [
   "✅ Got it, thanks!",
 ];
 
+// Quick chips under the search input — narrow results by content type
+// (WhatsApp-style search filter). "all" keeps the plain text search.
+type SearchFilterId = "all" | "photos" | "videos" | "links" | "docs";
+const SEARCH_FILTERS: { id: SearchFilterId; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "photos", label: "Photos" },
+  { id: "videos", label: "Videos" },
+  { id: "links", label: "Links" },
+  { id: "docs", label: "Docs" },
+];
+
+function matchesSearchFilter(m: Message, filter: SearchFilterId): boolean {
+  switch (filter) {
+    case "photos":
+      return m.kind === "image";
+    case "videos":
+      return m.kind === "video";
+    case "links":
+      return m.kind === "text" && /https?:\/\//.test(m.text ?? "");
+    case "docs":
+      return m.kind === "file" || m.kind === "p2p_file";
+    default:
+      return true;
+  }
+}
+
 export function ChatPanel({
   space,
   messages,
@@ -267,6 +293,7 @@ export function ChatPanel({
   const chatTitle = space ? chatTitleFor(space, contacts) : "";
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
+  const [searchFilter, setSearchFilter] = useState<SearchFilterId>("all");
 
   // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
   // Forward / Delete for the whole selection. Mode is simply "something is
@@ -292,6 +319,7 @@ export function ChatPanel({
       return;
     }
     setSearchQuery("");
+    setSearchFilter("all");
     if (jumpPagesRef.current.id !== jumpMessageId) {
       jumpPagesRef.current = { id: jumpMessageId, pages: 0 };
     }
@@ -1130,6 +1158,7 @@ export function ChatPanel({
     setThreadText("");
     setActiveThreadMessage(null);
     setSearchQuery("");
+    setSearchFilter("all");
     setShowSearch(false);
     setRoomPasswordSettingInput("");
     // Bulk selection never survives a Space switch.
@@ -1501,6 +1530,7 @@ export function ChatPanel({
     () =>
       messages.filter((m) => {
         if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
+        if (!matchesSearchFilter(m, searchFilter)) return false;
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
         return (
@@ -1509,7 +1539,7 @@ export function ChatPanel({
           m.fileName?.toLowerCase().includes(q)
         );
       }),
-    [messages, searchQuery],
+    [messages, searchQuery, searchFilter],
   );
   // Whether the bulk bar's "Select all" would flip to "Unselect all".
   // Call-log rows render as centered system rows (no tap target), so they
@@ -2598,7 +2628,11 @@ export function ChatPanel({
 
           <button
             type="button"
-            onClick={() => setShowSearch((v) => !v)}
+            onClick={() => {
+              // Closing the bar also drops any active type filter.
+              if (showSearch) setSearchFilter("all");
+              setShowSearch((v) => !v);
+            }}
             title="Search messages"
             className={
               "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
@@ -2711,6 +2745,25 @@ export function ChatPanel({
                 Clear
               </button>
             )}
+          </div>
+        )}
+        {showSearch && (
+          <div role="group" aria-label="Filter results" className="mt-1.5 flex flex-wrap gap-1">
+            {SEARCH_FILTERS.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                aria-pressed={searchFilter === filter.id}
+                onClick={() => setSearchFilter(filter.id)}
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                  searchFilter === filter.id
+                    ? "border-primary bg-primary/15 text-primary"
+                    : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
           </div>
         )}
       </header>
@@ -3199,7 +3252,7 @@ export function ChatPanel({
         )}
         {filteredMessages.length === 0 && (
           <p className="py-10 text-center text-xs text-muted-foreground">
-            {searchQuery
+            {searchQuery || searchFilter !== "all"
               ? "No messages matching your search."
               : syncError
                 ? "Couldn't reach the server — your messages will appear as soon as the connection is back."
