@@ -15,6 +15,7 @@ import {
   FileText,
   Forward,
   Info,
+  Image as ImageIcon,
   MoreVertical,
   Pencil,
   Pin,
@@ -36,6 +37,7 @@ import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { saveAttachmentToDevice } from "@/lib/attachments";
+import { isDataSaverOn } from "@/lib/dataSaver";
 import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
@@ -447,6 +449,17 @@ export function MessageBubble({
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Data saver: hold the photo behind a "Tap to load" box. The flag only
+  // ever releases (turning the setting off shows images right away), so a
+  // photo already on screen never disappears mid-conversation.
+  const [holdImage, setHoldImage] = useState(() => isDataSaverOn());
+  useEffect(() => {
+    const sync = () => {
+      if (!isDataSaverOn()) setHoldImage(false);
+    };
+    window.addEventListener("heymamaey:preferences-updated", sync);
+    return () => window.removeEventListener("heymamaey:preferences-updated", sync);
+  }, []);
   const actionsRef = useRef<HTMLDivElement>(null);
 
   // Entering bulk-select closes any per-bubble popup so no menu or reaction
@@ -968,27 +981,43 @@ export function MessageBubble({
 
           {message.kind === "image" && message.dataUrl && !message.viewOnce && (
             <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => onOpenImage(message.dataUrl!)}
-                className="overflow-hidden rounded-xl focus:outline-none"
-              >
-                <img
-                  src={message.dataUrl}
-                  alt={message.fileName || "Shared image"}
-                  className="max-h-64 w-full object-cover transition-transform hover:scale-102"
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => void saveFile()}
-                disabled={saving}
-                className={`flex items-center gap-1 text-[11px] font-semibold hover:underline disabled:opacity-60 ${
-                  mine ? "text-primary-foreground underline-offset-2" : "text-primary"
-                }`}
-              >
-                <Download className="size-3" /> {saving ? "Saving..." : "Save Photo"}
-              </button>
+              {holdImage ? (
+                /* Data saver: don't download the photo until asked. */
+                <button
+                  type="button"
+                  onClick={() => setHoldImage(false)}
+                  title="Load photo (data saver is on)"
+                  className="flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border bg-muted/40 px-3 text-center"
+                >
+                  <ImageIcon className="size-5 text-muted-foreground" />
+                  <span className="text-[11px] font-semibold">Tap to load</span>
+                  <span className="text-[10px] text-muted-foreground">Data saver is on</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenImage(message.dataUrl!)}
+                    className="overflow-hidden rounded-xl focus:outline-none"
+                  >
+                    <img
+                      src={message.dataUrl}
+                      alt={message.fileName || "Shared image"}
+                      className="max-h-64 w-full object-cover transition-transform hover:scale-102"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveFile()}
+                    disabled={saving}
+                    className={`flex items-center gap-1 text-[11px] font-semibold hover:underline disabled:opacity-60 ${
+                      mine ? "text-primary-foreground underline-offset-2" : "text-primary"
+                    }`}
+                  >
+                    <Download className="size-3" /> {saving ? "Saving..." : "Save Photo"}
+                  </button>
+                </>
+              )}
             </div>
           )}
 
@@ -997,6 +1026,8 @@ export function MessageBubble({
               <video
                 src={message.dataUrl}
                 controls
+                // Data saver: nothing downloads until play is pressed.
+                preload={isDataSaverOn() ? "none" : "metadata"}
                 className="max-h-64 w-full rounded-xl bg-black"
               />
               <button

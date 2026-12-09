@@ -372,6 +372,12 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return localStorage.getItem("heymamaey.mobileBar") !== "false";
   });
 
+  // Data saver: photos wait for a tap instead of loading themselves.
+  const [dataSaver, setDataSaver] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("heymamaey.dataSaver") === "true";
+  });
+
   useEffect(() => {
     if (!open) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -421,6 +427,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   useEffect(() => {
     savePreference("heymamaey.mobileBar", String(mobileBottomBar));
   }, [mobileBottomBar]);
+
+  useEffect(() => {
+    savePreference("heymamaey.dataSaver", String(dataSaver));
+  }, [dataSaver]);
 
   if (!open) return null;
 
@@ -935,6 +945,36 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <span
                         className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
                           readReceipts ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* DATA SAVER — photos wait for a tap */}
+                <div className="border-t border-border pt-4">
+                  <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
+                    <div className="pr-3">
+                      <p className="text-xs font-semibold text-foreground">Data saver</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        Chat photos show a &quot;Tap to load&quot; box instead of downloading
+                        themselves — handy on slow or limited networks. Videos only load when you
+                        press play.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={dataSaver}
+                      aria-label="Data saver"
+                      onClick={() => setDataSaver(!dataSaver)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                        dataSaver ? "bg-primary" : "bg-muted"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          dataSaver ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
                     </button>
