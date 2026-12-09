@@ -65,14 +65,44 @@ function quoteSnippet(m: Message): string {
   return firstLine.startsWith("> Replying to @") ? "message" : firstLine;
 }
 
+// URLs in plain text become real links (new tab). Trailing sentence
+// punctuation stays outside the link, and only http(s) can ever match —
+// the href is built from the regex, never from raw markup.
+const URL_SPLIT_RE = /(https?:\/\/\S+)/g;
+
+function linkify(text: string, keyPrefix: string) {
+  return text.split(URL_SPLIT_RE).map((part, i) => {
+    if (!/^https?:\/\//.test(part)) {
+      return <span key={`${keyPrefix}${i}`}>{part}</span>;
+    }
+    const m = part.match(/^(https?:\/\/.+?)([.,;:!?)\]}]*)$/);
+    const href = m?.[1] ?? part;
+    const tail = m?.[2] ?? "";
+    return (
+      <span key={`${keyPrefix}${i}`}>
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2 decoration-dotted break-all transition-opacity hover:opacity-75"
+        >
+          {href}
+        </a>
+        {tail}
+      </span>
+    );
+  });
+}
+
 function renderRichText(body: string, mine: boolean, keyPrefix = "") {
-  if (!body.includes("```")) return <span key={`${keyPrefix}plain`}>{body}</span>;
+  if (!body.includes("```"))
+    return <span key={`${keyPrefix}plain`}>{linkify(body, keyPrefix)}</span>;
   return body.split(/(```[\s\S]*?```)/g).map((chunk, i) => {
     if (chunk.startsWith("```") && chunk.endsWith("```")) {
       const innerCode = chunk.slice(3, -3);
       return <CodeSnippet key={`${keyPrefix}${i}`} codeText={innerCode} mine={mine} />;
     }
-    return <span key={`${keyPrefix}${i}`}>{chunk}</span>;
+    return <span key={`${keyPrefix}${i}`}>{linkify(chunk, `${keyPrefix}${i}-`)}</span>;
   });
 }
 
