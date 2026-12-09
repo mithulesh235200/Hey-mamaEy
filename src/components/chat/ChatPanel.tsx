@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type DragEvent,
 } from "react";
 import { Capacitor } from "@capacitor/core";
 import { QRCodeSVG } from "qrcode.react";
@@ -59,6 +60,7 @@ import {
   BellOff,
   EyeOff,
   WifiOff,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -544,6 +546,10 @@ export function ChatPanel({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [prependComp, setPrependComp] = useState<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  // Drag & drop overlay state: depth-counted so crossing a child element
+  // doesn't flicker the highlight off.
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
   const nearBottomRef = useRef(true);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -2102,6 +2108,45 @@ export function ChatPanel({
     void handleFiles(pasted);
   };
 
+  // --- Drag & drop (desktop convenience) --------------------------------
+  // Dropping files onto the chat goes through the exact same validated path
+  // as the attach button and paste — the click-to-attach buttons are
+  // untouched. Only drags carrying files are intercepted, so dragging text
+  // or a link still behaves like the browser default.
+  const dragHasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+  const handleDragEnter = (e: DragEvent) => {
+    if (!dragHasFiles(e) || readOnlyForMe) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragOver(true);
+  };
+
+  const handleDragOver = (e: DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (e: DragEvent) => {
+    if (dragDepthRef.current === 0) return;
+    e.preventDefault();
+    dragDepthRef.current -= 1;
+    if (dragDepthRef.current === 0) setDragOver(false);
+  };
+
+  const handleDropOnChat = (e: DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragOver(false);
+    if (readOnlyForMe) return; // read-only space: no sending by any path
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length === 0) return;
+    toast.info(`Sending ${files.length === 1 ? "dropped file" : `${files.length} files`}...`);
+    void handleFiles(files).catch(() => undefined);
+  };
+
   const handleP2PFileShare = async (files: FileList | File[] | null) => {
     if (!files || !space) return;
     for (const file of Array.from(files)) {
@@ -2422,9 +2467,27 @@ export function ChatPanel({
 
   return (
     <section
-      className={`chat-canvas flex h-full min-w-0 flex-1 flex-col ${mobileQuickBar ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
+      className={`chat-canvas relative flex h-full min-w-0 flex-1 flex-col ${mobileQuickBar ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
       style={getWallpaperStyle()}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDropOnChat}
     >
+      {dragOver && !readOnlyForMe && (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+        >
+          <div className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-primary bg-card px-8 py-6 text-center shadow-2xl">
+            <Upload className="size-7 text-primary" aria-hidden="true" />
+            <p className="text-sm font-bold text-foreground">Drop files to send</p>
+            <p className="text-[11px] text-muted-foreground">
+              Photos, videos, audio and documents — or use the attach button
+            </p>
+          </div>
+        </div>
+      )}
       <header className="relative flex flex-col border-b border-border bg-sidebar px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
