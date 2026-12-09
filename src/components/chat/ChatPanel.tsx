@@ -92,6 +92,7 @@ import {
   type Space,
   type SpaceRetention,
 } from "@/lib/heymama";
+import { EmojiPicker } from "./EmojiPicker";
 import { MessageBubble } from "./MessageBubble";
 import { createP2PSender } from "@/lib/p2p-file";
 import {
@@ -309,7 +310,7 @@ export function ChatPanel({
   }, [jumpMessageId, messages, space?.id]);
   const [showMobileActions, setShowMobileActions] = useState(false);
   const [showMobileAttachments, setShowMobileAttachments] = useState(false);
-  const [showMobileEmojis, setShowMobileEmojis] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
   // True while `lightbox` shows view-once media: no download button, no
   // filters — that single viewing IS the feature.
@@ -1176,7 +1177,7 @@ export function ChatPanel({
       setShowMuteMenu(false);
       setShowMobileActions(false);
       setShowMobileAttachments(false);
-      setShowMobileEmojis(false);
+      setShowEmojiPicker(false);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -3202,6 +3203,21 @@ export function ChatPanel({
               >
                 <span>🖼️ GIFs & Stickers</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowEmojiPicker((v) => !v)}
+                aria-label="Show emoji picker"
+                aria-expanded={showEmojiPicker}
+                className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary transition-colors"
+              >
+                <span>😀 Emoji</span>
+              </button>
+
+              {showEmojiPicker && (
+                <div className="absolute bottom-full right-0 z-40 mb-2 hidden w-80 md:block">
+                  <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
+                </div>
+              )}
 
               {showGifsMenu && (
                 <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
@@ -3354,19 +3370,9 @@ export function ChatPanel({
             </button>
           </div>
         )}
-        {showMobileEmojis && (
-          <div className="mb-2 flex gap-2 overflow-x-auto md:hidden">
-            {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => setText((value) => value + emoji)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-lg"
-                aria-label={`Insert ${emoji}`}
-              >
-                {emoji}
-              </button>
-            ))}
+        {showEmojiPicker && (
+          <div className="mb-2 md:hidden">
+            <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
           </div>
         )}
         {showMobileAttachments && (
@@ -3488,9 +3494,9 @@ export function ChatPanel({
           </div>
           <button
             type="button"
-            onClick={() => setShowMobileEmojis((value) => !value)}
+            onClick={() => setShowEmojiPicker((value) => !value)}
             aria-label="Show emoji picker"
-            aria-expanded={showMobileEmojis}
+            aria-expanded={showEmojiPicker}
             className="mobile-icon-button size-11 shrink-0 md:hidden"
           >
             <Smile className="size-5" />
