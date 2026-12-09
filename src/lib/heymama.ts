@@ -3012,6 +3012,27 @@ export function markSpaceAsRead(spaceId: string) {
   saveReadTimestamps(next);
 }
 
+/**
+ * One tap clears every badge: stamp every space read in a single state
+ * update (also clears manual "mark as unread" flags). Local-only on purpose
+ * — no per-room RPC loop, and badges are computed from these timestamps.
+ */
+export function markAllSpacesAsRead() {
+  const newestBySpace = new Map<string, number>();
+  for (const m of state.messages) {
+    const cur = newestBySpace.get(m.spaceId) ?? 0;
+    if (m.createdAt > cur) newestBySpace.set(m.spaceId, m.createdAt);
+  }
+  const stamp = Date.now();
+  const next: Record<string, number> = { ...state.readTimestamps };
+  for (const s of state.spaces) {
+    next[s.id] = Math.max(next[s.id] ?? 0, stamp, newestBySpace.get(s.id) ?? 0);
+  }
+  set({ readTimestamps: next, unreadMarked: [] });
+  saveReadTimestamps(next);
+  saveStringList(UNREAD_MARKED_KEY, []);
+}
+
 export async function markSpaceMessagesRead(spaceCode: string, readerId: string): Promise<boolean> {
   const { getRoomPassword, hashRoomPassword } = await import("./roomCrypto");
   const pw = getRoomPassword(spaceCode).trim();

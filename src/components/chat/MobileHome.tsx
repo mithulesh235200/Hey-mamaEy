@@ -10,6 +10,7 @@ import {
   ArchiveRestore,
   ArrowLeft,
   Check,
+  CheckCheck,
   ChevronRight,
   Copy,
   Hash,
@@ -35,6 +36,7 @@ import {
   isChatMuted,
   joinSpace,
   leaveSpace,
+  markAllSpacesAsRead,
   markSpaceAsRead,
   pruneExpiredMutes,
   setActiveSpace,
@@ -391,6 +393,12 @@ export function MobileHome({
     );
   };
 
+  // Shown only while something is actually unread.
+  const totalUnread = spaces.reduce(
+    (total, s) => total + getUnreadCount(s.id, messages, userId, readTimestamps),
+    0,
+  );
+
   return (
     <main className="mobile-home md:hidden">
       <header className="mobile-home-header">
@@ -451,6 +459,20 @@ export function MobileHome({
           >
             <Megaphone className="size-5" aria-hidden="true" />
           </button>
+          {totalUnread > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                markAllSpacesAsRead();
+                toast.success("All chats marked as read");
+              }}
+              aria-label="Mark all chats as read"
+              title="Mark all as read"
+              className="mobile-icon-button"
+            >
+              <CheckCheck className="size-5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSettings}

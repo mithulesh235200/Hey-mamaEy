@@ -19,6 +19,7 @@ import {
   Smile,
   Users,
   Check,
+  CheckCheck,
   ChevronDown,
   Settings,
   Sliders,
@@ -40,6 +41,7 @@ import {
   toggleUnreadMark,
   useChatState,
   getUnreadCount,
+  markAllSpacesAsRead,
   markSpaceAsRead,
   type Message,
   type Space,
@@ -319,6 +321,10 @@ export function Sidebar({
     (total, s) => total + getUnreadCount(s.id, messages, userId, chatState.readTimestamps),
     0,
   );
+  const activeUnread = activeSpaces.reduce(
+    (total, s) => total + getUnreadCount(s.id, messages, userId, chatState.readTimestamps),
+    0,
+  );
   const pinnedSet = new Set(chatState.pinnedCodes);
   const pinnedSpaces = visibleSpaces.filter((s) => pinnedSet.has(s.code));
   const shownCodes = new Set(pinnedSpaces.map((s) => s.code));
@@ -353,6 +359,11 @@ export function Sidebar({
     const marked = toggleUnreadMark(s.code);
     const title = chatTitleFor(s, contacts);
     toast.success(marked ? `Marked “${title}” as unread` : `“${title}” marked as read`);
+  };
+
+  const handleMarkAllRead = () => {
+    markAllSpacesAsRead();
+    toast.success("All chats marked as read");
   };
 
   const renderSpaceRow = (s: Space) => {
@@ -523,6 +534,17 @@ export function Sidebar({
             >
               <Megaphone className="size-4" />
             </button>
+            {activeUnread > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                aria-label="Mark all chats as read"
+                title="Mark all chats as read"
+                className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <CheckCheck className="size-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenSettings}
