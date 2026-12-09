@@ -109,7 +109,7 @@ import {
   withMimeExtension,
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
-import { POLL_VOTE_PREFIX } from "@/lib/polls";
+import { POLL_MULTIPLE_MARKER, POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -483,6 +483,7 @@ export function ChatPanel({
   const [showPollModal, setShowPollModal] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollMultiple, setPollMultiple] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -1500,14 +1501,36 @@ export function ChatPanel({
   }
 
   const handlePollVote = (poll: Message, option: number) => {
-    const voteText = `${POLL_VOTE_PREFIX}${poll.id}:${option}`;
+    const votePrefix = `${POLL_VOTE_PREFIX}${poll.id}:`;
     const previousVote = [...messages]
       .reverse()
-      .find(
-        (candidate) =>
-          candidate.authorId === userId &&
-          candidate.text?.startsWith(`${POLL_VOTE_PREFIX}${poll.id}:`),
-      );
+      .find((candidate) => candidate.authorId === userId && candidate.text?.startsWith(votePrefix));
+    const current = previousVote?.text
+      ? parseVoteIndices(previousVote.text.slice(votePrefix.length))
+      : [];
+    const pollDef = poll.text ? readPoll(poll.text) : null;
+
+    if (pollDef?.multiple) {
+      // Multi-answer: toggle this option inside the person's set — the new
+      // message supersedes the old one (latest vote per author wins).
+      const next = current.includes(option)
+        ? current.filter((i) => i !== option)
+        : [...current, option].sort((a, b) => a - b);
+      if (next.length === 0) {
+        // Unchecked the last answer: the vote must disappear entirely,
+        // otherwise the previous message would resurrect on the next sync.
+        if (previousVote) void deleteMessage(previousVote.id, previousVote.spaceId);
+        return;
+      }
+      const voteText = `${votePrefix}${next.join(",")}`;
+      if (previousVote?.text === voteText) return;
+      void sendMessage({ spaceId: poll.spaceId, kind: "text", text: voteText }).then((sent) => {
+        if (!sent) toast.error("Your poll vote could not be saved. Check your connection.");
+      });
+      return;
+    }
+
+    const voteText = `${votePrefix}${option}`;
     if (previousVote?.text === voteText) return;
     void sendMessage({ spaceId: poll.spaceId, kind: "text", text: voteText }).then((sent) => {
       if (!sent) toast.error("Your poll vote could not be saved. Check your connection.");
@@ -1658,6 +1681,7 @@ export function ChatPanel({
 
     const pollText =
       `📊 **POLL: ${pollQuestion.trim()}**\n` +
+      (pollMultiple ? `${POLL_MULTIPLE_MARKER}\n` : "") +
       validOptions.map((opt, i) => `${i + 1}. ${opt.trim()}`).join("\n");
     const ok = await sendMessage({ spaceId: space.id, kind: "text", text: pollText });
     if (ok) {
@@ -1665,6 +1689,7 @@ export function ChatPanel({
       setShowPollModal(false);
       setPollQuestion("");
       setPollOptions(["", ""]);
+      setPollMultiple(false);
       if (queued) {
         toast.info("Poll saved offline — will post on reconnect");
       } else {
@@ -4034,6 +4059,16 @@ export function ChatPanel({
                 </button>
               )}
             </div>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={pollMultiple}
+                onChange={(e) => setPollMultiple(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Allow multiple answers
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <button

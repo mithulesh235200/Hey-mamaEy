@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatBytes, type Message } from "@/lib/heymama";
-import { POLL_VOTE_PREFIX, readPoll } from "@/lib/polls";
+import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { AudioMessage } from "./AudioMessage";
 import { P2PFileBubble } from "./P2PFileBubble";
@@ -406,22 +406,24 @@ export function MessageBubble({
   const poll = message.kind === "text" && message.text ? readPoll(message.text) : null;
   // Vote tallying scans allMessages — only do it for actual polls, otherwise
   // every bubble pays an O(n) scan per render (O(n²) across the list).
-  const latestVotes = new Map<string, number>();
+  // Latest vote per author wins; a multi-answer vote holds a set of indices.
+  const latestVotes = new Map<string, number[]>();
   if (poll) {
     const votePrefix = `${POLL_VOTE_PREFIX}${message.id}:`;
     for (const vote of allMessages) {
       if (!vote.text?.startsWith(votePrefix)) continue;
-      const option = Number(vote.text.slice(votePrefix.length));
-      if (Number.isInteger(option) && option >= 0 && option < poll.options.length) {
-        latestVotes.set(vote.authorId, option);
-      }
+      const indices = parseVoteIndices(vote.text.slice(votePrefix.length)).filter(
+        (index) => index < poll.options.length,
+      );
+      if (indices.length > 0) latestVotes.set(vote.authorId, indices);
     }
   }
   const voteCounts =
     poll?.options.map(
-      (_, index) => [...latestVotes.values()].filter((vote) => vote === index).length,
+      (_, index) => [...latestVotes.values()].filter((indices) => indices.includes(index)).length,
     ) ?? [];
-  const myVote = currentUserId ? latestVotes.get(currentUserId) : undefined;
+  const myVotes = currentUserId ? (latestVotes.get(currentUserId) ?? []) : [];
+  const totalVoters = latestVotes.size;
 
   // View-once media renders as a sealed placeholder instead of the media:
   // one tap, one viewing, then the payload is erased (consume_view_once).
@@ -509,16 +511,20 @@ export function MessageBubble({
           {poll && (
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">{poll.question}</p>
+              {poll.multiple && (
+                <p className="text-[10px] font-medium opacity-70">Multiple answers allowed</p>
+              )}
               {poll.options.map((option, index) => {
                 const count = voteCounts[index] ?? 0;
-                const total = [...latestVotes.values()].length;
+                const total = totalVoters;
                 const percent = total ? Math.round((count / total) * 100) : 0;
+                const picked = myVotes.includes(index);
                 return (
                   <button
                     key={`${index}-${option}`}
                     type="button"
                     onClick={() => onPollVote?.(message, index)}
-                    aria-pressed={myVote === index}
+                    aria-pressed={picked}
                     className="relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-lg border border-border/70 px-3 text-left text-xs transition-colors hover:border-primary"
                   >
                     <span
@@ -526,7 +532,7 @@ export function MessageBubble({
                       style={{ width: `${percent}%` }}
                     />
                     <span className="relative">
-                      {myVote === index ? "✓ " : ""}
+                      {picked ? "✓ " : ""}
                       {option}
                     </span>
                     <span className="relative tabular-nums">
@@ -535,17 +541,17 @@ export function MessageBubble({
                   </button>
                 );
               })}
-              {onViewVotes && [...latestVotes.values()].length > 0 ? (
+              {onViewVotes && totalVoters > 0 ? (
                 <button
                   type="button"
                   onClick={() => onViewVotes(message)}
                   title="See who voted"
                   className="text-[10px] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
                 >
-                  {[...latestVotes.values()].length} votes · View
+                  {totalVoters} votes · View
                 </button>
               ) : (
-                <p className="text-[10px] opacity-70">{[...latestVotes.values()].length} votes</p>
+                <p className="text-[10px] opacity-70">{totalVoters} votes</p>
               )}
             </div>
           )}

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { BarChart2, CheckCheck, Users, X } from "lucide-react";
 import { type Message } from "@/lib/heymama";
-import { POLL_VOTE_PREFIX, readPoll } from "@/lib/polls";
+import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 
 type Props = {
   /** The poll message itself (question + option order come from its text). */
@@ -30,27 +30,30 @@ function formatStamp(ts: number): string {
 
 /**
  * WhatsApp-style "View votes": every option with the people who picked it
- * and when. Votes are ordinary messages (`__poll_vote__:<pollId>:<n>`)
+ * and when. Votes are ordinary messages (`__poll_vote__:<pollId>:<indices>`)
  * hidden from the chat — the latest vote per member wins, so a changed
- * vote moves them to the new option instead of counting twice.
+ * vote moves them instead of counting twice. Multi-answer voters appear
+ * under every option they chose; the header counts unique people.
  */
 export function PollVotesDialog({ message, messages, namesById, onClose }: Props) {
   const poll = message.text ? readPoll(message.text) : null;
 
-  const groups = useMemo(() => {
-    if (!poll) return [];
+  const { groups, totalVoters } = useMemo(() => {
+    if (!poll) return { groups: [], totalVoters: 0 };
     const votePrefix = `${POLL_VOTE_PREFIX}${message.id}:`;
-    const latest = new Map<string, { option: number; at: number }>();
+    const latest = new Map<string, { options: number[]; at: number }>();
     for (const m of messages) {
       if (!m.text?.startsWith(votePrefix)) continue;
-      const option = Number(m.text.slice(votePrefix.length));
-      if (!Number.isInteger(option) || option < 0 || option >= poll.options.length) continue;
+      const options = parseVoteIndices(m.text.slice(votePrefix.length)).filter(
+        (index) => index < poll.options.length,
+      );
+      if (options.length === 0) continue;
       const prev = latest.get(m.authorId);
-      if (!prev || m.createdAt >= prev.at) latest.set(m.authorId, { option, at: m.createdAt });
+      if (!prev || m.createdAt >= prev.at) latest.set(m.authorId, { options, at: m.createdAt });
     }
-    return poll.options.map((label, index) => {
+    const mapped = poll.options.map((label, index) => {
       const voters: Voter[] = [...latest.entries()]
-        .filter(([, vote]) => vote.option === index)
+        .filter(([, vote]) => vote.options.includes(index))
         .map(([id, vote]) => ({
           name: namesById.get(id) || id.slice(0, 12) || "Member",
           at: vote.at,
@@ -58,9 +61,8 @@ export function PollVotesDialog({ message, messages, namesById, onClose }: Props
         .sort((a, b) => a.at - b.at);
       return { label, voters };
     });
+    return { groups: mapped, totalVoters: latest.size };
   }, [poll, messages, namesById, message.id]);
-
-  const totalVoters = groups.reduce((sum, group) => sum + group.voters.length, 0);
 
   return (
     <div
@@ -99,7 +101,7 @@ export function PollVotesDialog({ message, messages, namesById, onClose }: Props
           </p>
           <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Users className="size-3.5 shrink-0" aria-hidden="true" />
-            {totalVoters} {totalVoters === 1 ? "vote" : "votes"} · latest choice per person
+            {totalVoters} {totalVoters === 1 ? "vote" : "votes"} · latest vote per person
           </p>
         </div>
 

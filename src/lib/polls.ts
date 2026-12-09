@@ -2,17 +2,37 @@
 // hidden messages keyed by the poll's id. Shared by the message bubble,
 // the "View votes" dialog and the chat list so the three never drift.
 
-/** Prefix of a vote message: `__poll_vote__:<pollId>:<optionIndex>`. */
+/** Prefix of a vote message: `__poll_vote__:<pollId>:<indices>`. */
 export const POLL_VOTE_PREFIX = "__poll_vote__:";
 
-/** Parse a poll's text form, or null when it isn't a poll (≥2 options). */
+/** Optional marker line: the poll accepts more than one answer per person. */
+export const POLL_MULTIPLE_MARKER = "[MULTIPLE]";
+
+/**
+ * Parse a poll's text form, or null when it isn't a poll (≥2 options).
+ * `multiple` is true when the creator allowed multiple answers — older
+ * polls without the marker simply report false.
+ */
 export function readPoll(text: string) {
   const lines = text.split("\n");
   const match = lines[0]?.match(/^📊\s*\*\*POLL:\s*(.*?)\*\*$/);
   if (!match) return null;
+  const multiple = lines.slice(1).some((line) => line.trim() === POLL_MULTIPLE_MARKER);
   const options = lines
     .slice(1)
     .map((line) => line.match(/^\d+\.\s*(.+)$/)?.[1])
     .filter((value): value is string => Boolean(value));
-  return options.length >= 2 ? { question: match[1], options } : null;
+  return options.length >= 2 ? { question: match[1], options, multiple } : null;
+}
+
+/**
+ * Parse the indices part of a vote body (everything after `<pollId>:`).
+ * Single-answer votes store `3`; multi-answer votes store sorted `0,2`.
+ * Garbage entries are dropped; an empty result means "no valid choice".
+ */
+export function parseVoteIndices(raw: string): number[] {
+  return raw
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((value) => Number.isInteger(value) && value >= 0);
 }
