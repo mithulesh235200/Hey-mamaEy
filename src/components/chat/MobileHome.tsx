@@ -395,7 +395,9 @@ export function MobileHome({
     <main className="mobile-home md:hidden">
       <header className="mobile-home-header">
         <div className="flex min-w-0 items-center gap-3">
-          {tab !== "spaces" && (
+          {/* One back button only: step down to Spaces, or return to the
+              open chat when we're already on the Spaces tab. */}
+          {tab !== "spaces" ? (
             <button
               type="button"
               onClick={() => onTabChange("spaces")}
@@ -405,7 +407,17 @@ export function MobileHome({
             >
               <ArrowLeft className="size-5" aria-hidden="true" />
             </button>
-          )}
+          ) : onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Return to chat"
+              title="Return to chat"
+              className="mobile-icon-button"
+            >
+              <ArrowLeft className="size-5" aria-hidden="true" />
+            </button>
+          ) : null}
           <img
             src="/heymama.jpeg"
             alt="HeyMamaEy logo"
@@ -421,17 +433,6 @@ export function MobileHome({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Return to chat"
-              title="Return to chat"
-              className="mobile-icon-button"
-            >
-              <ArrowLeft className="size-5" aria-hidden="true" />
-            </button>
-          )}
           <button
             type="button"
             onClick={onOpenSearch}

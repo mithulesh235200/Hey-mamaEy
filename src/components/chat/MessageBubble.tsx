@@ -784,8 +784,11 @@ export function MessageBubble({
         <div
           className={`message-bubble relative w-fit max-w-full rounded-2xl p-3 shadow-md transition-all ${
             mine
-              ? "rounded-br-xs bg-primary text-primary-foreground font-medium"
-              : "rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
+              ? // Column layout (mobile): the actions row below is self-end, so
+                // the bubble must be too — otherwise a narrow bubble sits LEFT
+                // of a wider actions row and the message looks misaligned.
+                "self-end sm:self-auto rounded-br-xs bg-primary text-primary-foreground font-medium"
+              : "self-start sm:self-auto rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
           }`}
         >
           {/* WhatsApp-style provenance tag — sits above any content kind. */}
