@@ -44,6 +44,7 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { useDrafts } from "@/lib/drafts";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -109,6 +110,7 @@ export function MobileHome({
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
   const { pinnedCodes, archivedCodes, mutedUntil } = useChatState();
+  const drafts = useDrafts();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
   const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
   // Archived row (WhatsApp-style): collapsed until tapped.
@@ -357,7 +359,11 @@ export function MobileHome({
             </span>
           </span>
           <span className="mt-1 block truncate text-xs text-muted-foreground">
-            {lastMessage(space.id)}
+            {drafts[space.code] ? (
+              <span className="text-destructive">📝 {drafts[space.code]}</span>
+            ) : (
+              lastMessage(space.id)
+            )}
           </span>
         </span>
         {unread > 0 ? (

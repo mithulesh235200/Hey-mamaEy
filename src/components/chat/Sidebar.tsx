@@ -57,6 +57,7 @@ import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { useDrafts } from "@/lib/drafts";
 import {
   ACCENTS,
   PREFERENCES_EVENT,
@@ -92,6 +93,7 @@ export function Sidebar({
   onOpenSearch?: () => void;
 }) {
   const chatState = useChatState();
+  const drafts = useDrafts();
   const contacts = useContacts();
   const [joinCode, setJoinCode] = useState("");
   const [joinPassword, setJoinPassword] = useState("");
@@ -383,7 +385,11 @@ export function Sidebar({
               </span>
             </span>
             <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-              {lastOf(s.id)}
+              {drafts[s.code] ? (
+                <span className="text-destructive">📝 {drafts[s.code]}</span>
+              ) : (
+                lastOf(s.id)
+              )}
             </span>
           </span>
           {unread > 0 && (

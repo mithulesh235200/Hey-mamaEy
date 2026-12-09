@@ -110,6 +110,7 @@ import {
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
 import { POLL_VOTE_PREFIX } from "@/lib/polls";
+import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
@@ -1046,7 +1047,21 @@ export function ChatPanel({
     });
   }, [displayName, userId]);
 
+  // Mirror of the composer text for the draft flush below — a ref keeps the
+  // switch effect off the `text` dependency, so it never re-runs per key.
+  const textRef = useRef(text);
   useEffect(() => {
+    textRef.current = text;
+  });
+  // The code the current `text` belongs to (null once the panel closes).
+  const prevDraftCodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    // Flush the OUTGOING chat's draft synchronously — "typed, then switched
+    // immediately" lands before the debounced writer could fire.
+    const prevCode = prevDraftCodeRef.current;
+    if (prevCode && textRef.current.trim()) setDraft(prevCode, textRef.current);
+    prevDraftCodeRef.current = space?.code ?? null;
     if (!space?.id) return;
     // The auto-destruct timer is derived from space.retention — nothing to
     // reload here; just close its menu when switching Spaces.
@@ -1054,7 +1069,8 @@ export function ChatPanel({
     // Reset transient composer/panel state so one space never leaks into another.
     setReplyTo(null);
     setEditing(null);
-    setText("");
+    // Restore this chat's draft (if any) instead of starting blank.
+    setText(space.code ? getDraft(space.code) : "");
     setThreadText("");
     setActiveThreadMessage(null);
     setSearchQuery("");
@@ -1067,7 +1083,29 @@ export function ChatPanel({
     // Drop any in-flight scroll-up pagination state from the previous Space.
     setLoadingOlder(false);
     setPrependComp(null);
-  }, [space?.id]);
+    // `space.code` keys the draft load; id and code always change together.
+  }, [space?.id, space?.code]);
+
+  // Unmounting mid-conversation (list/panel swap): flush whatever the
+  // debounced writer hasn't persisted yet, so the last keystrokes survive.
+  useEffect(
+    () => () => {
+      const code = prevDraftCodeRef.current;
+      if (code && textRef.current.trim()) setDraft(code, textRef.current);
+    },
+    [],
+  );
+
+  // Persist the composer text as a per-chat draft (debounced so localStorage
+  // isn't hit per keystroke). An empty text deletes the draft — that covers
+  // sending, editing and the quick-send rows without extra wiring. On a chat
+  // switch this effect's stale run is cleared by its own cleanup before the
+  // timeout can fire, so one chat's text can never land in another's draft.
+  useEffect(() => {
+    if (!space?.code) return;
+    const id = window.setTimeout(() => setDraft(space.code, text), 400);
+    return () => window.clearTimeout(id);
+  }, [text, space?.code]);
 
   // Stop any in-progress voice recording when leaving / switching spaces.
   useEffect(() => {
