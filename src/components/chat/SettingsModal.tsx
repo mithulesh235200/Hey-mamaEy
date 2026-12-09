@@ -355,6 +355,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return localStorage.getItem("heymamaey.typing") !== "false";
   });
 
+  // Read-receipt privacy: when OFF this device never stamps read_by, so
+  // other people's Message Info shows only "Sent" for you.
+  const [readReceipts, setReadReceipts] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("heymamaey.readReceipts") !== "false";
+  });
+
   const [messageNotifications, setMessageNotifications] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("heymamaey.notifications") === "true";
@@ -402,6 +409,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   useEffect(() => {
     savePreference("heymamaey.typing", String(typingIndicators));
   }, [typingIndicators]);
+
+  useEffect(() => {
+    savePreference("heymamaey.readReceipts", String(readReceipts));
+  }, [readReceipts]);
 
   useEffect(() => {
     savePreference("heymamaey.notifications", String(messageNotifications));
@@ -896,6 +907,36 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity"
                     >
                       Save
+                    </button>
+                  </div>
+                </div>
+
+                {/* PRIVACY — read receipts */}
+                <div className="border-t border-border pt-4">
+                  <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
+                    <div className="pr-3">
+                      <p className="text-xs font-semibold text-foreground">Send read receipts</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        Others can see when you&apos;ve read their messages (Message Info). Turn it
+                        off to stay &quot;Sent&quot; only — your own chat badge still clears
+                        normally.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={readReceipts}
+                      aria-label="Send read receipts"
+                      onClick={() => setReadReceipts(!readReceipts)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                        readReceipts ? "bg-primary" : "bg-muted"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          readReceipts ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>

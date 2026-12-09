@@ -547,8 +547,17 @@ export function ChatPanel({
     if (!space || !userId || document.hidden) return;
     let cancelled = false;
     const markRead = async () => {
-      const ok = await markSpaceMessagesRead(space.code, userId);
-      if (ok && !cancelled) markSpaceAsRead(space.id);
+      // Read-receipt privacy: with the toggle OFF this device never stamps
+      // read_by server-side, so other people's Message Info shows only
+      // "Sent" for you. The local badge clears either way — it is
+      // device-local state, not a receipt.
+      const sendReceipts = localStorage.getItem("heymamaey.readReceipts") !== "false";
+      if (sendReceipts) {
+        const ok = await markSpaceMessagesRead(space.code, userId);
+        if (ok && !cancelled) markSpaceAsRead(space.id);
+        return;
+      }
+      if (!cancelled) markSpaceAsRead(space.id);
     };
     void markRead();
     const onVisibilityChange = () => {
