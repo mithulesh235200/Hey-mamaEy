@@ -134,6 +134,25 @@ function renderRichText(
 
 const REACTION_EMOJIS = ["❤️", "👍", "😂", "🔥", "😮", "😢"];
 
+// Emoji-only messages (≤ 4) render big and centered, WhatsApp-style.
+// Alternation (not a character class) — a class would trip
+// no-misleading-character-class on the variation/ZWJ joiners.
+const EMOJI_CHAR_RE =
+  /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D|\u20E3|\p{Regional_Indicator})$/u;
+
+function emojiOnlyBody(body: string): { text: string; tokens: number } | null {
+  const trimmed = body.trim();
+  if (!trimmed || trimmed.includes("```")) return null;
+  const chars = [...trimmed];
+  if (chars.length === 0 || chars.length > 16) return null;
+  // Every code point must be an emoji char (or a space between them) —
+  // letters, digits and punctuation kill the effect.
+  if (!chars.every((char) => /\s/.test(char) || EMOJI_CHAR_RE.test(char))) return null;
+  const tokens = trimmed.split(/\s+/);
+  if (tokens.length === 0 || tokens.length > 4) return null;
+  return { text: trimmed, tokens: tokens.length };
+}
+
 function CodeSnippet({ codeText, mine }: { codeText: string; mine?: boolean }) {
   const [copied, setCopied] = useState(false);
   const lines = codeText.trim().split("\n");
@@ -554,6 +573,13 @@ export function MessageBubble({
       "i",
     ).test(bodyWithoutQuote(message.text ?? ""));
 
+  // Emoji-only message → the WhatsApp "big emoji" treatment (no quotes,
+  // no code blocks, at most four emoji).
+  const bigEmoji =
+    message.kind === "text" && !message.replyToId && !splitQuote(message.text ?? "")
+      ? emojiOnlyBody(message.text ?? "")
+      : null;
+
   // Call history rows: a centered, inert system chip instead of a bubble —
   // no swipe, no reactions, no menu, identical on both sides of the call.
   const callLog = message.kind === "text" ? parseCallLog(message.text) : null;
@@ -693,60 +719,70 @@ export function MessageBubble({
                   mentioned you
                 </span>
               )}
-              {(() => {
-                // First-class replies carry the relation in reply_to — resolve
-                // the parent message for author + snippet. Legacy messages
-                // still embed a `> Replying to @...` first line (parsed below).
-                const parent = message.replyToId
-                  ? allMessages.find((m) => m.id === message.replyToId)
-                  : undefined;
-                const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
-                if (!message.replyToId && !legacy) {
-                  return renderRichText(message.text ?? "", mine, "", mentionPattern);
-                }
-                const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
-                const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
-                const body = legacy ? legacy.rest : (message.text ?? "");
-                const parentId = parent?.id;
-                const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] leading-snug ${
-                  mine
-                    ? "border-primary-foreground/60 bg-primary-foreground/10"
-                    : "border-primary/60 bg-secondary"
-                }`;
-                return (
-                  <>
-                    {/* A resolvable parent makes the quote a jump link —
+              {bigEmoji ? (
+                <span
+                  className={`block text-center leading-tight ${
+                    bigEmoji.tokens === 1 ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl"
+                  }`}
+                >
+                  {bigEmoji.text}
+                </span>
+              ) : (
+                (() => {
+                  // First-class replies carry the relation in reply_to — resolve
+                  // the parent message for author + snippet. Legacy messages
+                  // still embed a `> Replying to @...` first line (parsed below).
+                  const parent = message.replyToId
+                    ? allMessages.find((m) => m.id === message.replyToId)
+                    : undefined;
+                  const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
+                  if (!message.replyToId && !legacy) {
+                    return renderRichText(message.text ?? "", mine, "", mentionPattern);
+                  }
+                  const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
+                  const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
+                  const body = legacy ? legacy.rest : (message.text ?? "");
+                  const parentId = parent?.id;
+                  const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] leading-snug ${
+                    mine
+                      ? "border-primary-foreground/60 bg-primary-foreground/10"
+                      : "border-primary/60 bg-secondary"
+                  }`;
+                  return (
+                    <>
+                      {/* A resolvable parent makes the quote a jump link —
                         WhatsApp-style "tap to see the original message". */}
-                    {parentId && onJumpToMessage ? (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToMessage(parentId)}
-                        title="Jump to the original message"
-                        className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
-                      >
-                        <span className="block truncate font-semibold opacity-90">
-                          {author ? `↩ ${author}` : "↩ Replied message"}
-                        </span>
-                        {snippet && (
-                          <span className="block line-clamp-2 break-words opacity-75">
-                            {snippet}
+                      {parentId && onJumpToMessage ? (
+                        <button
+                          type="button"
+                          onClick={() => onJumpToMessage(parentId)}
+                          title="Jump to the original message"
+                          className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
+                        >
+                          <span className="block truncate font-semibold opacity-90">
+                            {author ? `↩ ${author}` : "↩ Replied message"}
                           </span>
-                        )}
-                      </button>
-                    ) : (
-                      <div className={quoteClass}>
-                        <p className="truncate font-semibold opacity-90">
-                          {author ? `↩ ${author}` : "↩ Replied message"}
-                        </p>
-                        {snippet && (
-                          <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
-                        )}
-                      </div>
-                    )}
-                    {body && renderRichText(body, mine, "rest-", mentionPattern)}
-                  </>
-                );
-              })()}
+                          {snippet && (
+                            <span className="block line-clamp-2 break-words opacity-75">
+                              {snippet}
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <div className={quoteClass}>
+                          <p className="truncate font-semibold opacity-90">
+                            {author ? `↩ ${author}` : "↩ Replied message"}
+                          </p>
+                          {snippet && (
+                            <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
+                          )}
+                        </div>
+                      )}
+                      {body && renderRichText(body, mine, "rest-", mentionPattern)}
+                    </>
+                  );
+                })()
+              )}
             </div>
           )}
 
