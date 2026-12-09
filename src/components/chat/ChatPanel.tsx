@@ -478,6 +478,9 @@ export function ChatPanel({
   // Typing state keyed by userId (names can collide, e.g. two "Anonymous").
   const [typingUsers, setTypingUsers] = useState<Map<string, string>>(new Map());
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  // Arrivals seen while scrolled up → "N new messages" pill (cleared on
+  // scroll-to-bottom / space switch).
+  const [newCount, setNewCount] = useState(0);
 
   // Poll creation modal state
   const [showPollModal, setShowPollModal] = useState(false);
@@ -1101,6 +1104,8 @@ export function ChatPanel({
     setSelectedIds(new Set());
     setShowBulkDeleteMenu(false);
     nearBottomRef.current = true;
+    // Fresh chat → nothing "new" to report.
+    setNewCount(0);
     // Drop any in-flight scroll-up pagination state from the previous Space.
     setLoadingOlder(false);
     setPrependComp(null);
@@ -1260,12 +1265,15 @@ export function ChatPanel({
     const isUp = distanceFromBottom > 150;
     nearBottomRef.current = distanceFromBottom < 80;
     setShowScrollBottom(isUp);
+    // Back at the bottom → every "new message" has been seen.
+    if (nearBottomRef.current) setNewCount(0);
     // Scroll-up pagination: reached the top -> pull the previous page.
     if (el.scrollTop < 120 && !loadingOlderRef.current) void loadOlder();
   };
 
   const scrollToBottom = () => {
     nearBottomRef.current = true;
+    setNewCount(0);
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -1385,12 +1393,37 @@ export function ChatPanel({
     }
   };
 
+  // Auto-scroll only when the user was already near the bottom (or just
+  // switched spaces) — never yank them away from history. Other people's
+  // arrivals while scrolled up are counted for the "N new messages" pill;
+  // your own send always jumps to show it, like WhatsApp.
+  const prevScrollRef = useRef({ spaceId: space?.id ?? null, total: messages.length });
   useEffect(() => {
-    // Don't yank the user away from history: only auto-scroll when they were
-    // already near the bottom (or just switched spaces).
-    if (!nearBottomRef.current) return;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, space?.id]);
+    const prev = prevScrollRef.current;
+    const spaceChanged = prev.spaceId !== (space?.id ?? null);
+    const grew = messages.length > prev.total;
+    prevScrollRef.current = { spaceId: space?.id ?? null, total: messages.length };
+    if (spaceChanged) {
+      // The space-switch reset already put us at the bottom — just land there.
+      if (nearBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (!nearBottomRef.current) {
+      if (grew) {
+        const added = messages.slice(prev.total);
+        if (added.some((m) => m.authorId === userId)) {
+          nearBottomRef.current = true;
+          setNewCount(0);
+          bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        } else {
+          const incoming = added.filter((m) => !m.text?.startsWith(POLL_VOTE_PREFIX)).length;
+          if (incoming > 0) setNewCount((count) => count + incoming);
+        }
+      }
+      return;
+    }
+    if (grew) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, space?.id, userId]);
 
   // Scroll-up pagination: keep the viewport anchored when older messages are
   // prepended above it. Runs when either the new list or the pending height
@@ -3124,14 +3157,18 @@ export function ChatPanel({
         ))}
         <div ref={bottomRef} />
 
-        {showScrollBottom && (
+        {(showScrollBottom || newCount > 0) && (
           <button
             type="button"
             onClick={scrollToBottom}
             className="sticky bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-2xl transition-transform hover:scale-105 animate-in fade-in duration-150"
           >
             <ArrowDown className="size-3.5" />
-            <span>Latest messages</span>
+            <span>
+              {newCount > 0
+                ? `${newCount} new message${newCount === 1 ? "" : "s"}`
+                : "Latest messages"}
+            </span>
           </button>
         )}
       </div>
