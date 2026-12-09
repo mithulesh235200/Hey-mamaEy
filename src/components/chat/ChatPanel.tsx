@@ -3478,6 +3478,7 @@ export function ChatPanel({
                 swipeable
                 mentionPattern={mentionPattern}
                 myName={myName}
+                highlight={searchQuery.trim() || null}
               />
             </Fragment>
           );

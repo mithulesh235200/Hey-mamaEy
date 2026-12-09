@@ -73,24 +73,66 @@ function quoteSnippet(m: Message): string {
 // the href is built from the regex, never from raw markup.
 const URL_SPLIT_RE = /(https?:\/\/\S+)/g;
 
-function linkify(text: string, keyPrefix: string, mentionPattern?: RegExp | null) {
-  return text.split(URL_SPLIT_RE).map((part, i) => {
-    if (!/^https?:\/\//.test(part)) {
-      if (!mentionPattern) return <span key={`${keyPrefix}${i}`}>{part}</span>;
-      // Non-global pattern → .test is stateless. Only whole "@Full Name"
-      // tokens that ended the split are recolored; code-ish text never
-      // reaches here (code blocks skip linkify).
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * A plain (non-URL) chunk of text: known mentions recolored, and the active
+ * search query highlighted so matches pop out of the filtered list.
+ */
+function renderPlainChunk(
+  part: string,
+  keyPrefix: string,
+  mentionPattern?: RegExp | null,
+  highlight?: string | null,
+) {
+  const pieces = mentionPattern ? part.split(mentionPattern) : [part];
+  return pieces.map((piece, i) => {
+    const key = `${keyPrefix}${i}`;
+    if (piece && mentionPattern && mentionPattern.test(piece)) {
       return (
-        <span key={`${keyPrefix}${i}`}>
-          {part.split(mentionPattern).map((piece, j) =>
-            piece && mentionPattern.test(piece) ? (
-              <span key={`${keyPrefix}${i}-${j}`} className="font-semibold text-primary">
-                {piece}
+        <span key={key} className="font-semibold text-primary">
+          {piece}
+        </span>
+      );
+    }
+    if (piece && highlight) {
+      // Capture group keeps the separators — only true matches equal the
+      // query (case-insensitively); surrounding text never can.
+      const parts = piece.split(new RegExp(`(${escapeRegExp(highlight)})`, "ig"));
+      return (
+        <span key={key}>
+          {parts.map((sub, j) =>
+            sub && sub.toLowerCase() === highlight.toLowerCase() ? (
+              <span
+                key={`${key}-${j}`}
+                className="rounded-sm bg-yellow-400/80 px-0.5 text-neutral-900"
+              >
+                {sub}
               </span>
             ) : (
-              <span key={`${keyPrefix}${i}-${j}`}>{piece}</span>
+              <span key={`${key}-${j}`}>{sub}</span>
             ),
           )}
+        </span>
+      );
+    }
+    return <span key={key}>{piece}</span>;
+  });
+}
+
+function linkify(
+  text: string,
+  keyPrefix: string,
+  mentionPattern?: RegExp | null,
+  highlight?: string | null,
+) {
+  return text.split(URL_SPLIT_RE).map((part, i) => {
+    if (!/^https?:\/\//.test(part)) {
+      return (
+        <span key={`${keyPrefix}${i}`}>
+          {renderPlainChunk(part, `${keyPrefix}${i}-`, mentionPattern, highlight)}
         </span>
       );
     }
@@ -118,16 +160,21 @@ function renderRichText(
   mine: boolean,
   keyPrefix = "",
   mentionPattern?: RegExp | null,
+  highlight?: string | null,
 ) {
   if (!body.includes("```"))
-    return <span key={`${keyPrefix}plain`}>{linkify(body, keyPrefix, mentionPattern)}</span>;
+    return (
+      <span key={`${keyPrefix}plain`}>{linkify(body, keyPrefix, mentionPattern, highlight)}</span>
+    );
   return body.split(/(```[\s\S]*?```)/g).map((chunk, i) => {
     if (chunk.startsWith("```") && chunk.endsWith("```")) {
       const innerCode = chunk.slice(3, -3);
       return <CodeSnippet key={`${keyPrefix}${i}`} codeText={innerCode} mine={mine} />;
     }
     return (
-      <span key={`${keyPrefix}${i}`}>{linkify(chunk, `${keyPrefix}${i}-`, mentionPattern)}</span>
+      <span key={`${keyPrefix}${i}`}>
+        {linkify(chunk, `${keyPrefix}${i}-`, mentionPattern, highlight)}
+      </span>
     );
   });
 }
@@ -234,6 +281,7 @@ export function MessageBubble({
   swipeable,
   mentionPattern,
   myName,
+  highlight,
 }: {
   message: Message;
   mine: boolean;
@@ -299,6 +347,8 @@ export function MessageBubble({
   mentionPattern?: RegExp | null;
   /** Viewer's own display name — enables the "mentioned you" badge. */
   myName?: string;
+  /** Active in-chat search query — matches render highlighted. */
+  highlight?: string | null;
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
@@ -737,7 +787,7 @@ export function MessageBubble({
                     : undefined;
                   const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
                   if (!message.replyToId && !legacy) {
-                    return renderRichText(message.text ?? "", mine, "", mentionPattern);
+                    return renderRichText(message.text ?? "", mine, "", mentionPattern, highlight);
                   }
                   const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
                   const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
@@ -778,7 +828,7 @@ export function MessageBubble({
                           )}
                         </div>
                       )}
-                      {body && renderRichText(body, mine, "rest-", mentionPattern)}
+                      {body && renderRichText(body, mine, "rest-", mentionPattern, highlight)}
                     </>
                   );
                 })()
