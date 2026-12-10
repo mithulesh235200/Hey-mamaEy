@@ -73,6 +73,8 @@ import {
   deleteMessage,
   editMessage,
   hideMessageForMe,
+  unhideMessage,
+  unhideMessages,
   sendMessage,
   getLastSendError,
   consumeViewOnce,
@@ -1044,9 +1046,22 @@ export function ChatPanel({
       return next;
     });
     const hidden = hideMessageForMe(message.id);
-    toast[hidden ? "success" : "info"](
-      hidden ? "Deleted for you only — others can still see it" : "Already deleted for you",
-    );
+    if (hidden) {
+      // Gmail-style safety net: 6 seconds to change your mind. Restoring
+      // is device-local like the delete itself, so it is instant.
+      toast.success("Deleted for you only — others can still see it", {
+        duration: 6000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            if (unhideMessage(message.id)) toast.success("Message restored");
+            else toast.info("That message is already back");
+          },
+        },
+      });
+    } else {
+      toast.info("Already deleted for you");
+    }
   };
 
   const handleDeleteForEveryone = async (message: Message) => {
@@ -1102,11 +1117,27 @@ export function ChatPanel({
       return next;
     });
     clearSelection();
-    toast.success(
-      removed > 0
-        ? `Deleted ${removed} message${removed === 1 ? "" : "s"} for you only — others can still see them`
-        : "Those messages were already deleted for you",
-    );
+    if (removed > 0) {
+      toast.success(
+        `Deleted ${removed} message${removed === 1 ? "" : "s"} for you only — others can still see them`,
+        {
+          duration: 6000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              const restored = unhideMessages(ids);
+              toast.success(
+                restored > 0
+                  ? `Restored ${restored} message${restored === 1 ? "" : "s"}`
+                  : "Those messages are already back",
+              );
+            },
+          },
+        },
+      );
+    } else {
+      toast.info("Those messages were already deleted for you");
+    }
   };
 
   // Bulk "delete for everyone": only YOUR messages can be removed for all

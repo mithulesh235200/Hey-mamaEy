@@ -958,6 +958,26 @@ export function hideMessageForMe(messageId: string): boolean {
   return true;
 }
 
+/**
+ * Undo for "Delete for me": puts messages back on this device. Returns how
+ * many were actually restored. Star/pin state removed by the delete is not
+ * rebuilt — the undo window is short and the message itself always returns.
+ */
+export function unhideMessages(messageIds: string[]): number {
+  const wanted = new Set(messageIds);
+  const before = state.hiddenMessageIds.length;
+  const next = state.hiddenMessageIds.filter((id) => !wanted.has(id));
+  if (next.length === before) return 0;
+  set({ hiddenMessageIds: next });
+  saveHiddenIds(next);
+  return before - next.length;
+}
+
+/** Single-message variant of {@link unhideMessages}. */
+export function unhideMessage(messageId: string): boolean {
+  return unhideMessages([messageId]) > 0;
+}
+
 /* ---------- wire markers ---------- */
 
 // The `send_space_message` RPC only accepts classic kinds, so location,
