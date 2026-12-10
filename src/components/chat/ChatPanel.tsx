@@ -2059,6 +2059,7 @@ export function ChatPanel({
         toast.info("Saved offline — will send when you reconnect");
       } else {
         playChime("send", mutedSound || !soundEffectsEnabled);
+        offerUndoSend(ok, space.id);
       }
     } else if (!isOffline()) {
       sendFailureToast();
@@ -5385,6 +5386,31 @@ function resizeImageForWallpaper(file: File): Promise<string> {
       reject(new Error("image failed to load"));
     };
     img.src = url;
+  });
+}
+
+/**
+ * Gmail-style unsend: right after a successful send, offer a short window
+ * to pull the message back — "Undo" runs the normal delete-for-everyone,
+ * so it disappears on every device that hasn't been read yet.
+ */
+function offerUndoSend(sent: Message | boolean, spaceId: string) {
+  // Offline sends are only queued locally — there is nothing on the
+  // server to unsend yet, so no offer is made.
+  if (typeof sent !== "object") return;
+  const messageId = sent.id;
+  toast("Message sent", {
+    description: "Changed your mind? Undo removes it for everyone.",
+    duration: 6000,
+    action: {
+      label: "Undo",
+      onClick: () => {
+        void deleteMessage(messageId, spaceId).then((removed) => {
+          if (removed) toast.success("Message unsent");
+          else toast.error("Couldn't unsend that message");
+        });
+      },
+    },
   });
 }
 

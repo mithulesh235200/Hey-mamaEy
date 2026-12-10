@@ -2523,7 +2523,9 @@ async function insertMessage(msg: Omit<Message, "id" | "createdAt" | "authorId" 
       set({ messages: [...state.messages, saved] });
     }
     persistOfflineSnapshot();
-    return true;
+    // Hand the created row back: callers only truth-test it, and the send
+    // toast needs the id to offer an "Undo" (unsend) window.
+    return saved;
   } catch {
     // Network dropped mid-send: queue text so it isn't lost, fail attachments.
     if (queueableOffline) {
