@@ -410,6 +410,7 @@ export function MessageBubble({
   mentionPattern,
   myName,
   highlight,
+  accent = null,
 }: {
   message: Message;
   mine: boolean;
@@ -477,6 +478,12 @@ export function MessageBubble({
   myName?: string;
   /** Active in-chat search query — matches render highlighted. */
   highlight?: string | null;
+  /**
+   * Per-chat bubble color (from the header 🎨 menu): background/text pair
+   * that repaints YOUR side of the conversation. Null keeps the theme's
+   * default primary bubble.
+   */
+  accent?: { bg: string; fg: string } | null;
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
@@ -940,9 +947,12 @@ export function MessageBubble({
               ? // Column layout (mobile): the actions row below is self-end, so
                 // the bubble must be too — otherwise a narrow bubble sits LEFT
                 // of a wider actions row and the message looks misaligned.
-                "self-end sm:self-auto rounded-br-xs bg-primary text-primary-foreground font-medium"
+                accent
+                ? "self-end sm:self-auto rounded-br-xs font-medium"
+                : "self-end sm:self-auto rounded-br-xs bg-primary text-primary-foreground font-medium"
               : "self-start sm:self-auto rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
           }`}
+          style={mine && accent ? { backgroundColor: accent.bg, color: accent.fg } : undefined}
         >
           {/* WhatsApp-style provenance tag — sits above any content kind. */}
           {message.forwarded && (
@@ -1036,7 +1046,13 @@ export function MessageBubble({
               }
             >
               {mentionsMe && (
-                <span className="mb-1 inline-block rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary">
+                <span
+                  className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
+                    mine
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-primary/20 text-primary"
+                  }`}
+                >
                   mentioned you
                 </span>
               )}
@@ -1113,7 +1129,9 @@ export function MessageBubble({
             <button
               type="button"
               onClick={() => setBodyExpanded((value) => !value)}
-              className="mt-1 block text-[11px] font-bold text-primary transition-opacity hover:opacity-80"
+              className={`mt-1 block text-[11px] font-bold transition-opacity hover:opacity-80 ${
+                mine ? "text-primary-foreground" : "text-primary"
+              }`}
             >
               {bodyExpanded ? "Show less" : "Show more ⌄"}
             </button>

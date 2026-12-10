@@ -34,6 +34,7 @@ import {
   QrCode,
   Copy,
   Check,
+  Palette,
   Volume2,
   VolumeX,
   Sparkles,
@@ -119,6 +120,13 @@ import {
   useChatTones,
   type ChatTone,
 } from "@/lib/chatTones";
+import {
+  CHAT_COLORS,
+  resolveChatColor,
+  setChatColor,
+  useChatColors,
+  type ChatColorId,
+} from "@/lib/chatColors";
 import { MessageBubble } from "./MessageBubble";
 import { createP2PSender } from "@/lib/p2p-file";
 import {
@@ -436,6 +444,11 @@ export function ChatPanel({
   const [showToneMenu, setShowToneMenu] = useState(false);
   const chatTones = useChatTones();
   const spaceTone: ChatTone = space ? (chatTones[space.code] ?? "default") : "default";
+  // Per-chat bubble color: the 🎨 menu next to the tone picker.
+  const [showColorMenu, setShowColorMenu] = useState(false);
+  const chatColors = useChatColors();
+  const spaceColorId: ChatColorId = space ? (chatColors[space.code] ?? "default") : "default";
+  const spaceAccent = resolveChatColor(spaceColorId);
   const muteUntilMs = space ? mutedUntil[space.code] : undefined;
   const spaceMuted = typeof muteUntilMs === "number" && muteUntilMs > Date.now();
   const muteRemainingLabel =
@@ -3238,6 +3251,79 @@ export function ChatPanel({
               </div>
             )}
           </div>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowColorMenu((v) => !v)}
+              title={
+                spaceAccent
+                  ? `Chat color: ${CHAT_COLORS.find((c) => c.id === spaceColorId)?.label ?? "custom"}`
+                  : "Bubble color for this chat"
+              }
+              aria-label="Bubble color for this chat"
+              aria-expanded={showColorMenu}
+              className={`flex items-center justify-center rounded-xl bg-card p-2 transition-colors shrink-0 ${
+                spaceAccent
+                  ? "text-primary ring-1 ring-primary/40"
+                  : "text-muted-foreground hover:text-primary"
+              }`}
+            >
+              {spaceAccent ? (
+                <span
+                  className="size-4 rounded-full ring-1 ring-background/60"
+                  style={{ backgroundColor: spaceAccent.bg }}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Palette className="size-4" />
+              )}
+            </button>
+            {showColorMenu && space && (
+              <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                  Bubble color
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 px-1.5 pb-1.5">
+                  {CHAT_COLORS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => {
+                        setChatColor(space.code, option.id);
+                        toast.success(
+                          option.id === "default"
+                            ? "Default bubble color restored"
+                            : `Chat color set: ${option.label}`,
+                        );
+                        setShowColorMenu(false);
+                      }}
+                      title={option.label}
+                      aria-label={option.label}
+                      aria-pressed={spaceColorId === option.id}
+                      className={`flex h-8 items-center justify-center rounded-lg transition-all ${
+                        spaceColorId === option.id
+                          ? "ring-2 ring-primary ring-offset-1 ring-offset-card"
+                          : "hover:scale-105"
+                      }`}
+                      style={
+                        option.id === "default"
+                          ? { backgroundImage: "linear-gradient(135deg, #64748b, #0f172a)" }
+                          : { backgroundColor: option.bg }
+                      }
+                    >
+                      {spaceColorId === option.id && (
+                        <Check
+                          className="size-3.5"
+                          style={{ color: option.fg }}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -3824,6 +3910,7 @@ export function ChatPanel({
               <MessageBubble
                 message={m}
                 mine={m.authorId === userId}
+                accent={spaceAccent}
                 allMessages={messages}
                 currentUserId={userId}
                 onPollVote={handlePollVote}
@@ -4800,6 +4887,7 @@ export function ChatPanel({
                     key={m.id}
                     message={m}
                     mine={m.authorId === userId}
+                    accent={spaceAccent}
                     allMessages={messages}
                     currentUserId={userId}
                     onPollVote={handlePollVote}
@@ -5247,6 +5335,7 @@ export function ChatPanel({
                     key={m.id}
                     message={m}
                     mine={m.authorId === userId}
+                    accent={spaceAccent}
                     allMessages={messages}
                     currentUserId={userId}
                     onPollVote={handlePollVote}
