@@ -109,6 +109,14 @@ import {
 import { EmojiPicker } from "./EmojiPicker";
 import { QuickRepliesModal } from "./QuickRepliesModal";
 import { useQuickReplies, type QuickReply } from "@/lib/quickReplies";
+import {
+  CHAT_TONES,
+  getChatTone,
+  playChatTone,
+  setChatTone,
+  useChatTones,
+  type ChatTone,
+} from "@/lib/chatTones";
 import { MessageBubble } from "./MessageBubble";
 import { createP2PSender } from "@/lib/p2p-file";
 import {
@@ -421,6 +429,10 @@ export function ChatPanel({
   // store so menu, bell state, chime and notifications never drift apart.
   const { mutedUntil, spaces: allSpaces } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
+  // Per-chat notification tone: the 🔊 menu next to mute.
+  const [showToneMenu, setShowToneMenu] = useState(false);
+  const chatTones = useChatTones();
+  const spaceTone: ChatTone = space ? (chatTones[space.code] ?? "default") : "default";
   const muteUntilMs = space ? mutedUntil[space.code] : undefined;
   const spaceMuted = typeof muteUntilMs === "number" && muteUntilMs > Date.now();
   const muteRemainingLabel =
@@ -690,7 +702,12 @@ export function ChatPanel({
       const lastSpace =
         last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
       const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
-      playChime("receive", mutedSound || !soundEffectsEnabled || lastMuted);
+      const silenced = mutedSound || !soundEffectsEnabled || lastMuted;
+      // A chat with a custom tone plays it; everything else keeps the
+      // classic receive chime. Muted chats stay silent either way.
+      const customTone = lastSpace ? getChatTone(lastSpace.code) : "default";
+      if (customTone !== "default") playChatTone(customTone, silenced);
+      else playChime("receive", silenced);
       if (document.hidden && notificationsEnabled && !lastMuted) {
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.
@@ -3134,6 +3151,55 @@ export function ChatPanel({
                     </button>
                   </>
                 )}
+              </div>
+            )}
+          </div>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowToneMenu((v) => !v)}
+              title={
+                spaceTone === "default"
+                  ? "Notification sound for this chat"
+                  : `Notification sound: ${CHAT_TONES.find((t) => t.id === spaceTone)?.label ?? "custom"}`
+              }
+              aria-label="Notification sound for this chat"
+              aria-expanded={showToneMenu}
+              className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${
+                spaceTone !== "default"
+                  ? "text-primary ring-1 ring-primary/40"
+                  : "text-muted-foreground hover:text-primary"
+              }`}
+            >
+              <Volume2 className="size-4" />
+            </button>
+            {showToneMenu && space && (
+              <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                  Notification sound
+                </div>
+                {CHAT_TONES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => {
+                      setChatTone(space.code, option.id);
+                      // Preview immediately — this click is a real user
+                      // gesture, so the AudioContext is allowed to sound.
+                      playChatTone(option.id, false);
+                      toast.success(
+                        option.id === "default"
+                          ? "Default sound restored for this chat"
+                          : `Tone set: ${option.label}`,
+                      );
+                      setShowToneMenu(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <span>{option.label}</span>
+                    {spaceTone === option.id && <Check className="size-3.5 text-primary" />}
+                  </button>
+                ))}
               </div>
             )}
           </div>

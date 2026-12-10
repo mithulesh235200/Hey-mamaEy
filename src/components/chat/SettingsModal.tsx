@@ -1527,6 +1527,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     items: [
                       ["Swipe a chat", "Archive or delete it"],
                       ["Right-click / hold", "Pin, mute, or delete it"],
+                      ["Volume 🔊", "Custom sound for this chat"],
                       ["Pinned bar", "Tap a pinned message to jump to it"],
                     ],
                   },

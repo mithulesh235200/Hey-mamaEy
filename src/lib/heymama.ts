@@ -5,6 +5,7 @@ import { clearDrafts } from "./drafts";
 import { clearRecentEmojis } from "./recentEmojis";
 import { clearQuickReplies } from "./quickReplies";
 import { clearReminders } from "./reminders";
+import { clearChatTones } from "./chatTones";
 import { clearScheduled } from "./scheduled";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
@@ -3144,6 +3145,7 @@ function wipeStoredIdentity() {
     clearRecentEmojis();
     clearQuickReplies();
     clearReminders();
+    clearChatTones();
     clearScheduled();
   } catch {
     /* ignore */
