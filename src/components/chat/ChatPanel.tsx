@@ -142,6 +142,7 @@ import {
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
 import {
+  POLL_ANONYMOUS_MARKER,
   POLL_CLOSED_MARKER,
   POLL_MULTIPLE_MARKER,
   POLL_VOTE_PREFIX,
@@ -588,6 +589,7 @@ export function ChatPanel({
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollMultiple, setPollMultiple] = useState(false);
+  const [pollAnonymous, setPollAnonymous] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -2099,6 +2101,7 @@ export function ChatPanel({
     const pollText =
       `📊 **POLL: ${pollQuestion.trim()}**\n` +
       (pollMultiple ? `${POLL_MULTIPLE_MARKER}\n` : "") +
+      (pollAnonymous ? `${POLL_ANONYMOUS_MARKER}\n` : "") +
       validOptions.map((opt, i) => `${i + 1}. ${opt.trim()}`).join("\n");
     const ok = await sendMessage({ spaceId: space.id, kind: "text", text: pollText });
     if (ok) {
@@ -2107,6 +2110,7 @@ export function ChatPanel({
       setPollQuestion("");
       setPollOptions(["", ""]);
       setPollMultiple(false);
+      setPollAnonymous(false);
       if (queued) {
         toast.info("Poll saved offline — will post on reconnect");
       } else {
@@ -5035,6 +5039,16 @@ export function ChatPanel({
                 className="size-4 accent-primary"
               />
               Allow multiple answers
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={pollAnonymous}
+                onChange={(e) => setPollAnonymous(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Anonymous votes — nobody sees who picked what
             </label>
 
             <div className="flex justify-end gap-2 pt-2">

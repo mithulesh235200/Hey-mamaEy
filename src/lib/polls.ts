@@ -8,13 +8,17 @@ export const POLL_VOTE_PREFIX = "__poll_vote__:";
 /** Optional marker line: the poll accepts more than one answer per person. */
 export const POLL_MULTIPLE_MARKER = "[MULTIPLE]";
 
+/** Optional marker line: voters stay anonymous — only counts are ever shown. */
+export const POLL_ANONYMOUS_MARKER = "[ANONYMOUS]";
+
 /** Optional marker line: the creator closed the poll — no more votes. */
 export const POLL_CLOSED_MARKER = "[CLOSED]";
 
 /**
  * Parse a poll's text form, or null when it isn't a poll (≥2 options).
- * `multiple` is true when the creator allowed multiple answers; `closed`
- * when they ended voting — older polls without the markers report false.
+ * `multiple` is true when the creator allowed multiple answers, `closed`
+ * when they ended voting, `anonymous` when voters opted to stay hidden —
+ * older polls without the markers report false for all three.
  */
 export function readPoll(text: string) {
   const lines = text.split("\n");
@@ -23,11 +27,12 @@ export function readPoll(text: string) {
   const markers = lines.slice(1).map((line) => line.trim());
   const multiple = markers.includes(POLL_MULTIPLE_MARKER);
   const closed = markers.includes(POLL_CLOSED_MARKER);
+  const anonymous = markers.includes(POLL_ANONYMOUS_MARKER);
   const options = lines
     .slice(1)
     .map((line) => line.match(/^\d+\.\s*(.+)$/)?.[1])
     .filter((value): value is string => Boolean(value));
-  return options.length >= 2 ? { question: match[1], options, multiple, closed } : null;
+  return options.length >= 2 ? { question: match[1], options, multiple, closed, anonymous } : null;
 }
 
 /**

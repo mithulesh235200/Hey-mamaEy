@@ -956,6 +956,11 @@ export function MessageBubble({
               {poll.multiple && (
                 <p className="text-[10px] font-medium opacity-70">Multiple answers allowed</p>
               )}
+              {poll.anonymous && (
+                <p className="text-[10px] font-medium opacity-70">
+                  🔒 Anonymous — nobody sees who voted
+                </p>
+              )}
               {poll.closed && (
                 <p className="text-[10px] font-semibold opacity-80">
                   🔒 Poll closed — voting ended
@@ -992,7 +997,8 @@ export function MessageBubble({
                   </button>
                 );
               })}
-              {onViewVotes && totalVoters > 0 ? (
+              {/* Anonymous polls never offer the voter list — only counts. */}
+              {onViewVotes && totalVoters > 0 && !poll.anonymous ? (
                 <button
                   type="button"
                   onClick={() => onViewVotes(message)}
@@ -1002,7 +1008,9 @@ export function MessageBubble({
                   {totalVoters} votes · View
                 </button>
               ) : (
-                <p className="text-[10px] opacity-70">{totalVoters} votes</p>
+                <p className="text-[10px] opacity-70">
+                  {totalVoters} votes{poll.anonymous ? " · 🔒" : ""}
+                </p>
               )}
               {mine && onTogglePollClose && (
                 <button
