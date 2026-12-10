@@ -26,6 +26,10 @@ import {
   EyeOff,
   Download,
   Trash2,
+  Lightbulb,
+  Keyboard,
+  MousePointerClick,
+  BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
@@ -108,9 +112,9 @@ function savePreference(key: string, value: string) {
 }
 
 export function SettingsModal({ open, onClose, userId, displayName }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<"appearance" | "audio" | "density" | "account">(
-    "appearance",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "appearance" | "audio" | "density" | "account" | "help"
+  >("appearance");
   const [editingName, setEditingName] = useState(displayName);
 
   // Permanent Secret Access Key State
@@ -607,6 +611,21 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
               }`}
             >
               <Shield className="size-4" /> Identity & Code
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "help"}
+              tabIndex={activeTab === "help" ? 0 : -1}
+              onClick={() => setActiveTab("help")}
+              className={`col-span-2 flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all w-full text-left md:col-span-1 ${
+                activeTab === "help"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Lightbulb className="size-4" /> Tips &amp; Shortcuts
             </button>
           </div>
 
@@ -1459,6 +1478,79 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <Trash2 className="size-4" /> Erase identity from this device
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* TAB 5: TIPS & SHORTCUTS */}
+            {activeTab === "help" && (
+              <div className="space-y-4 p-1">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Tips &amp; Shortcuts</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Every gesture and key the app knows — try a few.
+                  </p>
+                </div>
+                {[
+                  {
+                    title: "In the message box",
+                    icon: Keyboard,
+                    items: [
+                      ["Type /", "Quick replies pop up — pick one to drop it in"],
+                      ["Type @", "Mention someone by name"],
+                      ["Press ↑", "Edit your last message"],
+                      ["Ctrl / ⌘ + K", "Search chats and messages"],
+                      ["Esc", "Close menus, search, and popups"],
+                      ["Paste an image", "Sends it straight to the chat"],
+                      ["Drop files on the window", "Attaches them right away"],
+                      ["🎤 Captions", "Type by speaking (voice typing)"],
+                      ["Clock", "Schedule a message for later"],
+                    ],
+                  },
+                  {
+                    title: "On a message",
+                    icon: MousePointerClick,
+                    items: [
+                      ["Swipe right", "Reply to it"],
+                      ["Swipe left", "Select it"],
+                      ["Double-tap", "React with ❤️"],
+                      ["Right-click", "Copy, Reply, Select, Info…"],
+                      ["Press and hold", "Same menu on touch screens"],
+                      ["Long-press an emoji", "Pick a skin tone"],
+                    ],
+                  },
+                  {
+                    title: "In the chat list",
+                    icon: BookOpen,
+                    items: [
+                      ["Swipe a chat", "Archive or delete it"],
+                      ["Right-click / hold", "Pin, mute, or delete it"],
+                      ["Pinned bar", "Tap a pinned message to jump to it"],
+                    ],
+                  },
+                ].map((section) => (
+                  <div
+                    key={section.title}
+                    className="rounded-xl border border-border bg-muted/20 p-3"
+                  >
+                    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-primary">
+                      <section.icon className="size-3.5" aria-hidden="true" />
+                      {section.title}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {section.items.map(([key, what]) => (
+                        <li
+                          key={key}
+                          className="flex items-center justify-between gap-3 text-[11px]"
+                        >
+                          <span className="min-w-0 text-muted-foreground">{what}</span>
+                          <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground">
+                            {key}
+                          </kbd>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             )}
           </div>
