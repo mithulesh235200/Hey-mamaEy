@@ -1516,6 +1516,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Right-click", "Copy, Reply, Select, Info…"],
                       ["Press and hold", "Same menu on touch screens"],
                       ["Long-press an emoji", "Pick a skin tone"],
+                      ["Remind me", "Set an ⏰ alarm that jumps to it"],
                     ],
                   },
                   {

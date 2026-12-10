@@ -4,6 +4,7 @@ import { clearRoomPassword } from "./roomCrypto";
 import { clearDrafts } from "./drafts";
 import { clearRecentEmojis } from "./recentEmojis";
 import { clearQuickReplies } from "./quickReplies";
+import { clearReminders } from "./reminders";
 import { clearScheduled } from "./scheduled";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
@@ -3142,6 +3143,7 @@ function wipeStoredIdentity() {
     clearDrafts();
     clearRecentEmojis();
     clearQuickReplies();
+    clearReminders();
     clearScheduled();
   } catch {
     /* ignore */

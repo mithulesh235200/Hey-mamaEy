@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  AlarmClock,
+  ArrowLeft,
   Check,
   CheckCheck,
   CircleCheck,
@@ -38,6 +40,7 @@ import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { isDataSaverOn } from "@/lib/dataSaver";
+import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
 import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
@@ -75,6 +78,21 @@ function quoteSnippet(m: Message): string {
   // Never nest a quote inside a quote preview.
   const firstLine = raw.split("\n")[0] ?? "";
   return firstLine.startsWith("> Replying to @") ? "message" : firstLine;
+}
+
+/** `<input type="datetime-local">` value for an epoch ms, in local time. */
+function localInputValue(at: number): string {
+  const d = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Next occurrence of 9:00 local — the "Tomorrow" reminder preset. */
+function tomorrowNine(): number {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
 }
 
 // URLs in plain text become real links (new tab). Trailing sentence
@@ -447,6 +465,11 @@ export function MessageBubble({
   // "➕" inside the reaction tray → the full emoji picker (react with ANY
   // emoji, not just the six quick ones). Lives inside the same popup subtree.
   const [showReactionPicker, setShowReactionPicker] = useState(false);
+  // "Remind me" time picker — a second page inside the same action menu.
+  const [showRemindPicker, setShowRemindPicker] = useState(false);
+  const [customAt, setCustomAt] = useState("");
+  const reminders = useReminders();
+  const myReminder = reminders.find((entry) => entry.messageId === message.id) ?? null;
   const [speaking, setSpeaking] = useState(false);
   const [saving, setSaving] = useState(false);
   // Data saver: hold the photo behind a "Tap to load" box. The flag only
@@ -469,6 +492,12 @@ export function MessageBubble({
     setShowMenu(false);
     setShowReactions(false);
   }, [selectMode]);
+
+  // Closing the action menu always lands back on the main item list, never
+  // on a stale "Remind me" submenu for the next message that opens it.
+  useEffect(() => {
+    if (!showMenu) setShowRemindPicker(false);
+  }, [showMenu]);
 
   // --- Touch swipe gestures ---------------------------------------------
   // Swipe right on a message → reply; swipe left → start a bulk selection.
@@ -659,6 +688,54 @@ export function MessageBubble({
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  // One-line body for reminder pings — media falls back to its kind label.
+  const reminderPreview =
+    bodyWithoutQuote(message.text ?? "").trim() ||
+    (message.kind === "image"
+      ? "Photo"
+      : message.kind === "video"
+        ? "Video"
+        : message.kind === "audio"
+          ? "Voice note"
+          : message.kind === "location"
+            ? "Location"
+            : message.fileName || "Attachment");
+
+  const scheduleReminder = (at: number) => {
+    addReminder({
+      spaceId: message.spaceId,
+      messageId: message.id,
+      at,
+      preview: reminderPreview,
+    });
+    setShowMenu(false);
+    toast.success(
+      at <= Date.now()
+        ? "Reminder set — firing now"
+        : `Reminder set for ${new Date(at).toLocaleString([], {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}`,
+    );
+  };
+
+  const setCustomReminder = () => {
+    const at = new Date(customAt).getTime();
+    if (!customAt || !Number.isFinite(at)) {
+      toast.error("Pick a date and time first");
+      return;
+    }
+    scheduleReminder(at);
+  };
+
+  // Presets are computed per render so "in 1 hour" stays honest even if
+  // the menu has been sitting open for a while.
+  const remindPresets: Array<[string, number]> = [
+    ["In 15 minutes", Date.now() + 15 * 60_000],
+    ["In 1 hour", Date.now() + 60 * 60_000],
+    ["Tomorrow 9:00", tomorrowNine()],
+  ];
   const poll = message.kind === "text" && message.text ? readPoll(message.text) : null;
   // Vote tallying scans allMessages — only do it for actual polls, otherwise
   // every bubble pays an O(n) scan per render (O(n²) across the list).
@@ -1192,6 +1269,24 @@ export function MessageBubble({
             )}
             <span>{timeStr}</span>
             {isStarred && <Star className="size-3 text-amber-400 fill-amber-400" />}
+            {myReminder && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  cancelReminder(myReminder.id);
+                  toast.success("Reminder removed");
+                }}
+                title={`Reminder ${new Date(myReminder.at).toLocaleString([], {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })} — tap to remove`}
+                aria-label="Reminder set — tap to remove"
+                className="rounded p-0.5 text-rose-400 transition-colors hover:bg-rose-500/15"
+              >
+                <AlarmClock className="size-3" />
+              </button>
+            )}
             {mine && !message.queued && (
               <span
                 title={message.isRead ? "Seen" : "Sent"}
@@ -1352,141 +1447,220 @@ export function MessageBubble({
                 mine ? "right-0" : "left-0 sm:left-auto sm:right-0"
               }`}
             >
-              {message.text && (
-                <button
-                  type="button"
-                  onClick={() => void copyText()}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <Copy className="size-4 text-primary" /> Copy text
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  onReply(message);
-                  setShowMenu(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-              >
-                <Reply className="size-4 text-sky-400" /> Reply quote
-              </button>
-              {onStartSelect && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartSelect(message);
-                    setShowMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <ListChecks className="size-4 text-primary" /> Select
-                </button>
-              )}
-              {mine && onShowInfo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onShowInfo(message);
-                    setShowMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <Info className="size-4 text-sky-400" /> Message info
-                </button>
-              )}
-              {onOpenThread && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenThread(message);
-                    setShowMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <MessageSquare className="size-4 text-amber-400" /> Reply in thread
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  onStar(message);
-                  setShowMenu(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary hover:text-amber-400 transition-colors"
-              >
-                <Star className="size-4 text-amber-400" />{" "}
-                {isStarred ? "Unstar message" : "Star message"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onPin(message);
-                  setShowMenu(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-              >
-                <Pin className="size-4 text-purple-400" /> Pin message
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onForward(message);
-                  setShowMenu(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-              >
-                <Forward className="size-4 text-emerald-400" /> Forward
-              </button>
-
-              {message.text && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    speakText();
-                    setShowMenu(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                >
-                  <Volume2 className="size-4 text-indigo-400" /> Read aloud
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteForMe(message);
-                  setShowMenu(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-              >
-                <Trash2 className="size-4 text-muted-foreground" /> Delete for me
-              </button>
-
-              {mine && (
+              {showRemindPicker ? (
                 <>
-                  {message.kind === "text" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRemindPicker(false)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <ArrowLeft className="size-4 text-primary" /> Remind me
+                  </button>
+                  <p className="px-2.5 pb-1 text-[10px] text-muted-foreground">
+                    {myReminder
+                      ? `Current: ${new Date(myReminder.at).toLocaleString([], {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}`
+                      : "Ping me when it's time"}
+                  </p>
+                  {remindPresets.map(([label, at]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => scheduleReminder(at)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <AlarmClock className="size-4 text-rose-400" /> {label}
+                    </button>
+                  ))}
+                  <div className="border-t border-border px-2.5 pt-1.5 pb-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                      Custom
+                    </span>
+                    <input
+                      type="datetime-local"
+                      aria-label="Custom reminder time"
+                      value={customAt}
+                      min={localInputValue(Date.now())}
+                      onChange={(event) => setCustomAt(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px] text-foreground outline-none focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={setCustomReminder}
+                      className="mt-1.5 w-full rounded-lg bg-primary px-2 py-1.5 text-[11px] font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      Set reminder
+                    </button>
+                  </div>
+                  {myReminder && (
                     <button
                       type="button"
                       onClick={() => {
-                        onEdit(message);
+                        cancelReminder(myReminder.id);
                         setShowMenu(false);
+                        toast.success("Reminder removed");
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <Pencil className="size-4 text-blue-400" /> Edit
+                      <Trash2 className="size-4 text-muted-foreground" /> Remove reminder
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {message.text && (
+                    <button
+                      type="button"
+                      onClick={() => void copyText()}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <Copy className="size-4 text-primary" /> Copy text
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => {
-                      onDelete(message);
+                      onReply(message);
                       setShowMenu(false);
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <Trash2 className="size-4" /> Delete for everyone
+                    <Reply className="size-4 text-sky-400" /> Reply quote
                   </button>
+                  {onStartSelect && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartSelect(message);
+                        setShowMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <ListChecks className="size-4 text-primary" /> Select
+                    </button>
+                  )}
+                  {mine && onShowInfo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onShowInfo(message);
+                        setShowMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <Info className="size-4 text-sky-400" /> Message info
+                    </button>
+                  )}
+                  {onOpenThread && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenThread(message);
+                        setShowMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <MessageSquare className="size-4 text-amber-400" /> Reply in thread
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStar(message);
+                      setShowMenu(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary hover:text-amber-400 transition-colors"
+                  >
+                    <Star className="size-4 text-amber-400" />{" "}
+                    {isStarred ? "Unstar message" : "Star message"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPin(message);
+                      setShowMenu(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Pin className="size-4 text-purple-400" /> Pin message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onForward(message);
+                      setShowMenu(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Forward className="size-4 text-emerald-400" /> Forward
+                  </button>
+
+                  {!message.queued && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomAt(localInputValue(Date.now() + 60 * 60_000));
+                        setShowRemindPicker(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <AlarmClock className="size-4 text-rose-400" />{" "}
+                      {myReminder ? "Change reminder" : "Remind me"}
+                    </button>
+                  )}
+
+                  {message.text && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        speakText();
+                        setShowMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      <Volume2 className="size-4 text-indigo-400" /> Read aloud
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteForMe(message);
+                      setShowMenu(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Trash2 className="size-4 text-muted-foreground" /> Delete for me
+                  </button>
+
+                  {mine && (
+                    <>
+                      {message.kind === "text" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onEdit(message);
+                            setShowMenu(false);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                        >
+                          <Pencil className="size-4 text-blue-400" /> Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDelete(message);
+                          setShowMenu(false);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
+                      >
+                        <Trash2 className="size-4" /> Delete for everyone
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </div>
