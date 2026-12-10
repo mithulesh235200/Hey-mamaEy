@@ -3,7 +3,7 @@
 // and the pre-paint boot script in __root.tsx (which inlines the accent map
 // because a module import cannot run before first paint).
 
-export type Theme = "dark" | "light" | "cyberpunk" | "sunset" | "ocean";
+export type Theme = "auto" | "dark" | "light" | "cyberpunk" | "sunset" | "ocean";
 export type Accent = "cyan" | "emerald" | "violet" | "gold" | "rose";
 
 export const THEME_STORAGE_KEY = "heymamaey.theme";
@@ -24,6 +24,14 @@ export type ThemeDef = {
 };
 
 export const THEMES: ThemeDef[] = [
+  {
+    id: "auto",
+    label: "Auto Day & Night",
+    shortLabel: "Auto",
+    desc: "Light 7am–7pm, dark at night — switches itself",
+    emoji: "🌗",
+    previewBg: "bg-gradient-to-br from-slate-100 via-slate-500 to-slate-900 border-slate-500",
+  },
   {
     id: "dark",
     label: "Midnight Dark",
@@ -110,10 +118,53 @@ export function loadAccent(): Accent {
   return "cyan";
 }
 
+/** "auto" paints light between these hours (inclusive start, exclusive end). */
+const AUTO_LIGHT_START = 7; // 07:00
+const AUTO_LIGHT_END = 19; // 19:00
+
+/** The concrete theme a choice paints — "auto" follows the clock. */
+export function resolveTheme(theme: Theme): Theme {
+  if (theme !== "auto") return theme;
+  const hour = new Date().getHours();
+  return hour >= AUTO_LIGHT_START && hour < AUTO_LIGHT_END ? "light" : "dark";
+}
+
+/** True when the resolved look is the light palette (toasts, embeds). */
+export function isLightTheme(theme: Theme): boolean {
+  return resolveTheme(theme) === "light";
+}
+
+/**
+ * Keeps a stored "auto" choice honest: re-resolves every minute (and when
+ * the tab regains focus, e.g. a laptop waking up), repainting the page and
+ * pinging preference listeners if the day/night boundary was crossed.
+ * Returns the cleanup function; a no-op on the server.
+ */
+export function startAutoThemeTicker(intervalMs = 60_000): () => void {
+  if (typeof window === "undefined") return () => {};
+  const tick = () => {
+    if (loadTheme() !== "auto") return;
+    const want = resolveTheme("auto");
+    if (document.documentElement.getAttribute("data-theme") === want) return;
+    document.documentElement.setAttribute("data-theme", want);
+    window.dispatchEvent(new Event(PREFERENCES_EVENT));
+  };
+  const id = window.setInterval(tick, intervalMs);
+  window.addEventListener("focus", tick);
+  window.addEventListener("visibilitychange", tick);
+  return () => {
+    window.clearInterval(id);
+    window.removeEventListener("focus", tick);
+    window.removeEventListener("visibilitychange", tick);
+  };
+}
+
 /** Applies + persists the theme, then notifies all preference listeners. */
 export function applyTheme(theme: Theme): void {
   if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-theme", theme);
+  // The ATTRIBUTE gets the resolved look; STORAGE keeps the choice, so
+  // "auto" keeps following the clock after a reload.
+  document.documentElement.setAttribute("data-theme", resolveTheme(theme));
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
@@ -149,6 +200,7 @@ export function themeBootScript(): string {
     `(function(){try{` +
     `var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})||"dark";` +
     `if(${themeIds}.indexOf(t)<0)t="dark";` +
+    `if(t==="auto"){var h=new Date().getHours();t=(h>=7&&h<19)?"light":"dark";}` +
     `document.documentElement.setAttribute("data-theme",t);` +
     `var m=${accentMap};` +
     `var a=localStorage.getItem(${JSON.stringify(ACCENT_STORAGE_KEY)})||"cyan";` +

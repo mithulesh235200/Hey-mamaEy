@@ -15,6 +15,7 @@ import {
   Bell,
   Moon,
   Sun,
+  SunMoon,
   Zap,
   Flame,
   Waves,
@@ -93,6 +94,7 @@ interface SettingsModalProps {
 // Theme ids/labels/previews live in @/lib/theme (shared with Sidebar); only
 // the card icons are presentation and stay here.
 const THEME_ICONS: Record<Theme, React.ReactNode> = {
+  auto: <SunMoon className="size-4 text-indigo-400" />,
   dark: <Moon className="size-4 text-cyan-400" />,
   light: <Sun className="size-4 text-amber-500" />,
   cyberpunk: <Zap className="size-4 text-pink-400" />,

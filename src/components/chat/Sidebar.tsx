@@ -583,7 +583,8 @@ export function Sidebar({
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-1 rounded-xl bg-card p-1 border border-border">
+          {/* Six themes now: 3 per row keeps the emoji + label readable. */}
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1 border border-border">
             {THEMES.map((t) => (
               <button
                 key={t.id}

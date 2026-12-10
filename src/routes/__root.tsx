@@ -9,7 +9,13 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
-import { PREFERENCES_EVENT, loadTheme, themeBootScript } from "@/lib/theme";
+import {
+  PREFERENCES_EVENT,
+  isLightTheme,
+  loadTheme,
+  startAutoThemeTicker,
+  themeBootScript,
+} from "@/lib/theme";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -126,15 +132,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   // Toaster must follow the active theme (was hard-coded to "dark").
+  // "auto" counts as light only when the clock says so.
   const [toastTheme, setToastTheme] = useState<"light" | "dark">(() =>
-    typeof window === "undefined" ? "dark" : loadTheme() === "light" ? "light" : "dark",
+    typeof window === "undefined" ? "dark" : isLightTheme(loadTheme()) ? "light" : "dark",
   );
 
   useEffect(() => {
-    const syncToastTheme = () => setToastTheme(loadTheme() === "light" ? "light" : "dark");
+    const syncToastTheme = () => setToastTheme(isLightTheme(loadTheme()) ? "light" : "dark");
     window.addEventListener(PREFERENCES_EVENT, syncToastTheme);
     return () => window.removeEventListener(PREFERENCES_EVENT, syncToastTheme);
   }, []);
+
+  // "auto" theme: repaint across the 7am/7pm boundary without a reload.
+  useEffect(() => startAutoThemeTicker(), []);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
