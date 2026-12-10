@@ -1518,6 +1518,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Long-press an emoji", "Pick a skin tone"],
                       ["Remind me", "Set an ⏰ alarm that jumps to it"],
                       ["Hover a message", "Quick ❤️ reaction bar pops up"],
+                      ["Long message", "Show more ⌄ expands it"],
                     ],
                   },
                   {

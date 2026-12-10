@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -105,6 +106,12 @@ function hasFinePointer(): boolean {
   }
   return finePointerCache;
 }
+
+// Long text collapses behind a "Show more" toggle so one pasted wall of
+// text can't bury the chat. The bottom of the clipped area fades out to
+// hint there is more (inline styles: mask utilities with calc are brittle
+// as arbitrary Tailwind values).
+const BODY_FADE = "linear-gradient(to bottom, black calc(100% - 2.5rem), transparent)";
 
 // URLs in plain text become real links (new tab). Trailing sentence
 // punctuation stays outside the link, and only http(s) can ever match —
@@ -513,6 +520,19 @@ export function MessageBubble({
     if (!showMenu) setShowRemindPicker(false);
   }, [showMenu]);
 
+  // Long-message collapse: measure whether the body actually overflows its
+  // max-height once rendered (layout, not paint) and offer Show more/less.
+  // Re-measured whenever the text changes; expanding latches so "Show less"
+  // survives until the user collapses it again.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [bodyClipped, setBodyClipped] = useState(false);
+  const [bodyExpanded, setBodyExpanded] = useState(false);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || bodyExpanded) return;
+    setBodyClipped(el.scrollHeight > el.clientHeight + 8);
+  }, [message.text, bodyExpanded]);
+
   // --- Touch swipe gestures ---------------------------------------------
   // Swipe right on a message → reply; swipe left → start a bulk selection.
   // The gesture only claims the pointer once it is clearly horizontal, so a
@@ -703,6 +723,11 @@ export function MessageBubble({
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  // Heuristic pre-filter for the long-message collapse: short messages
+  // never get a max-height, so the measure pass only runs on real walls
+  // of text (> ~3 lines at typical widths).
+  const isLongText = (message.text ?? "").length > 220;
 
   // One-line body for reminder pings — media falls back to its kind label.
   const reminderPreview =
@@ -991,7 +1016,17 @@ export function MessageBubble({
             </div>
           )}
           {!poll && message.kind === "text" && message.text && (
-            <div className="whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium">
+            <div
+              ref={bodyRef}
+              className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
+                isLongText && !bodyExpanded ? "max-h-48 overflow-hidden" : ""
+              }`}
+              style={
+                isLongText && !bodyExpanded && bodyClipped
+                  ? { maskImage: BODY_FADE, WebkitMaskImage: BODY_FADE }
+                  : {}
+              }
+            >
               {mentionsMe && (
                 <span className="mb-1 inline-block rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary">
                   mentioned you
@@ -1062,6 +1097,18 @@ export function MessageBubble({
                 })()
               )}
             </div>
+          )}
+
+          {/* Long-message toggle: only exists while the body is actually
+              clipped (or was expanded from a clipped state). */}
+          {isLongText && bodyClipped && (
+            <button
+              type="button"
+              onClick={() => setBodyExpanded((value) => !value)}
+              className="mt-1 block text-[11px] font-bold text-primary transition-opacity hover:opacity-80"
+            >
+              {bodyExpanded ? "Show less" : "Show more ⌄"}
+            </button>
           )}
 
           {previewUrl && <LinkPreviewCard url={previewUrl} />}
