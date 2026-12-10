@@ -107,6 +107,8 @@ import {
   type SpaceRetention,
 } from "@/lib/heymama";
 import { EmojiPicker } from "./EmojiPicker";
+import { QuickRepliesModal } from "./QuickRepliesModal";
+import { useQuickReplies, type QuickReply } from "@/lib/quickReplies";
 import { MessageBubble } from "./MessageBubble";
 import { createP2PSender } from "@/lib/p2p-file";
 import {
@@ -310,6 +312,10 @@ export function ChatPanel({
   // @mention picker: null = closed, otherwise the text typed after "@".
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  // Quick replies: the "/shortcut" popup in the composer + its manager.
+  const [qrQuery, setQrQuery] = useState<string | null>(null);
+  const [qrIndex, setQrIndex] = useState(0);
+  const [showQuickReplies, setShowQuickReplies] = useState(false);
   // "Send later" popover: datetime-local value while open.
   const [showScheduleMenu, setShowScheduleMenu] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
@@ -1271,6 +1277,7 @@ export function ChatPanel({
     setSearchFilter("all");
     setShowSearch(false);
     setMentionQuery(null);
+    setQrQuery(null);
     setShowScheduleMenu(false);
     setRoomPasswordSettingInput("");
     // Bulk selection never survives a Space switch.
@@ -1339,6 +1346,11 @@ export function ChatPanel({
         setDictating(false);
         return;
       }
+      // Quick-reply popup: close it before anything else.
+      if (qrQuery !== null) {
+        setQrQuery(null);
+        return;
+      }
       // Bulk select is a mode of its own: Escape leaves it before anything else.
       if (selectMode) {
         setSelectedIds(new Set());
@@ -1355,6 +1367,7 @@ export function ChatPanel({
       if (showGalleryModal) return setShowGalleryModal(false);
       if (showStarredModal) return setShowStarredModal(false);
       if (showStorageManager) return setShowStorageManager(false);
+      if (showQuickReplies) return setShowQuickReplies(false);
       if (showQrModal) return setShowQrModal(false);
       if (showDeleteSpaceModal) return setShowDeleteSpaceModal(false);
       if (showPinSetup) return setShowPinSetup(false);
@@ -1384,6 +1397,8 @@ export function ChatPanel({
     showPinSetup,
     showScheduleMenu,
     dictating,
+    qrQuery,
+    showQuickReplies,
   ]);
 
   const handleTyping = (val: string) => {
@@ -1737,6 +1752,48 @@ export function ChatPanel({
     const inserted = `@${name} `;
     setText(before.slice(0, at) + inserted + after);
     setMentionQuery(null);
+    const pos = at + inserted.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(pos, pos);
+    });
+  };
+
+  // ---- Quick replies ("/shortcut") ----
+  const quickReplies = useQuickReplies();
+
+  // Replies matching the "/partial" word before the caret.
+  const qrMatches = useMemo(() => {
+    if (qrQuery === null) return [];
+    const q = qrQuery.toLowerCase();
+    return quickReplies
+      .filter((reply) => reply.shortcut.includes(q) || reply.text.toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [quickReplies, qrQuery]);
+
+  // Track the "/partial" word before the caret as the user types.
+  const updateQrQuery = (value: string, caret: number) => {
+    const before = value.slice(0, caret);
+    const match = /(^|\s)\/([^\s/]*)$/.exec(before);
+    setQrQuery(match ? (match[2] ?? "") : null);
+    setQrIndex(0);
+  };
+
+  // Replace the "/partial" with the saved reply text.
+  const insertQuickReply = (reply: QuickReply) => {
+    const el = composerRef.current;
+    const caret = el?.selectionStart ?? text.length;
+    const before = text.slice(0, caret);
+    const after = text.slice(caret);
+    const match = /(^|\s)\/([^\s/]*)$/.exec(before);
+    if (!match) {
+      setQrQuery(null);
+      return;
+    }
+    const at = before.length - match[0].length + (match[1]?.length ?? 0);
+    const inserted = `${reply.text} `;
+    setText(before.slice(0, at) + inserted + after);
+    setQrQuery(null);
     const pos = at + inserted.length;
     requestAnimationFrame(() => {
       el?.focus();
@@ -4027,6 +4084,42 @@ export function ChatPanel({
             ))}
           </div>
         )}
+        {qrQuery !== null && (qrMatches.length > 0 || quickReplies.length === 0) && (
+          <div
+            role="listbox"
+            aria-label="Quick replies"
+            className="thin-scroll mb-2 max-h-44 w-72 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
+          >
+            {qrMatches.length === 0 ? (
+              <p className="px-3 py-2.5 text-[11px] text-muted-foreground">
+                No quick replies yet — tap ⚡ to add some.
+              </p>
+            ) : (
+              qrMatches.map((reply, index) => (
+                <button
+                  key={reply.id}
+                  type="button"
+                  role="option"
+                  aria-selected={index === Math.min(qrIndex, qrMatches.length - 1)}
+                  onMouseEnter={() => setQrIndex(index)}
+                  onClick={() => insertQuickReply(reply)}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ${
+                    index === Math.min(qrIndex, qrMatches.length - 1)
+                      ? "bg-primary/15"
+                      : "hover:bg-secondary"
+                  }`}
+                >
+                  <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                    /{reply.shortcut}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-foreground">
+                    {reply.text}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
         {scheduledForChat.length > 0 && (
           <div className="mb-2 flex flex-col gap-1">
             {scheduledForChat.map((item) => (
@@ -4116,6 +4209,10 @@ export function ChatPanel({
                 e.target.value,
                 e.currentTarget.selectionStart ?? e.target.value.length,
               );
+              updateQrQuery(
+                e.target.value,
+                e.currentTarget.selectionStart ?? e.target.value.length,
+              );
             }}
             onPaste={handleComposerPaste}
             onKeyDown={(e) => {
@@ -4141,6 +4238,30 @@ export function ChatPanel({
                   insertMention(
                     mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)] ?? "",
                   );
+                  return;
+                }
+              }
+              // Quick-reply picker: same keys, right after the mention list.
+              if (qrQuery !== null && e.key === "Escape") {
+                e.preventDefault();
+                setQrQuery(null);
+                return;
+              }
+              if (qrQuery !== null && qrMatches.length > 0) {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setQrIndex((i) => (i + 1) % qrMatches.length);
+                  return;
+                }
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setQrIndex((i) => (i - 1 + qrMatches.length) % qrMatches.length);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  const picked = qrMatches[Math.min(qrIndex, qrMatches.length - 1)];
+                  if (picked) insertQuickReply(picked);
                   return;
                 }
               }
@@ -4198,6 +4319,14 @@ export function ChatPanel({
             className={recording ? "bg-destructive text-foreground animate-bounce" : ""}
           >
             {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
+          </IconBtn>
+          <IconBtn
+            label="Quick replies"
+            onClick={() => setShowQuickReplies(true)}
+            disabled={readOnlyForMe}
+            className={showQuickReplies ? "bg-primary/15 !text-primary" : ""}
+          >
+            <Zap className="size-4" />
           </IconBtn>
           <div className="relative shrink-0">
             <IconBtn
@@ -4696,6 +4825,11 @@ export function ChatPanel({
             </div>
           </section>
         </div>
+      )}
+
+      {/* Quick replies manager */}
+      {showQuickReplies && (
+        <QuickRepliesModal open={showQuickReplies} onClose={() => setShowQuickReplies(false)} />
       )}
 
       {/* Space QR Invite Modal */}

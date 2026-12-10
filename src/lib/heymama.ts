@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { clearRoomPassword } from "./roomCrypto";
 import { clearDrafts } from "./drafts";
 import { clearRecentEmojis } from "./recentEmojis";
+import { clearQuickReplies } from "./quickReplies";
 import { clearScheduled } from "./scheduled";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
@@ -3138,6 +3139,7 @@ function wipeStoredIdentity() {
     // Drafts quote real message text — they die with the identity too.
     clearDrafts();
     clearRecentEmojis();
+    clearQuickReplies();
     clearScheduled();
   } catch {
     /* ignore */
