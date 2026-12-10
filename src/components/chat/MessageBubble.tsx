@@ -95,6 +95,17 @@ function tomorrowNine(): number {
   return d.getTime();
 }
 
+let finePointerCache: boolean | null = null;
+/** Real mouse only — touch screens keep their own tap paths. */
+function hasFinePointer(): boolean {
+  if (finePointerCache === null) {
+    finePointerCache =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(hover: hover) and (pointer: fine)").matches === true;
+  }
+  return finePointerCache;
+}
+
 // URLs in plain text become real links (new tab). Trailing sentence
 // punctuation stays outside the link, and only http(s) can ever match —
 // the href is built from the regex, never from raw markup.
@@ -462,6 +473,9 @@ export function MessageBubble({
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
+  // Hover quick-bar: on a real mouse the reaction strip pops up over the
+  // message without needing the Smile click (touch keeps the click path).
+  const [showQuickBar, setShowQuickBar] = useState(false);
   // "➕" inside the reaction tray → the full emoji picker (react with ANY
   // emoji, not just the six quick ones). Lives inside the same popup subtree.
   const [showReactionPicker, setShowReactionPicker] = useState(false);
@@ -589,10 +603,11 @@ export function MessageBubble({
   };
 
   // The full picker is a child of the reaction tray: whenever the tray is
-  // closed by anything (thread button, another action), forget the picker.
+  // closed by anything (thread button, another action, pointer leaving the
+  // message), forget the picker.
   useEffect(() => {
-    if (!showReactions) setShowReactionPicker(false);
-  }, [showReactions]);
+    if (!showReactions && !showQuickBar) setShowReactionPicker(false);
+  }, [showReactions, showQuickBar]);
 
   // Clicking Reply or anywhere else inside the chat panel must not leave a
   // stale per-message popup open. Close on outside click / Escape.
@@ -842,6 +857,16 @@ export function MessageBubble({
       style={{ touchAction: "pan-y" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onMouseEnter={() => {
+        // Desktop hover reveals the quick reaction strip; touch and bulk
+        // select never see it (queued messages can't be reacted to anyway).
+        if (!hasFinePointer() || selectMode || message.queued) return;
+        setShowQuickBar(true);
+      }}
+      onMouseLeave={() => {
+        setShowQuickBar(false);
+        setShowReactionPicker(false);
+      }}
       onPointerUp={handleBubblePointerUp}
       onPointerCancel={cancelSwipe}
       onContextMenu={(event) => {
@@ -1407,7 +1432,7 @@ export function MessageBubble({
             <MoreVertical className="size-3.5" />
           </button>
 
-          {showReactions && (
+          {(showReactions || (showQuickBar && !showMenu)) && (
             <>
               <div className="absolute bottom-8 right-0 z-40 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xl animate-in zoom-in-95 duration-150">
                 {REACTION_EMOJIS.map((emoji) => (
