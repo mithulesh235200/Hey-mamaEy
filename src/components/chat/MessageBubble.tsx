@@ -767,6 +767,19 @@ export function MessageBubble({
       onPointerMove={handlePointerMove}
       onPointerUp={handleBubblePointerUp}
       onPointerCancel={cancelSwipe}
+      onContextMenu={(event) => {
+        // Desktop right-click opens the same action menu as ⋯ (Copy, Reply,
+        // Select, Info, …). Links and buttons keep their native menus, bulk
+        // select is a mode of its own, and touch keeps its long-press path —
+        // the media query only lets real mouse pointers in.
+        const target = event.target as HTMLElement;
+        if (selectMode || target.closest("a") || target.closest("button")) return;
+        if (!window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) return;
+        event.preventDefault();
+        setShowReactions(false);
+        setShowReactionPicker(false);
+        setShowMenu(true);
+      }}
     >
       {/* Swipe affordance, shown in the gap the row opens up while dragged
           and gone the moment the gesture ends (right → reply, left → select). */}
