@@ -18,6 +18,7 @@ import {
   Captions,
   Mic,
   Paperclip,
+  Pencil,
   Phone,
   Send,
   Share2,
@@ -167,6 +168,7 @@ import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
+import { DoodleModal } from "./DoodleModal";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -610,6 +612,7 @@ export function ChatPanel({
 
   // Poll creation modal state
   const [showPollModal, setShowPollModal] = useState(false);
+  const [showDoodle, setShowDoodle] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollMultiple, setPollMultiple] = useState(false);
@@ -4265,6 +4268,11 @@ export function ChatPanel({
                 action: () => setShowPollModal(true),
                 icon: <BarChart2 className="size-4" />,
               },
+              {
+                label: "Doodle",
+                action: () => setShowDoodle(true),
+                icon: <Pencil className="size-4" />,
+              },
             ].map((item) => (
               <button
                 key={item.label}
@@ -4423,6 +4431,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
               <BarChart2 className="size-4" />
+            </IconBtn>
+            <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
+              <Pencil className="size-4" />
             </IconBtn>
           </div>
           <button
@@ -5294,6 +5305,18 @@ export function ChatPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {showDoodle && (
+        <DoodleModal
+          onClose={() => setShowDoodle(false)}
+          onSend={(file) => {
+            // The doodle becomes a regular image message: same validation,
+            // upload, gallery, save and data-saver path as any photo.
+            setShowDoodle(false);
+            void handleFiles([file]).catch(() => undefined);
+          }}
+        />
       )}
 
       {lightbox && (
