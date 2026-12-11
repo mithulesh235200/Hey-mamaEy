@@ -351,7 +351,7 @@ function CodeSnippet({ codeText, mine }: { codeText: string; mine?: boolean }) {
 
   return (
     <div className="my-1.5 overflow-hidden rounded-xl border border-border/80 bg-zinc-950 text-zinc-100 shadow-md text-left">
-      <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[10px] font-mono text-zinc-400">
+      <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[0.625rem] font-mono text-zinc-400">
         <span className="uppercase font-bold tracking-wider text-amber-400">{lang}</span>
         <button
           type="button"
@@ -365,7 +365,7 @@ function CodeSnippet({ codeText, mine }: { codeText: string; mine?: boolean }) {
       <div className="p-2.5 font-mono text-xs overflow-x-auto thin-scroll space-y-0.5 leading-relaxed">
         {bodyLines.map((line, idx) => (
           <div key={idx} className="flex gap-3">
-            <span className="w-5 shrink-0 text-right select-none text-[10px] text-zinc-600">
+            <span className="w-5 shrink-0 text-right select-none text-[0.625rem] text-zinc-600">
               {idx + 1}
             </span>
             <span className="flex-1 text-zinc-200 whitespace-pre">{line}</span>
@@ -881,7 +881,7 @@ export function MessageBubble({
   if (callLog) {
     return (
       <div data-message-id={message.id} className="message-row flex w-full justify-center py-0.5">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-semibold text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[0.6875rem] font-semibold text-muted-foreground">
           {callLog.mode === "video" ? (
             <Video className="size-3.5" aria-hidden="true" />
           ) : (
@@ -941,7 +941,7 @@ export function MessageBubble({
       )}
 
       {!mine && (
-        <span className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">
+        <span className="mb-1 px-1 text-[0.6875rem] font-semibold text-muted-foreground">
           {message.authorName || "User"}
         </span>
       )}
@@ -967,7 +967,7 @@ export function MessageBubble({
         >
           {/* WhatsApp-style provenance tag — sits above any content kind. */}
           {message.forwarded && (
-            <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold italic opacity-70">
+            <p className="mb-1 flex items-center gap-1 text-[0.6875rem] font-semibold italic opacity-70">
               <Forward className="size-3" aria-hidden="true" /> Forwarded
             </p>
           )}
@@ -975,18 +975,18 @@ export function MessageBubble({
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">{poll.question}</p>
               {poll.quiz && (
-                <p className="text-[10px] font-medium opacity-70">🎯 Quiz — one right answer</p>
+                <p className="text-[0.625rem] font-medium opacity-70">🎯 Quiz — one right answer</p>
               )}
               {poll.multiple && (
-                <p className="text-[10px] font-medium opacity-70">Multiple answers allowed</p>
+                <p className="text-[0.625rem] font-medium opacity-70">Multiple answers allowed</p>
               )}
               {poll.anonymous && (
-                <p className="text-[10px] font-medium opacity-70">
+                <p className="text-[0.625rem] font-medium opacity-70">
                   🔒 Anonymous — nobody sees who voted
                 </p>
               )}
               {poll.closed && (
-                <p className="text-[10px] font-semibold opacity-80">
+                <p className="text-[0.625rem] font-semibold opacity-80">
                   🔒 Poll closed — voting ended
                 </p>
               )}
@@ -1036,7 +1036,7 @@ export function MessageBubble({
               })}
               {poll.quiz && quizRevealed && myVotes.length > 0 && (
                 <p
-                  className={`text-[10px] font-semibold ${
+                  className={`text-[0.625rem] font-semibold ${
                     quizIndex !== null && myVotes.includes(quizIndex)
                       ? "text-emerald-500"
                       : "text-rose-500"
@@ -1053,12 +1053,12 @@ export function MessageBubble({
                   type="button"
                   onClick={() => onViewVotes(message)}
                   title="See who voted"
-                  className="text-[10px] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
+                  className="text-[0.625rem] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
                 >
                   {totalVoters} votes · View
                 </button>
               ) : (
-                <p className="text-[10px] opacity-70">
+                <p className="text-[0.625rem] opacity-70">
                   {totalVoters} votes{poll.anonymous ? " · 🔒" : ""}
                 </p>
               )}
@@ -1066,7 +1066,7 @@ export function MessageBubble({
                 <button
                   type="button"
                   onClick={() => onTogglePollClose(message)}
-                  className="block text-[10px] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
+                  className="block text-[0.625rem] font-semibold opacity-70 underline-offset-2 transition-opacity hover:opacity-100 hover:underline"
                 >
                   {poll.closed ? "↻ Reopen poll" : "🔒 Close poll"}
                 </button>
@@ -1087,7 +1087,7 @@ export function MessageBubble({
             >
               {mentionsMe && (
                 <span
-                  className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
+                  className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.625rem] font-bold tracking-wide ${
                     mine
                       ? "bg-primary-foreground/20 text-primary-foreground"
                       : "bg-primary/20 text-primary"
@@ -1120,7 +1120,7 @@ export function MessageBubble({
                   const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
                   const body = legacy ? legacy.rest : (message.text ?? "");
                   const parentId = parent?.id;
-                  const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] leading-snug ${
+                  const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[0.6875rem] leading-snug ${
                     mine
                       ? "border-primary-foreground/60 bg-primary-foreground/10"
                       : "border-primary/60 bg-secondary"
@@ -1169,7 +1169,7 @@ export function MessageBubble({
             <button
               type="button"
               onClick={() => setBodyExpanded((value) => !value)}
-              className={`mt-1 block text-[11px] font-bold transition-opacity hover:opacity-80 ${
+              className={`mt-1 block text-[0.6875rem] font-bold transition-opacity hover:opacity-80 ${
                 mine ? "text-primary-foreground" : "text-primary"
               }`}
             >
@@ -1202,7 +1202,7 @@ export function MessageBubble({
                   />
                 </span>
                 <span className="text-xs font-semibold">{viewOnceKindLabel}</span>
-                <span className="text-[10px] font-medium opacity-80">{viewOnceStatus}</span>
+                <span className="text-[0.625rem] font-medium opacity-80">{viewOnceStatus}</span>
               </button>
             </div>
           )}
@@ -1218,8 +1218,8 @@ export function MessageBubble({
                   className="flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border bg-muted/40 px-3 text-center"
                 >
                   <ImageIcon className="size-5 text-muted-foreground" />
-                  <span className="text-[11px] font-semibold">Tap to load</span>
-                  <span className="text-[10px] text-muted-foreground">Data saver is on</span>
+                  <span className="text-[0.6875rem] font-semibold">Tap to load</span>
+                  <span className="text-[0.625rem] text-muted-foreground">Data saver is on</span>
                 </button>
               ) : (
                 <>
@@ -1240,7 +1240,7 @@ export function MessageBubble({
                     type="button"
                     onClick={() => void saveFile()}
                     disabled={saving}
-                    className={`flex items-center gap-1 text-[11px] font-semibold hover:underline disabled:opacity-60 ${
+                    className={`flex items-center gap-1 text-[0.6875rem] font-semibold hover:underline disabled:opacity-60 ${
                       mine ? "text-primary-foreground underline-offset-2" : "text-primary"
                     }`}
                   >
@@ -1273,7 +1273,7 @@ export function MessageBubble({
                 type="button"
                 onClick={() => void saveFile()}
                 disabled={saving}
-                className={`flex items-center gap-1 text-[11px] font-semibold hover:underline disabled:opacity-60 ${
+                className={`flex items-center gap-1 text-[0.6875rem] font-semibold hover:underline disabled:opacity-60 ${
                   mine ? "text-primary-foreground underline-offset-2" : "text-primary"
                 }`}
               >
@@ -1289,7 +1289,7 @@ export function MessageBubble({
                 type="button"
                 onClick={() => void saveFile()}
                 disabled={saving}
-                className={`flex items-center gap-1 text-[11px] font-semibold hover:underline disabled:opacity-60 ${
+                className={`flex items-center gap-1 text-[0.6875rem] font-semibold hover:underline disabled:opacity-60 ${
                   mine ? "text-primary-foreground underline-offset-2" : "text-primary"
                 }`}
               >
@@ -1315,11 +1315,11 @@ export function MessageBubble({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold">{message.fileName || "File"}</p>
-                <p className="text-[10px] opacity-90 font-medium">
+                <p className="text-[0.625rem] opacity-90 font-medium">
                   {message.fileSize ? formatBytes(message.fileSize) : "Attachment"}
                 </p>
                 {!message.dataUrl && (
-                  <p className="text-[10px] italic opacity-70">File unavailable</p>
+                  <p className="text-[0.625rem] italic opacity-70">File unavailable</p>
                 )}
               </div>
               {message.dataUrl && (
@@ -1349,7 +1349,7 @@ export function MessageBubble({
                 />
                 <span>{message.locationName || "Shared GPS Location"}</span>
               </div>
-              <p className="text-[10px] opacity-85 font-mono">
+              <p className="text-[0.625rem] opacity-85 font-mono">
                 {message.latitude.toFixed(5)}°, {message.longitude.toFixed(5)}°
               </p>
               <a
@@ -1374,7 +1374,7 @@ export function MessageBubble({
                   onClick={() => toggleReaction(emoji)}
                   title={value.mine ? "Remove your reaction" : "React with this emoji"}
                   aria-label={`${value.mine ? "Remove your" : "Add"} reaction ${emoji}, ${value.count} total`}
-                  className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold shadow-xs border ${
+                  className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-background/90 px-1.5 py-0.5 text-[0.625rem] font-semibold shadow-xs border ${
                     value.mine ? "border-primary/70 text-primary" : "border-border"
                   }`}
                 >
@@ -1386,14 +1386,14 @@ export function MessageBubble({
           )}
 
           <div
-            className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] font-medium ${
+            className={`mt-1.5 flex items-center justify-end gap-1 text-[0.625rem] font-medium ${
               mine ? "text-primary-foreground/85" : "text-muted-foreground"
             }`}
           >
             {message.verified === false && (
               <span
                 title="Signature invalid — this message may not be from the shown author"
-                className="rounded-full bg-amber-500/20 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-300"
+                className="rounded-full bg-amber-500/20 px-1.5 py-px text-[0.5625rem] font-bold uppercase tracking-wide text-amber-300"
               >
                 ⚠ Unverified
               </span>
@@ -1411,7 +1411,7 @@ export function MessageBubble({
             {message.queued && (
               <span
                 title="Saved offline — will send when you reconnect"
-                className="rounded-full bg-amber-500/20 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-amber-300"
+                className="rounded-full bg-amber-500/20 px-1.5 py-px text-[0.5625rem] font-bold uppercase tracking-wide text-amber-300"
               >
                 Queued
               </span>
@@ -1605,7 +1605,7 @@ export function MessageBubble({
                   >
                     <ArrowLeft className="size-4 text-primary" /> Remind me
                   </button>
-                  <p className="px-2.5 pb-1 text-[10px] text-muted-foreground">
+                  <p className="px-2.5 pb-1 text-[0.625rem] text-muted-foreground">
                     {myReminder
                       ? `Current: ${new Date(myReminder.at).toLocaleString([], {
                           dateStyle: "medium",
@@ -1624,7 +1624,7 @@ export function MessageBubble({
                     </button>
                   ))}
                   <div className="border-t border-border px-2.5 pt-1.5 pb-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <span className="text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
                       Custom
                     </span>
                     <input
@@ -1633,12 +1633,12 @@ export function MessageBubble({
                       value={customAt}
                       min={localInputValue(Date.now())}
                       onChange={(event) => setCustomAt(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px] text-foreground outline-none focus:border-primary"
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[0.6875rem] text-foreground outline-none focus:border-primary"
                     />
                     <button
                       type="button"
                       onClick={setCustomReminder}
-                      className="mt-1.5 w-full rounded-lg bg-primary px-2 py-1.5 text-[11px] font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                      className="mt-1.5 w-full rounded-lg bg-primary px-2 py-1.5 text-[0.6875rem] font-bold text-primary-foreground transition-opacity hover:opacity-90"
                     >
                       Set reminder
                     </button>

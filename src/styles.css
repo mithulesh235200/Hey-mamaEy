@@ -259,6 +259,32 @@
   [data-density="compact"] .message-row {
     margin-block: -0.125rem;
   }
+
+  /* Text size preference (Settings → Comfortable & density).
+     The root font size is the multiplier every rem-based Tailwind unit is
+     derived from, so one declaration scales the whole app — chat text,
+     menus, sidebar, composer — while px-pinned details (hairlines, fixed
+     icon boxes) stay put. `html` only sets the default; the attribute
+     selectors win on specificity. */
+  html {
+    font-size: 16px;
+  }
+
+  [data-text-size="sm"] {
+    font-size: 14px;
+  }
+
+  [data-text-size="md"] {
+    font-size: 16px;
+  }
+
+  [data-text-size="lg"] {
+    font-size: 18px;
+  }
+
+  [data-text-size="xl"] {
+    font-size: 20px;
+  }
 }
 
 @utility chat-canvas {

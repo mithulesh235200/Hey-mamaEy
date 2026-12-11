@@ -119,7 +119,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
   };
 
   const sectionTitle = (title: string) => (
-    <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <p className="px-3 pb-1 pt-3 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
       {title}
     </p>
   );
@@ -221,7 +221,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">
                     {c.nickname}
                   </span>
-                  <span className="shrink-0 truncate text-[11px] text-muted-foreground">
+                  <span className="shrink-0 truncate text-[0.6875rem] text-muted-foreground">
                     {c.id}
                   </span>
                 </button>
@@ -249,7 +249,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="truncate text-sm font-semibold">{label}</span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                        <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
                           {formatWhen(m.createdAt)}
                         </span>
                       </span>

@@ -107,7 +107,7 @@ export function ForwardDialog({
             </p>
           )}
           {skipped > 0 && (
-            <p className="px-4 pb-1 pt-2 text-center text-[11px] text-muted-foreground">
+            <p className="px-4 pb-1 pt-2 text-center text-[0.6875rem] text-muted-foreground">
               {skipped === messages.length
                 ? "The selected message(s) are encrypted/locked and can't be forwarded until unlocked."
                 : `${skipped} of ${messages.length} ${plural} are encrypted/locked and will be skipped.`}
@@ -136,7 +136,9 @@ export function ForwardDialog({
                     <span className="block truncate text-sm font-medium">
                       {chatTitleFor(s, contacts)}
                     </span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{s.code}</span>
+                    <span className="font-mono text-[0.625rem] text-muted-foreground">
+                      {s.code}
+                    </span>
                   </span>
                   {selected ? (
                     <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />

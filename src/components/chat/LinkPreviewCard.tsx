@@ -41,7 +41,7 @@ export function LinkPreviewCard({ url }: { url: string }) {
       className="mt-1.5 flex max-w-full gap-2.5 overflow-hidden rounded-lg border border-border/70 bg-background/40 p-1.5 text-left transition-colors hover:border-primary/50 hover:bg-background/70"
     >
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-primary/80">
+        <span className="flex items-center gap-1 text-[0.5625rem] font-bold uppercase tracking-wider text-primary/80">
           <Link2 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{host}</span>
         </span>
@@ -49,7 +49,7 @@ export function LinkPreviewCard({ url }: { url: string }) {
           <span className="mt-0.5 block truncate text-xs font-semibold">{preview.title}</span>
         )}
         {preview.description && (
-          <span className="mt-0.5 block line-clamp-2 text-[10px] leading-snug opacity-70">
+          <span className="mt-0.5 block line-clamp-2 text-[0.625rem] leading-snug opacity-70">
             {preview.description}
           </span>
         )}

@@ -751,7 +751,7 @@ export function EmojiPicker({
           aria-label="Skin tones"
           className="flex items-center gap-1 border-b border-border px-2 py-1"
         >
-          <span className="mr-0.5 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="mr-0.5 shrink-0 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">
             Tone
           </span>
           {SKIN_TONES.map((tone, i) => {
@@ -790,7 +790,7 @@ export function EmojiPicker({
         className="thin-scroll grid max-h-52 grid-cols-8 gap-0.5 overflow-y-auto p-1.5 sm:grid-cols-10"
       >
         {showingRecent && recents.length === 0 ? (
-          <p className="col-span-full px-1 py-3 text-center text-[11px] text-muted-foreground">
+          <p className="col-span-full px-1 py-3 text-center text-[0.6875rem] text-muted-foreground">
             Emojis you use will appear here.
           </p>
         ) : (

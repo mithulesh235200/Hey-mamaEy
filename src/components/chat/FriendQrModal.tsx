@@ -70,7 +70,7 @@ export function FriendQrModal({ userId, onClose }: Props) {
           <p className="mt-3 font-mono text-xs font-semibold tracking-widest text-foreground">
             {userId}
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="mt-1 text-[0.6875rem] leading-relaxed text-muted-foreground">
             Ask your friend to open People, tap <span className="font-semibold">Scan</span>, and
             point their camera at this code.
           </p>
@@ -83,7 +83,7 @@ export function FriendQrModal({ userId, onClose }: Props) {
           </button>
         </div>
 
-        <p className="mt-4 text-center text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 text-center text-[0.625rem] leading-relaxed text-muted-foreground">
           This code only says who you are — scanning adds you as a friend, nothing more.
         </p>
       </div>

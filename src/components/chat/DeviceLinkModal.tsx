@@ -153,13 +153,13 @@ export function DeviceLinkModal({ onClose }: Props) {
               <p className="mt-3 text-xs font-semibold text-foreground">
                 {phase === "linking" ? "Restoring your chats…" : "Scan with your phone"}
               </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-[0.6875rem] leading-relaxed text-muted-foreground">
                 {phase === "linking"
                   ? "This only takes a moment."
                   : "On your phone: Settings → Link a computer → Scan QR code."}
               </p>
               {phase === "waiting" && (
-                <p className="mt-2 font-mono text-[10px] text-muted-foreground">
+                <p className="mt-2 font-mono text-[0.625rem] text-muted-foreground">
                   Code expires in {mmss}
                 </p>
               )}
@@ -197,7 +197,7 @@ export function DeviceLinkModal({ onClose }: Props) {
           )}
         </div>
 
-        <p className="mt-4 text-center text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 text-center text-[0.625rem] leading-relaxed text-muted-foreground">
           Scanning links your account to this device. Only scan codes shown on a screen you trust.
         </p>
       </div>

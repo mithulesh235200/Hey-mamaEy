@@ -153,7 +153,7 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
         <div className="thin-scroll space-y-4 overflow-y-auto p-4">
           {/* Saved lists */}
           <div className="space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
               List
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -252,14 +252,14 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
               {/* Recipients */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
                     Chats · {recipients.length} selected
                   </p>
                   <button
                     type="button"
                     onClick={toggleAll}
                     disabled={spaces.length === 0}
-                    className="text-[11px] font-semibold text-primary hover:underline disabled:opacity-50"
+                    className="text-[0.6875rem] font-semibold text-primary hover:underline disabled:opacity-50"
                   >
                     {allSelected ? "Clear all" : "Select all"}
                   </button>
@@ -285,13 +285,13 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
                         <span className="block truncate text-xs font-semibold">
                           {chatTitleFor(s, contacts)}
                         </span>
-                        <span className="font-mono text-[10px] text-muted-foreground">
+                        <span className="font-mono text-[0.625rem] text-muted-foreground">
                           {s.code}
                         </span>
                       </span>
                       {(s.isReadonly || s.isLocked) && (
                         <span
-                          className="shrink-0 text-[10px] font-semibold text-muted-foreground"
+                          className="shrink-0 text-[0.625rem] font-semibold text-muted-foreground"
                           title={s.isReadonly ? "Read-only chat" : "Locked chat"}
                         >
                           {s.isReadonly ? "Read-only" : "Locked"}
@@ -305,14 +305,14 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
           )}
 
           {lists.length === 0 && (
-            <p className="rounded-xl border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
+            <p className="rounded-xl border border-dashed border-border p-3 text-center text-[0.6875rem] text-muted-foreground">
               Create a list of chats once, then send the same message to all of them in one tap.
             </p>
           )}
 
           {/* Message */}
           <label className="block space-y-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
               Message
             </span>
             <textarea

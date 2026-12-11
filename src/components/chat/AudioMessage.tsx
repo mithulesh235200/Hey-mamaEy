@@ -97,7 +97,7 @@ export function AudioMessage({ dataUrl, mine }: { dataUrl: string; mine?: boolea
             )}
           </div>
           <span
-            className={`text-[10px] mt-0.5 font-medium ${mine ? "text-primary-foreground/90" : "text-muted-foreground"}`}
+            className={`text-[0.625rem] mt-0.5 font-medium ${mine ? "text-primary-foreground/90" : "text-muted-foreground"}`}
           >
             {playing ? "Playing Voice Note..." : "Voice Note"}
           </span>
@@ -107,7 +107,7 @@ export function AudioMessage({ dataUrl, mine }: { dataUrl: string; mine?: boolea
           type="button"
           onClick={cycleSpeed}
           title="Playback speed"
-          className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-bold transition-colors ${
+          className={`rounded-full px-2 py-0.5 text-[0.625rem] font-mono font-bold transition-colors ${
             mine
               ? "bg-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/30"
               : "bg-secondary text-foreground hover:bg-secondary/80"
@@ -140,7 +140,7 @@ export function AudioMessage({ dataUrl, mine }: { dataUrl: string; mine?: boolea
                   type="button"
                   onClick={() => changeFx(fx)}
                   className={
-                    "flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] capitalize transition-colors " +
+                    "flex w-full items-center justify-between rounded-lg px-2 py-1 text-[0.6875rem] capitalize transition-colors " +
                     (voiceFx === fx
                       ? "bg-primary text-primary-foreground font-semibold"
                       : "hover:bg-secondary text-muted-foreground")
@@ -176,7 +176,9 @@ export function AudioMessage({ dataUrl, mine }: { dataUrl: string; mine?: boolea
             setAudioError(true);
           }}
         />
-        {audioError && <p className="mt-1 text-[10px] text-muted-foreground">Audio unavailable</p>}
+        {audioError && (
+          <p className="mt-1 text-[0.625rem] text-muted-foreground">Audio unavailable</p>
+        )}
       </div>
     </div>
   );

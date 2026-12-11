@@ -162,6 +162,13 @@ function Index() {
       setMobileQuickBar(localStorage.getItem("heymamaey.mobileBar") !== "false");
       const density = localStorage.getItem("heymamaey.density") || "comfortable";
       document.documentElement.setAttribute("data-density", density);
+      // Text size: the root font size everything rem-based scales from.
+      // An unknown/absent value falls back to Medium (16px).
+      const textSize = localStorage.getItem("heymamaey.textSize");
+      document.documentElement.setAttribute(
+        "data-text-size",
+        textSize === "sm" || textSize === "lg" || textSize === "xl" ? textSize : "md",
+      );
     };
     syncPreferences();
     window.addEventListener("heymamaey:preferences-updated", syncPreferences);
@@ -555,11 +562,11 @@ function WelcomePanel({
           instantly.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[11px] font-medium text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[0.6875rem] font-medium text-muted-foreground">
             <MessageCircle className="size-3.5 text-primary" aria-hidden="true" />
             Pick a chat to start
           </span>
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[0.6875rem] font-medium text-muted-foreground sm:inline-flex">
             <Search className="size-3.5 text-primary" aria-hidden="true" />
             Ctrl + K to search
           </span>

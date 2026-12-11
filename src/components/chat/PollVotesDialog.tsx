@@ -110,7 +110,7 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
           <p className="text-xs font-semibold leading-snug text-foreground">
             {poll?.question ?? "Poll"}
           </p>
-          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="mt-1 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
             <Users className="size-3.5 shrink-0" aria-hidden="true" />
             {totalVoters} {totalVoters === 1 ? "vote" : "votes"} · latest vote per person
           </p>
@@ -126,7 +126,7 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
           <div className="space-y-3">
             {groups.map((group, index) => (
               <div key={`${index}-${group.label}`}>
-                <p className="flex items-center justify-between gap-2 text-[11px] font-semibold text-foreground">
+                <p className="flex items-center justify-between gap-2 text-[0.6875rem] font-semibold text-foreground">
                   <span className="min-w-0 truncate">
                     {group.label}
                     {revealQuiz && poll?.quiz && poll.correctIndex === index ? " ✅" : ""}
@@ -136,7 +136,7 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
                   </span>
                 </p>
                 {group.voters.length === 0 ? (
-                  <p className="mt-1 text-[11px] text-muted-foreground">No votes</p>
+                  <p className="mt-1 text-[0.6875rem] text-muted-foreground">No votes</p>
                 ) : (
                   <ul className="mt-1 space-y-0.5">
                     {group.voters.map((voter) => (
@@ -146,16 +146,16 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
                       >
                         <span
                           aria-hidden="true"
-                          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary"
+                          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[0.625rem] font-bold text-primary"
                         >
                           {voter.name.trim().charAt(0).toUpperCase() || "?"}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
+                        <span className="min-w-0 flex-1 truncate text-[0.6875rem] font-medium text-foreground">
                           {voter.name}
                         </span>
                         {revealQuiz && poll?.quiz && (
                           <span
-                            className={`shrink-0 text-[11px] font-bold ${
+                            className={`shrink-0 text-[0.6875rem] font-bold ${
                               voter.correct ? "text-emerald-500" : "text-rose-500"
                             }`}
                             title={voter.correct ? "Answered correctly" : "Wrong answer"}
@@ -163,7 +163,7 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
                             {voter.correct ? "✅" : "❌"}
                           </span>
                         )}
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-[0.625rem] text-muted-foreground">
                           {formatStamp(voter.at)}
                         </span>
                         <CheckCheck className="size-3.5 shrink-0 text-primary" aria-hidden="true" />

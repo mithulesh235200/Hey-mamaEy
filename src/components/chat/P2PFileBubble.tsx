@@ -145,7 +145,7 @@ export function P2PFileBubble({
           <Zap className="h-4 w-4 animate-pulse fill-emerald-400" />
           <span>WebRTC P2P Direct</span>
         </div>
-        <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+        <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-400">
           <ShieldCheck className="h-3 w-3" />
           <span>{hasBackup ? "P2P + Backup" : "Zero Server Storage"}</span>
         </div>
@@ -160,7 +160,7 @@ export function P2PFileBubble({
           <p className="truncate text-xs font-semibold text-foreground" title={fileName}>
             {fileName}
           </p>
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 text-[0.6875rem] text-muted-foreground">
             <span>{formatBytes(fileSize)}</span>
             <span>•</span>
             <span className="flex items-center gap-1">
@@ -174,7 +174,7 @@ export function P2PFileBubble({
       {/* Progress Bar & Status */}
       {(progress.status === "transferring" || progress.status === "connecting") && (
         <div className="mb-3 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-medium text-foreground">
+          <div className="flex items-center justify-between text-[0.6875rem] font-medium text-foreground">
             <span>
               {progress.status === "connecting"
                 ? "Establishing WebRTC Peer Stream..."
@@ -196,7 +196,7 @@ export function P2PFileBubble({
       {/* Actions */}
       <div className="mt-2 flex flex-col gap-2">
         {showWaitingForReceiver && (
-          <div className="w-full rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-2 py-1.5 text-center text-[11px] font-semibold text-emerald-300">
+          <div className="w-full rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-2 py-1.5 text-center text-[0.6875rem] font-semibold text-emerald-300">
             ⏳ Waiting for receiver to accept…
             <span className="mt-0.5 block font-normal text-emerald-200/80">
               {hasBackup
@@ -230,13 +230,13 @@ export function P2PFileBubble({
         )}
 
         {isSender && progress.status === "completed" && (
-          <div className="w-full text-center text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 rounded-xl py-1.5 border border-emerald-500/20">
+          <div className="w-full text-center text-[0.6875rem] font-semibold text-emerald-400 bg-emerald-500/10 rounded-xl py-1.5 border border-emerald-500/20">
             ✓ File Streamed Direct to Peer
           </div>
         )}
 
         {p2pFailed && (
-          <div className="w-full text-center text-[11px] font-semibold text-rose-400 bg-rose-500/10 rounded-xl px-2 py-1.5 border border-rose-500/20 break-words">
+          <div className="w-full text-center text-[0.6875rem] font-semibold text-rose-400 bg-rose-500/10 rounded-xl px-2 py-1.5 border border-rose-500/20 break-words">
             ⚠{" "}
             {hasBackup
               ? `${progress.error || "Sender offline"} — use the saved copy below.`

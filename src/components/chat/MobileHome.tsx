@@ -367,13 +367,13 @@ export function MobileHome({
               {isChatMuted(mutedUntil, space.code) ? "🔕 " : ""}
               {chatTitleFor(space, contacts)}
             </span>
-            <span className="shrink-0 text-[11px] font-mono text-primary">
+            <span className="shrink-0 text-[0.6875rem] font-mono text-primary">
               {`${space.hasPassword ? "🔒 " : ""}${space.isLocked ? "🚫 " : ""}${space.isReadonly ? "📖 " : ""}${space.code}`}
             </span>
           </span>
           <span className="mt-1 block truncate text-xs text-muted-foreground">
             {mentionsYou && (
-              <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[9px] font-bold text-primary">
+              <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[0.5625rem] font-bold text-primary">
                 @ You
               </span>
             )}
@@ -432,7 +432,7 @@ export function MobileHome({
             className="size-11 shrink-0 rounded-2xl object-cover shadow-sm"
           />
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
               HeyMamaEy
             </p>
             <h1 className="truncate text-lg font-bold leading-tight">
@@ -527,14 +527,14 @@ export function MobileHome({
                   <button
                     type="button"
                     onClick={() => setSpaceMode("quick")}
-                    className={`rounded-md px-2 py-1.5 text-[11px] font-semibold ${spaceMode === "quick" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                    className={`rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold ${spaceMode === "quick" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
                   >
                     ⚡ Quick 8-digit
                   </button>
                   <button
                     type="button"
                     onClick={() => setSpaceMode("private")}
-                    className={`rounded-md px-2 py-1.5 text-[11px] font-semibold ${spaceMode === "private" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                    className={`rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold ${spaceMode === "private" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
                   >
                     🔒 Private secure
                   </button>
@@ -656,7 +656,7 @@ export function MobileHome({
                       <Archive className="size-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1 text-left text-sm font-semibold">Archived</span>
-                    <span className="text-[11px] font-mono text-muted-foreground">
+                    <span className="text-[0.6875rem] font-mono text-muted-foreground">
                       {archivedSpaces.length}
                     </span>
                     <ChevronRight
@@ -844,7 +844,7 @@ export function MobileHome({
               </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{chatTitleFor(sheetFor, contacts)}</p>
-                <p className="truncate font-mono text-[11px] text-primary">{sheetFor.code}</p>
+                <p className="truncate font-mono text-[0.6875rem] text-primary">{sheetFor.code}</p>
               </div>
             </div>
             <div className="space-y-1">

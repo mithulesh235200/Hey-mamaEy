@@ -105,14 +105,14 @@ export function MessageInfoDialog({
           <p className="line-clamp-3 text-xs leading-relaxed text-foreground">
             {previewText(message)}
           </p>
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="mt-2 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
             <Clock className="size-3.5 shrink-0" aria-hidden="true" />
             Sent {formatStamp(message.createdAt)}
           </p>
         </div>
 
         <div className="thin-scroll overflow-y-auto px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
             {readers.length === 0 ? "Not read yet" : `Read by ${readers.length}`}
           </p>
           {readers.length === 0 && (
@@ -137,7 +137,7 @@ export function MessageInfoDialog({
                   <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
                     {name}
                   </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
                     {formatStamp(reader.readAt)}
                   </span>
                   <CheckCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -148,7 +148,7 @@ export function MessageInfoDialog({
           {readers.length === 0 && (
             <p
               aria-hidden="true"
-              className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-3 text-[11px] text-muted-foreground"
+              className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-3 text-[0.6875rem] text-muted-foreground"
             >
               <FileText className="size-3.5" /> Waiting for readers…
             </p>

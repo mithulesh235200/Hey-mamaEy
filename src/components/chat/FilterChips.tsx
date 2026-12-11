@@ -26,7 +26,7 @@ export function FilterChips({ value, onChange, counts, className = "" }: FilterC
             type="button"
             onClick={() => onChange(filter.id)}
             aria-pressed={active}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[0.6875rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               active
                 ? "border-primary/60 bg-primary/15 text-primary"
                 : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -35,7 +35,7 @@ export function FilterChips({ value, onChange, counts, className = "" }: FilterC
             {filter.label}
             {count > 0 && (
               <span
-                className={`rounded-full px-1.5 py-px text-[9px] font-bold tabular-nums ${
+                className={`rounded-full px-1.5 py-px text-[0.5625rem] font-bold tabular-nums ${
                   active ? "bg-primary/25 text-primary" : "bg-secondary text-muted-foreground"
                 }`}
               >

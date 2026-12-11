@@ -2869,7 +2869,7 @@ export function ChatPanel({
           <div className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-primary bg-card px-8 py-6 text-center shadow-2xl">
             <Upload className="size-7 text-primary" aria-hidden="true" />
             <p className="text-sm font-bold text-foreground">Drop files to send</p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[0.6875rem] text-muted-foreground">
               Photos, videos, audio and documents — or use the attach button
             </p>
           </div>
@@ -2887,21 +2887,21 @@ export function ChatPanel({
           </button>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-bold text-foreground">{chatTitle}</h2>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
               <span className="whitespace-nowrap font-mono font-semibold text-primary">
                 <span className="hidden min-[400px]:inline">Code: </span>
                 {space.code}
               </span>
               <span
                 title="Text messages are encrypted in your browser (AES-GCM) before upload; the database only stores ciphertext."
-                className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400"
+                className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
               >
                 🔒 E2E
               </span>
               {space.hasPassword && (
                 <span
                   title="This room is password-protected."
-                  className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400"
+                  className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-400"
                 >
                   <span className="hidden min-[400px]:inline">🔑 Protected</span>
                   <span className="min-[400px]:hidden" aria-label="Protected">
@@ -2959,7 +2959,7 @@ export function ChatPanel({
           </div>
         </div>
 
-        <div className="ml-11 mt-1 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground md:hidden">
+        <div className="ml-11 mt-1 flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground md:hidden">
           <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
           <span className="truncate">
             {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
@@ -3011,7 +3011,7 @@ export function ChatPanel({
             </button>
             {showDisappearingMenu && (
               <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Auto-destruct
                 </div>
                 {(["off", "24h", "7d", "30d"] as DisappearingTimer[]).map((t) => (
@@ -3086,7 +3086,7 @@ export function ChatPanel({
             </button>
             {showWallpaperMenu && (
               <div className="absolute right-0 top-10 z-40 w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="px-2.5 pb-1 pt-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
                   This chat
                 </p>
                 {(["default", "dots", "grid", "cosmic"] as WallpaperStyle[]).map((w) => (
@@ -3158,7 +3158,7 @@ export function ChatPanel({
           >
             <Star className="size-4" />
             {starredIds.size > 0 && (
-              <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 font-mono text-[9px] font-bold text-black shadow-sm">
+              <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 font-mono text-[0.5625rem] font-bold text-black shadow-sm">
                 {starredIds.size}
               </span>
             )}
@@ -3215,7 +3215,7 @@ export function ChatPanel({
             </button>
             {showMuteMenu && (
               <div className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
                   {muteRemainingLabel ? `Muted · ${muteRemainingLabel}` : "Mute notifications"}
                 </div>
                 {MUTE_PRESETS.map((preset) => (
@@ -3272,7 +3272,7 @@ export function ChatPanel({
             </button>
             {showToneMenu && space && (
               <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Notification sound
                 </div>
                 {CHAT_TONES.map((option) => (
@@ -3329,7 +3329,7 @@ export function ChatPanel({
             </button>
             {showColorMenu && space && (
               <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Bubble color
                 </div>
                 <div className="grid grid-cols-3 gap-1.5 px-1.5 pb-1.5">
@@ -3438,7 +3438,7 @@ export function ChatPanel({
                 type="button"
                 aria-pressed={searchFilter === filter.id}
                 onClick={() => setSearchFilter(filter.id)}
-                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                className={`rounded-full border px-2.5 py-0.5 text-[0.625rem] font-bold transition-colors ${
                   searchFilter === filter.id
                     ? "border-primary bg-primary/15 text-primary"
                     : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -3454,7 +3454,7 @@ export function ChatPanel({
       {!online && (
         <div
           role="status"
-          className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-[11px] font-semibold text-amber-300"
+          className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-[0.6875rem] font-semibold text-amber-300"
         >
           <WifiOff className="size-3.5" />
           <span>
@@ -3505,7 +3505,7 @@ export function ChatPanel({
       )}
 
       {space.ownerId === userId && (
-        <div className="flex items-center gap-2 border-b border-border bg-background/60 px-4 py-1.5 text-[11px]">
+        <div className="flex items-center gap-2 border-b border-border bg-background/60 px-4 py-1.5 text-[0.6875rem]">
           <button
             type="button"
             onClick={() => setShowRoomPasswordBox((v) => !v)}
@@ -3592,7 +3592,7 @@ export function ChatPanel({
       )}
 
       {isOwner && (
-        <div className="border-b border-border bg-background/60 px-4 py-1.5 text-[11px]">
+        <div className="border-b border-border bg-background/60 px-4 py-1.5 text-[0.6875rem]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button
               type="button"
@@ -3658,11 +3658,11 @@ export function ChatPanel({
                 </button>
               </div>
               <div className="rounded-lg bg-card p-2 ring-1 ring-input">
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <p className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
                   Members ({memberList.length})
                 </p>
                 {memberList.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[0.6875rem] text-muted-foreground">
                     {membersReady ? "No other members have been here yet." : "Checking who's here…"}
                   </p>
                 ) : (
@@ -3681,7 +3681,7 @@ export function ChatPanel({
                             }`}
                             aria-hidden="true"
                           />
-                          <span className="truncate text-[11px] font-medium">{m.name}</span>
+                          <span className="truncate text-[0.6875rem] font-medium">{m.name}</span>
                         </span>
                         <button
                           type="button"
@@ -3741,7 +3741,7 @@ export function ChatPanel({
                           key={b.userId}
                           className="flex items-center justify-between gap-2 rounded-lg bg-card px-2 py-1 ring-1 ring-input"
                         >
-                          <span className="truncate text-[11px] font-medium">{label}</span>
+                          <span className="truncate text-[0.6875rem] font-medium">{label}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -3853,7 +3853,7 @@ export function ChatPanel({
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
                   >
                     <Trash2 className="size-4 text-muted-foreground" /> Delete for me
-                    <span className="ml-auto text-[10px] font-normal text-muted-foreground">
+                    <span className="ml-auto text-[0.625rem] font-normal text-muted-foreground">
                       only you
                     </span>
                   </button>
@@ -3875,7 +3875,7 @@ export function ChatPanel({
         {loadingOlder && (
           <p
             role="status"
-            className="py-1.5 text-center text-[11px] font-medium text-muted-foreground"
+            className="py-1.5 text-center text-[0.6875rem] font-medium text-muted-foreground"
           >
             Loading earlier messages…
           </p>
@@ -3883,7 +3883,7 @@ export function ChatPanel({
         {syncError && (
           <div
             role="status"
-            className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-[11px] font-semibold text-amber-300"
+            className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-[0.6875rem] font-semibold text-amber-300"
           >
             <WifiOff className="size-3.5 shrink-0" />
             Couldn&apos;t load messages — check your connection. Retrying…
@@ -3894,7 +3894,7 @@ export function ChatPanel({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-foreground">You&apos;re alone here</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
                   Only you have this code so far — the room is private. Try it out, then share the
                   invite:
                 </p>
@@ -3908,7 +3908,7 @@ export function ChatPanel({
                 <X className="size-3.5" />
               </button>
             </div>
-            <ul className="mt-2.5 space-y-1 text-[11px] text-muted-foreground">
+            <ul className="mt-2.5 space-y-1 text-[0.6875rem] text-muted-foreground">
               <li>📎 Send a photo, video or document</li>
               <li>🎤 Record a voice note (hold the mic)</li>
               <li>⏱ Turn on disappearing messages</li>
@@ -3951,7 +3951,7 @@ export function ChatPanel({
             <Fragment key={m.id}>
               {dayChanged && (
                 <div className="flex justify-center py-1">
-                  <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
                     {dateDividerLabel(m.createdAt)}
                   </span>
                 </div>
@@ -4030,7 +4030,7 @@ export function ChatPanel({
 
           <div className="flex items-center gap-2">
             {charCount > 0 && (
-              <span className="text-[10px] font-mono text-muted-foreground">
+              <span className="text-[0.625rem] font-mono text-muted-foreground">
                 {charCount} chars · {wordCount} words
               </span>
             )}
@@ -4038,7 +4038,7 @@ export function ChatPanel({
               <button
                 type="button"
                 onClick={() => setShowGifsMenu((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
               >
                 <span>🖼️ GIFs & Stickers</span>
               </button>
@@ -4047,7 +4047,7 @@ export function ChatPanel({
                 onClick={() => setShowEmojiPicker((v) => !v)}
                 aria-label="Show emoji picker"
                 aria-expanded={showEmojiPicker}
-                className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary transition-colors"
+                className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary hover:bg-secondary transition-colors"
               >
                 <span>😀 Emoji</span>
               </button>
@@ -4060,7 +4060,7 @@ export function ChatPanel({
 
               {showGifsMenu && (
                 <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
-                  <div className="px-2 py-0.5 text-[10px] uppercase font-bold text-muted-foreground">
+                  <div className="px-2 py-0.5 text-[0.625rem] uppercase font-bold text-muted-foreground">
                     GIFs & Animated Stickers
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scroll p-1">
@@ -4113,7 +4113,7 @@ export function ChatPanel({
                           label="GIF"
                           className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
                         />
-                        <span className="mt-0.5 block truncate text-[9px] font-semibold text-center">
+                        <span className="mt-0.5 block truncate text-[0.5625rem] font-semibold text-center">
                           {gif.label}
                         </span>
                       </button>
@@ -4127,7 +4127,7 @@ export function ChatPanel({
               <button
                 type="button"
                 onClick={() => setShowSnippetsMenu((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
               >
                 <Zap className="size-3 text-amber-400 fill-amber-400" />
                 <span>Snippets</span>
@@ -4135,7 +4135,7 @@ export function ChatPanel({
 
               {showSnippetsMenu && (
                 <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-1">
-                  <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
                     Quick Templates
                   </div>
                   {DRAFT_TEMPLATES.map((tmpl, idx) => (
@@ -4273,7 +4273,7 @@ export function ChatPanel({
                   setShowMobileAttachments(false);
                   item.action();
                 }}
-                className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[11px] font-medium leading-tight break-words"
+                className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[0.6875rem] font-medium leading-tight break-words"
               >
                 {item.icon}
                 <span className="min-w-0 flex-1">{item.label}</span>
@@ -4282,7 +4282,7 @@ export function ChatPanel({
           </div>
         )}
         {viewOnce && (
-          <div className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">
+          <div className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-primary">
             <EyeOff className="size-3.5 shrink-0" />
             <span>View once — next photo or video opens one time</span>
             <button
@@ -4315,7 +4315,7 @@ export function ChatPanel({
                     : "text-muted-foreground hover:bg-secondary"
                 }`}
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[0.625rem] font-bold text-primary">
                   {name.charAt(0).toUpperCase()}
                 </span>
                 <span className="truncate">{name}</span>
@@ -4330,7 +4330,7 @@ export function ChatPanel({
             className="thin-scroll mb-2 max-h-44 w-72 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
           >
             {qrMatches.length === 0 ? (
-              <p className="px-3 py-2.5 text-[11px] text-muted-foreground">
+              <p className="px-3 py-2.5 text-[0.6875rem] text-muted-foreground">
                 No quick replies yet — tap ⚡ to add some.
               </p>
             ) : (
@@ -4348,7 +4348,7 @@ export function ChatPanel({
                       : "hover:bg-secondary"
                   }`}
                 >
-                  <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                  <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-primary">
                     /{reply.shortcut}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-foreground">
@@ -4364,7 +4364,7 @@ export function ChatPanel({
             {scheduledForChat.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 text-[11px]"
+                className="flex items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 text-[0.6875rem]"
               >
                 <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span className="shrink-0 font-bold text-primary">
@@ -4580,7 +4580,7 @@ export function ChatPanel({
             </IconBtn>
             {showScheduleMenu && (
               <div className="absolute bottom-12 right-0 z-40 w-64 rounded-xl border border-border bg-card p-3 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="mb-2 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
                   Send later
                 </p>
                 <input
@@ -4607,7 +4607,7 @@ export function ChatPanel({
                     Cancel
                   </button>
                 </div>
-                <p className="mt-2 text-[10px] text-muted-foreground">
+                <p className="mt-2 text-[0.625rem] text-muted-foreground">
                   Goes out automatically while the app is open.
                 </p>
               </div>
@@ -4854,7 +4854,7 @@ export function ChatPanel({
                       {m.kind === "audio" && (
                         <div className="p-3 flex flex-col items-center justify-center gap-2 bg-secondary/50 rounded-lg h-28 text-center">
                           <AudioLines className="size-8 text-primary" />
-                          <span className="text-[10px] font-semibold truncate w-full">
+                          <span className="text-[0.625rem] font-semibold truncate w-full">
                             {m.fileName || "Voice Note"}
                           </span>
                         </div>
@@ -4862,12 +4862,12 @@ export function ChatPanel({
                       {m.kind === "file" && (
                         <div className="p-3 flex flex-col items-center justify-center gap-2 bg-secondary/50 rounded-lg h-28 text-center">
                           <FileText className="size-8 text-primary" />
-                          <span className="text-[10px] font-semibold truncate w-full">
+                          <span className="text-[0.625rem] font-semibold truncate w-full">
                             {m.fileName || "Document"}
                           </span>
                         </div>
                       )}
-                      <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                      <div className="mt-2 flex items-center justify-between text-[0.625rem] text-muted-foreground">
                         <span className="truncate">{m.authorName}</span>
                         <button
                           type="button"
@@ -5040,7 +5040,7 @@ export function ChatPanel({
                 </span>
               </label>
               {space.ownerId !== userId && (
-                <p className="px-1 text-[11px] text-muted-foreground">
+                <p className="px-1 text-[0.6875rem] text-muted-foreground">
                   Only the owner can delete for everyone. This space may have been created before
                   ownership tracking was added.
                 </p>
@@ -5175,7 +5175,7 @@ export function ChatPanel({
                       aria-label={`Mark option ${i + 1} as the correct answer`}
                       aria-pressed={pollCorrect === i}
                       title="This is the right answer"
-                      className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold transition-colors ${
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-[0.625rem] font-bold transition-colors ${
                         pollCorrect === i
                           ? "border-emerald-500 bg-emerald-500 text-white"
                           : "border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-500"
@@ -5219,7 +5219,7 @@ export function ChatPanel({
             </div>
 
             {pollQuiz && (
-              <p className="text-[11px] font-medium text-emerald-500/90">
+              <p className="text-[0.6875rem] font-medium text-emerald-500/90">
                 🎯 Tap the number beside the right answer — voters see ✅/❌ after they pick.
               </p>
             )}
@@ -5304,7 +5304,7 @@ export function ChatPanel({
             {lightboxViewOnce ? (
               // A view-once viewing is deliberately bare: no filters, no
               // download — the one open IS the whole feature.
-              <span className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground shadow-xl border border-border">
+              <span className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[0.6875rem] font-semibold text-foreground shadow-xl border border-border">
                 <EyeOff className="size-3.5 text-primary" />
                 View once · no download
               </span>
@@ -5320,7 +5320,7 @@ export function ChatPanel({
                           type="button"
                           onClick={() => setActivePhotoFilter(f)}
                           className={
-                            "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors " +
+                            "rounded-full px-2 py-0.5 text-[0.625rem] font-medium capitalize transition-colors " +
                             (activePhotoFilter === f
                               ? "bg-primary text-primary-foreground font-bold"
                               : "text-muted-foreground hover:text-foreground")
@@ -5443,7 +5443,9 @@ export function ChatPanel({
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4 thin-scroll">
             <div className="rounded-2xl bg-card border border-border p-3 space-y-1">
-              <p className="text-[10px] font-bold text-primary">{activeThreadMessage.authorName}</p>
+              <p className="text-[0.625rem] font-bold text-primary">
+                {activeThreadMessage.authorName}
+              </p>
               <p className="text-xs">
                 {activeThreadMessage.viewOnce
                   ? `${viewOnceLabel(activeThreadMessage)} · view once`
@@ -5542,13 +5544,15 @@ export function ChatPanel({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
-                <p className="text-[10px] uppercase font-bold text-muted-foreground">Total Files</p>
+                <p className="text-[0.625rem] uppercase font-bold text-muted-foreground">
+                  Total Files
+                </p>
                 <p className="text-lg font-bold font-mono text-primary mt-0.5">
                   {messages.filter((m) => m.dataUrl && !m.viewOnce).length}
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
-                <p className="text-[10px] uppercase font-bold text-muted-foreground">
+                <p className="text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Total Storage
                 </p>
                 <p className="text-lg font-bold font-mono text-emerald-400 mt-0.5">
@@ -5558,7 +5562,7 @@ export function ChatPanel({
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
-                <p className="text-[10px] uppercase font-bold text-muted-foreground">
+                <p className="text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Photos & Videos
                 </p>
                 <p className="text-lg font-bold font-mono text-sky-400 mt-0.5">
@@ -5570,7 +5574,7 @@ export function ChatPanel({
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
-                <p className="text-[10px] uppercase font-bold text-muted-foreground">
+                <p className="text-[0.625rem] uppercase font-bold text-muted-foreground">
                   Audio & Docs
                 </p>
                 <p className="text-lg font-bold font-mono text-purple-400 mt-0.5">
@@ -5627,7 +5631,7 @@ export function ChatPanel({
                       <p className="truncate text-xs font-semibold text-foreground">
                         {m.fileName || `${m.kind} attachment`}
                       </p>
-                      <p className="text-[10px] text-muted-foreground font-mono">
+                      <p className="text-[0.625rem] text-muted-foreground font-mono">
                         {m.fileSize ? formatBytes(m.fileSize) : "Unknown size"} •{" "}
                         {new Date(m.createdAt).toLocaleDateString()}
                       </p>

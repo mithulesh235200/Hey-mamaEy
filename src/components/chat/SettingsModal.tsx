@@ -7,6 +7,7 @@ import {
   Sliders,
   Shield,
   Smartphone,
+  ALargeSmall,
   Check,
   Radio,
   Sparkles,
@@ -76,6 +77,17 @@ import {
 
 export type { Accent, Theme };
 export type Density = "comfortable" | "compact";
+
+/** Root font-size step: sm 14px · md 16px · lg 18px · xl 20px. */
+export type TextSize = "sm" | "md" | "lg" | "xl";
+
+/** Text-size picker: the "Aa" sample is rem-based so it scales like the UI. */
+const TEXT_SIZE_OPTIONS: { value: TextSize; label: string; sample: string }[] = [
+  { value: "sm", label: "Small", sample: "0.75rem" },
+  { value: "md", label: "Medium", sample: "0.875rem" },
+  { value: "lg", label: "Large", sample: "1rem" },
+  { value: "xl", label: "Extra large", sample: "1.125rem" },
+];
 
 /** "just now" / "5m ago" / "2h ago" / "3d ago" for the linked-devices list. */
 function lastActiveLabel(iso: string): string {
@@ -351,6 +363,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return (localStorage.getItem("heymamaey.density") as Density) || "comfortable";
   });
 
+  // Text size: one step the whole app scales by (see styles.css). Anything
+  // unknown in storage — or nothing at all — is Medium.
+  const [textSize, setTextSize] = useState<TextSize>(() => {
+    if (typeof window === "undefined") return "md";
+    const raw = localStorage.getItem("heymamaey.textSize");
+    return raw === "sm" || raw === "lg" || raw === "xl" ? raw : "md";
+  });
+
   const [soundEffects, setSoundEffects] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return localStorage.getItem("heymamaey.sounds") !== "false";
@@ -413,6 +433,16 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     document.documentElement.setAttribute("data-density", density);
     window.dispatchEvent(new Event("heymamaey:preferences-updated"));
   }, [density]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("heymamaey.textSize", textSize);
+    } catch {
+      /* storage blocked — this session still scales */
+    }
+    document.documentElement.setAttribute("data-text-size", textSize);
+    window.dispatchEvent(new Event("heymamaey:preferences-updated"));
+  }, [textSize]);
 
   useEffect(() => {
     savePreference("heymamaey.sounds", String(soundEffects));
@@ -667,7 +697,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             </div>
                             <div>
                               <p className="text-xs font-bold text-foreground">{t.label}</p>
-                              <p className="text-[10px] text-muted-foreground">{t.desc}</p>
+                              <p className="text-[0.625rem] text-muted-foreground">{t.desc}</p>
                             </div>
                           </div>
                           <div
@@ -713,7 +743,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           >
                             {isSelected && <Check className="size-4" style={{ color: a.fg }} />}
                           </div>
-                          <span className="text-[10px] font-semibold text-muted-foreground">
+                          <span className="text-[0.625rem] font-semibold text-muted-foreground">
                             {a.label.split(" ")[1]}
                           </span>
                         </button>
@@ -746,7 +776,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     >
                       <div>
                         <p className="text-xs font-bold text-foreground">Comfortable Mode</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[0.6875rem] text-muted-foreground">
                           Generous spacing, larger message bubbles, relaxed view
                         </p>
                       </div>
@@ -771,7 +801,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     >
                       <div>
                         <p className="text-xs font-bold text-foreground">Compact Mode</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[0.6875rem] text-muted-foreground">
                           High information density, slim message paddings
                         </p>
                       </div>
@@ -789,6 +819,43 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 </div>
 
                 <div className="border-t border-border pt-5">
+                  <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
+                    <ALargeSmall className="size-4 text-primary" /> Text size
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Scales chat text, menus, sidebar and composer together.
+                  </p>
+
+                  <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Text size">
+                    {TEXT_SIZE_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={textSize === option.value}
+                        onClick={() => setTextSize(option.value)}
+                        className={`rounded-xl border px-1.5 py-2.5 text-center transition-colors ${
+                          textSize === option.value
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                        }`}
+                      >
+                        <span
+                          className="block font-bold leading-none"
+                          style={{ fontSize: option.sample }}
+                          aria-hidden="true"
+                        >
+                          Aa
+                        </span>
+                        <span className="mt-1.5 block text-[0.6875rem] font-semibold">
+                          {option.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-border pt-5">
                   <h3 className="text-sm font-bold text-foreground mb-2 flex items-center gap-2">
                     <Smartphone className="size-4 text-primary" /> Mobile Experience
                   </h3>
@@ -798,7 +865,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <p className="text-xs font-semibold text-foreground">
                         Mobile Bottom Quick Bar
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Show quick navigation buttons on mobile screens
                       </p>
                     </div>
@@ -840,7 +907,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <p className="text-xs font-semibold text-foreground">
                         Interactive Soundboard Effects
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Play chimes for sent and received messages and soundboard effects
                       </p>
                     </div>
@@ -867,7 +934,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <p className="text-xs font-semibold text-foreground">
                         Real-Time Typing Indicators
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Broadcast typing status when writing text
                       </p>
                     </div>
@@ -892,7 +959,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
                       <p className="text-xs font-semibold text-foreground">Message notifications</p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Show device notifications when new messages arrive while HeyMamaEy is in the
                         background. You can mute each space from its chat menu.
                       </p>
@@ -947,7 +1014,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
                       <p className="text-xs font-semibold text-foreground">Send read receipts</p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Others can see when you&apos;ve read their messages (Message Info). Turn it
                         off to stay &quot;Sent&quot; only — your own chat badge still clears
                         normally.
@@ -977,7 +1044,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
                       <p className="text-xs font-semibold text-foreground">Data saver</p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Chat photos show a &quot;Tap to load&quot; box instead of downloading
                         themselves — handy on slow or limited networks. Videos only load when you
                         press play.
@@ -1063,7 +1130,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                               ? "Enter your passcode"
                               : "Permanent Secret Key Hidden"}
                         </span>
-                        <p className="text-[11px] text-muted-foreground mt-0.5 mb-2 max-w-[260px]">
+                        <p className="text-[0.6875rem] text-muted-foreground mt-0.5 mb-2 max-w-[260px]">
                           {passcodePrompt
                             ? "This passcode protects your key on this device."
                             : "Never share your secret access key with anyone."}
@@ -1110,7 +1177,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             {passError && (
                               <p
                                 role="alert"
-                                className="text-[11px] font-semibold text-destructive"
+                                className="text-[0.6875rem] font-semibold text-destructive"
                               >
                                 {passError}
                               </p>
@@ -1153,7 +1220,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             {passError && (
                               <p
                                 role="alert"
-                                className="text-[11px] font-semibold text-destructive"
+                                className="text-[0.6875rem] font-semibold text-destructive"
                               >
                                 {passError}
                               </p>
@@ -1175,7 +1242,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             </div>
                             <button
                               onClick={handleForgotPasscode}
-                              className="text-[11px] font-medium text-muted-foreground underline hover:text-foreground transition-colors"
+                              className="text-[0.6875rem] font-medium text-muted-foreground underline hover:text-foreground transition-colors"
                             >
                               Forgot passcode?
                             </button>
@@ -1186,7 +1253,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                        <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase tracking-wider block">
                           Your Permanent Access Number
                         </span>
                         <span className="font-mono text-base font-bold text-primary tracking-widest block mt-0.5">
@@ -1266,7 +1333,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         spellCheck={false}
                         className="w-full rounded-xl border border-border bg-background p-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       />
-                      <p className="text-[10px] leading-relaxed text-muted-foreground">
+                      <p className="text-[0.625rem] leading-relaxed text-muted-foreground">
                         Encrypted backups (HEYMAMA_KEY2_) only open with the matching access key —
                         paste the key above and the token here. A legacy HEYMAMA_KEY_ token is
                         self-contained and can go in either field.
@@ -1300,7 +1367,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         <Link2 className="size-3.5" /> Scan QR
                       </button>
                     </div>
-                    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                    <p className="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
                       Only scan codes you trust — scanning shares this device&apos;s account with
                       the screen showing the code.
                     </p>
@@ -1322,7 +1389,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         <QrCode className="size-3.5" /> Show QR
                       </button>
                     </div>
-                    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                    <p className="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
                       The code only lasts 2 minutes and carries no secret — your phone does the
                       sending.
                     </p>
@@ -1347,7 +1414,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       </div>
                     )}
                     {!linkedLoading && linkedDevices.length === 0 && (
-                      <p className="rounded-xl border border-dashed border-border p-3 text-[11px] leading-relaxed text-muted-foreground">
+                      <p className="rounded-xl border border-dashed border-border p-3 text-[0.6875rem] leading-relaxed text-muted-foreground">
                         No linked devices yet — open the app on your computer, choose "Show QR
                         Code", then scan it here.
                       </p>
@@ -1362,14 +1429,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             <p className="truncate text-xs font-semibold text-foreground">
                               {device.device_name}
                             </p>
-                            <p className="text-[10px] text-muted-foreground">
+                            <p className="text-[0.625rem] text-muted-foreground">
                               Last active {lastActiveLabel(device.last_seen_at)}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => void handleRevokeLinked(device)}
-                            className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-[0.6875rem] font-bold transition-colors ${
                               confirmRevokeId === device.device_id
                                 ? "bg-destructive text-destructive-foreground"
                                 : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
@@ -1399,14 +1466,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         <p className="text-xs font-semibold text-foreground">
                           This device is linked
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[0.6875rem] text-muted-foreground">
                           Signed in by QR scan. Logging out removes its access to your chats.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleSelfLogout()}
-                        className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors ${
+                        className={`shrink-0 rounded-lg px-3 py-2 text-[0.6875rem] font-bold transition-colors ${
                           confirmSelfLogout
                             ? "bg-destructive text-destructive-foreground"
                             : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
@@ -1425,7 +1492,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <p className="text-xs font-semibold text-foreground">
                         Shared device — forget me on close
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         Erases this browser&apos;s identity key when the tab closes. Turn on for
                         public or shared computers.
                       </p>
@@ -1486,7 +1553,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
               <div className="space-y-4 p-1">
                 <div>
                   <h3 className="text-sm font-bold text-foreground">Tips &amp; Shortcuts</h3>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[0.6875rem] text-muted-foreground">
                     Every gesture and key the app knows — try a few.
                   </p>
                 </div>
@@ -1547,10 +1614,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       {section.items.map(([key, what]) => (
                         <li
                           key={key}
-                          className="flex items-center justify-between gap-3 text-[11px]"
+                          className="flex items-center justify-between gap-3 text-[0.6875rem]"
                         >
                           <span className="min-w-0 text-muted-foreground">{what}</span>
-                          <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground">
+                          <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-foreground">
                             {key}
                           </kbd>
                         </li>
@@ -1565,7 +1632,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border px-6 py-3 bg-muted/20">
-          <span className="text-[11px] text-muted-foreground font-medium">
+          <span className="text-[0.6875rem] text-muted-foreground font-medium">
             HeyMamaEy UI/UX v2.5
           </span>
           <button

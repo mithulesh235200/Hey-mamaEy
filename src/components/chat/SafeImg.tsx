@@ -68,9 +68,9 @@ export function MediaFallback({
       }`}
     >
       <ImageOff className="size-6" aria-hidden="true" />
-      <span className="text-center text-[11px] font-semibold">{label} couldn&apos;t load</span>
+      <span className="text-center text-[0.6875rem] font-semibold">{label} couldn&apos;t load</span>
       {hint ? (
-        <span className="max-w-52 text-center text-[10px] font-medium opacity-80">{hint}</span>
+        <span className="max-w-52 text-center text-[0.625rem] font-medium opacity-80">{hint}</span>
       ) : null}
     </div>
   );

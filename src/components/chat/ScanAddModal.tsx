@@ -185,7 +185,7 @@ export function ScanAddModal({ userId, onClose }: Props) {
                   <>
                     <UserPlus className="size-7 text-primary" aria-hidden="true" />
                     <p className="text-sm font-semibold">Friend found</p>
-                    <p className="font-mono text-[11px] tracking-wider text-muted-foreground">
+                    <p className="font-mono text-[0.6875rem] tracking-wider text-muted-foreground">
                       {scannedId}
                     </p>
                   </>
@@ -201,7 +201,7 @@ export function ScanAddModal({ userId, onClose }: Props) {
           </div>
 
           {phase === "camera" && (
-            <p className="mt-3 text-center text-[11px] text-muted-foreground">
+            <p className="mt-3 text-center text-[0.6875rem] text-muted-foreground">
               Point your camera at the code on their screen.
             </p>
           )}
@@ -210,7 +210,7 @@ export function ScanAddModal({ userId, onClose }: Props) {
             <div className="mt-3 space-y-2">
               <label
                 htmlFor="scan-add-nickname"
-                className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground"
               >
                 Nickname for them
               </label>
@@ -228,7 +228,7 @@ export function ScanAddModal({ userId, onClose }: Props) {
                 autoFocus
                 className="w-full rounded-xl bg-background px-3 py-2.5 text-sm outline-none ring-1 ring-input focus:ring-accent"
               />
-              {formError && <p className="text-[11px] text-destructive">{formError}</p>}
+              {formError && <p className="text-[0.6875rem] text-destructive">{formError}</p>}
             </div>
           )}
 
@@ -283,7 +283,7 @@ export function ScanAddModal({ userId, onClose }: Props) {
           </div>
         </div>
 
-        <p className="mt-4 flex items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 flex items-start gap-1.5 text-[0.625rem] leading-relaxed text-muted-foreground">
           <QrCode className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>Only scan codes you trust — the code shows that person&apos;s identity.</span>
         </p>

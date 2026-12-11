@@ -49,7 +49,7 @@ export function QuickRepliesModal({ open, onClose }: { open: boolean; onClose: (
           </button>
         </div>
 
-        <p className="mt-3 text-[11px] text-muted-foreground">
+        <p className="mt-3 text-[0.6875rem] text-muted-foreground">
           Type <span className="font-mono font-bold text-primary">/</span> in the message box to
           insert a reply. Shortcuts can&apos;t contain spaces.
         </p>
@@ -83,7 +83,7 @@ export function QuickRepliesModal({ open, onClose }: { open: boolean; onClose: (
             className="thin-scroll w-full resize-none rounded-lg bg-card px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
           />
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] text-destructive">{error}</span>
+            <span className="text-[0.625rem] text-destructive">{error}</span>
             <button
               type="button"
               onClick={handleSave}
@@ -97,7 +97,7 @@ export function QuickRepliesModal({ open, onClose }: { open: boolean; onClose: (
         {/* Saved replies */}
         <div className="thin-scroll mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
           {replies.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-[11px] text-muted-foreground">
+            <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-[0.6875rem] text-muted-foreground">
               No quick replies yet — add your first one above.
             </p>
           ) : (
@@ -106,7 +106,7 @@ export function QuickRepliesModal({ open, onClose }: { open: boolean; onClose: (
                 key={reply.id}
                 className="flex items-start gap-2 rounded-xl border border-border px-3 py-2"
               >
-                <span className="mt-0.5 shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
+                <span className="mt-0.5 shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[0.6875rem] font-bold text-primary">
                   /{reply.shortcut}
                 </span>
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs text-foreground">

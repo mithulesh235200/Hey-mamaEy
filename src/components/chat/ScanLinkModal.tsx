@@ -184,7 +184,7 @@ export function ScanLinkModal({ onClose }: Props) {
                   <>
                     <QrCode className="size-7 text-primary" aria-hidden="true" />
                     <p className="text-sm font-semibold">Computer detected</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[0.6875rem] text-muted-foreground">
                       Linking gives that device access to your chats.
                     </p>
                   </>
@@ -210,7 +210,7 @@ export function ScanLinkModal({ onClose }: Props) {
           </div>
 
           {phase === "camera" && (
-            <p className="mt-3 text-center text-[11px] text-muted-foreground">
+            <p className="mt-3 text-center text-[0.6875rem] text-muted-foreground">
               Point your camera at the code shown on the other device.
             </p>
           )}
@@ -264,7 +264,7 @@ export function ScanLinkModal({ onClose }: Props) {
           </div>
         </div>
 
-        <p className="mt-4 flex items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 flex items-start gap-1.5 text-[0.625rem] leading-relaxed text-muted-foreground">
           <Camera className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
             Only scan codes you trust — scanning shares this device's account with the screen

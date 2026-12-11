@@ -405,13 +405,13 @@ export function Sidebar({
                 {chatLocked ? "🔒 " : ""}
                 {title}
               </span>
-              <span className="shrink-0 font-mono text-[10px] text-primary">
+              <span className="shrink-0 font-mono text-[0.625rem] text-primary">
                 {`${s.hasPassword ? "🔒 " : ""}${s.isLocked ? "🚫 " : ""}${s.isReadonly ? "📖 " : ""}${s.code}`}
               </span>
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+            <span className="mt-0.5 block truncate text-[0.6875rem] text-muted-foreground">
               {mentionsYou && (
-                <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[9px] font-bold text-primary">
+                <span className="mr-1 rounded bg-primary/20 px-1 py-px text-[0.5625rem] font-bold text-primary">
                   @ You
                 </span>
               )}
@@ -508,7 +508,9 @@ export function Sidebar({
               <h1 className="text-lg font-bold tracking-tight leading-tight">
                 Hey<span className="text-primary">Mama</span>Ey
               </h1>
-              <p className="text-[10px] text-muted-foreground">Codes only. No phone, no email.</p>
+              <p className="text-[0.625rem] text-muted-foreground">
+                Codes only. No phone, no email.
+              </p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -556,7 +558,7 @@ export function Sidebar({
         {/* Theme & Accent Customizer */}
         <div className="side-card mt-3 space-y-2 p-2.5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <div className="flex items-center gap-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               <Palette className="size-3" />
               <span>Theme & Accent</span>
             </div>
@@ -587,7 +589,7 @@ export function Sidebar({
                 type="button"
                 onClick={() => setTheme(t.id)}
                 className={
-                  "flex min-h-10 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-all " +
+                  "flex min-h-10 items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] font-medium transition-all " +
                   (theme === t.id
                     ? "bg-primary text-primary-foreground font-semibold shadow-sm scale-102"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/50")
@@ -595,7 +597,7 @@ export function Sidebar({
                 title={t.shortLabel}
               >
                 <span>{t.emoji}</span>
-                <span className="hidden sm:inline text-[10px]">{t.shortLabel}</span>
+                <span className="hidden sm:inline text-[0.625rem]">{t.shortLabel}</span>
               </button>
             ))}
           </div>
@@ -605,7 +607,7 @@ export function Sidebar({
           <div className="flex items-center justify-between">
             <label
               htmlFor="display-name"
-              className="text-[10px] uppercase tracking-wider text-muted-foreground"
+              className="text-[0.625rem] uppercase tracking-wider text-muted-foreground"
             >
               Your name
             </label>
@@ -613,7 +615,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setShowStatusMenu((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-secondary/80 px-2 py-0.5 text-[10px] font-semibold text-primary transition-colors hover:bg-secondary"
+                className="inline-flex items-center gap-1 rounded-full bg-secondary/80 px-2 py-0.5 text-[0.625rem] font-semibold text-primary transition-colors hover:bg-secondary"
               >
                 <Smile className="size-3" />
                 <span>{userStatus}</span>
@@ -625,7 +627,7 @@ export function Sidebar({
                       key={st}
                       type="button"
                       onClick={() => selectStatus(st)}
-                      className="flex w-full items-center rounded-lg px-2 py-1 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      className="flex w-full items-center rounded-lg px-2 py-1 text-[0.6875rem] text-muted-foreground hover:bg-secondary hover:text-foreground"
                     >
                       {st}
                     </button>
@@ -642,7 +644,9 @@ export function Sidebar({
             maxLength={40}
             className="mt-1 w-full rounded-lg bg-background px-2.5 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
           />
-          <p className="mt-2 text-[10px] uppercase tracking-wider text-muted-foreground">Your ID</p>
+          <p className="mt-2 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            Your ID
+          </p>
           <p
             className="mt-0.5 truncate font-mono text-sm font-semibold text-primary"
             title={userId}
@@ -672,7 +676,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => setShowRestore((v) => !v)}
-            className="mt-2 text-[11px] text-muted-foreground underline-offset-2 hover:text-accent hover:underline"
+            className="mt-2 text-[0.6875rem] text-muted-foreground underline-offset-2 hover:text-accent hover:underline"
           >
             Restore an existing ID
           </button>
@@ -733,7 +737,7 @@ export function Sidebar({
 
               <div className="flex items-center gap-2 pt-1">
                 <span className="h-px flex-1 bg-border" />
-                <span className="text-[10px] text-muted-foreground">or</span>
+                <span className="text-[0.625rem] text-muted-foreground">or</span>
                 <span className="h-px flex-1 bg-border" />
               </div>
               <button
@@ -751,7 +755,7 @@ export function Sidebar({
 
       <div className="space-y-3 border-b border-border p-3">
         <div className="side-card p-3">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Create a Space
           </p>
           <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
@@ -760,7 +764,7 @@ export function Sidebar({
               onClick={() => setNewMode("quick")}
               title="8-digit numeric code — fast to dictate and type, easier to guess"
               className={
-                "rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors " +
+                "rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold transition-colors " +
                 (newMode === "quick"
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground")
@@ -773,7 +777,7 @@ export function Sidebar({
               onClick={() => setNewMode("private")}
               title="12-char token + E2E encryption — best for private chats"
               className={
-                "rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors " +
+                "rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold transition-colors " +
                 (newMode === "private"
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground")
@@ -811,7 +815,7 @@ export function Sidebar({
           />
         </div>
         <div className="side-card p-3">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Join Existing Space
           </p>
           <div className="mt-1.5 flex gap-2">
@@ -930,7 +934,7 @@ export function Sidebar({
               <span className="min-w-0 flex-1 text-left text-xs font-semibold text-foreground">
                 Archived
               </span>
-              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+              <span className="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
                 {archivedSpaces.length}
               </span>
               {archivedUnread > 0 && (
