@@ -4384,7 +4384,11 @@ export function ChatPanel({
             ))}
           </div>
         )}
-        <div className="flex flex-wrap items-end gap-2">
+        {/* Mobile: flex-nowrap so the whole composer stays on ONE line —
+            the buttons are shrink-0 and the textarea gives up width
+            (min-w-0) instead of pushing Send onto a second row. Desktop
+            keeps wrapping: its attach tray is far too wide for one line. */}
+        <div className="flex flex-nowrap items-end gap-1 md:flex-wrap md:gap-2">
           <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
             <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
               <Zap className="size-4 text-emerald-400" />
@@ -4426,7 +4430,7 @@ export function ChatPanel({
             onClick={() => setShowEmojiPicker((value) => !value)}
             aria-label="Show emoji picker"
             aria-expanded={showEmojiPicker}
-            className="mobile-icon-button size-11 shrink-0 md:hidden"
+            className="mobile-icon-button !size-9 shrink-0 md:hidden"
           >
             <Smile className="size-5" />
           </button>
@@ -4435,7 +4439,7 @@ export function ChatPanel({
             onClick={() => setShowMobileAttachments((value) => !value)}
             aria-label="Show attachment options"
             aria-expanded={showMobileAttachments}
-            className="mobile-icon-button size-11 shrink-0 md:hidden"
+            className="mobile-icon-button !size-9 shrink-0 md:hidden"
           >
             <Plus className="size-5" />
           </button>
@@ -4618,7 +4622,7 @@ export function ChatPanel({
             onClick={() => void submitText()}
             aria-label="Send message"
             disabled={readOnlyForMe}
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40 md:size-11"
           >
             <Send className="size-4" />
           </button>
@@ -5763,7 +5767,7 @@ function IconBtn({
       aria-label={label}
       title={label}
       className={
-        "flex size-10 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:text-primary disabled:opacity-40 " +
+        "flex size-9 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:text-primary disabled:opacity-40 md:size-10 " +
         className
       }
     >
