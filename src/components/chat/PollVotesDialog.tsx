@@ -10,10 +10,15 @@ type Props = {
   messages: Message[];
   /** reader id → display name (ChatPanel's memberNamesById). */
   namesById: Map<string, string>;
+  /**
+   * The person looking at the dialog — quiz marks (✅/❌) only appear once
+   * THEY have answered or the poll closed, so peeking early can't spoil it.
+   */
+  currentUserId?: string;
   onClose: () => void;
 };
 
-type Voter = { name: string; at: number };
+type Voter = { name: string; at: number; correct: boolean };
 
 function formatStamp(ts: number): string {
   const date = new Date(ts);
@@ -35,11 +40,11 @@ function formatStamp(ts: number): string {
  * vote moves them instead of counting twice. Multi-answer voters appear
  * under every option they chose; the header counts unique people.
  */
-export function PollVotesDialog({ message, messages, namesById, onClose }: Props) {
+export function PollVotesDialog({ message, messages, namesById, currentUserId, onClose }: Props) {
   const poll = message.text ? readPoll(message.text) : null;
 
-  const { groups, totalVoters } = useMemo(() => {
-    if (!poll) return { groups: [], totalVoters: 0 };
+  const { groups, totalVoters, myIndices } = useMemo(() => {
+    if (!poll) return { groups: [], totalVoters: 0, myIndices: [] as number[] };
     const votePrefix = `${POLL_VOTE_PREFIX}${message.id}:`;
     const latest = new Map<string, { options: number[]; at: number }>();
     for (const m of messages) {
@@ -57,12 +62,18 @@ export function PollVotesDialog({ message, messages, namesById, onClose }: Props
         .map(([id, vote]) => ({
           name: namesById.get(id) || id.slice(0, 12) || "Member",
           at: vote.at,
+          correct: poll.correctIndex !== null && vote.options.includes(poll.correctIndex),
         }))
         .sort((a, b) => a.at - b.at);
       return { label, voters };
     });
-    return { groups: mapped, totalVoters: latest.size };
-  }, [poll, messages, namesById, message.id]);
+    const mine = currentUserId ? (latest.get(currentUserId)?.options ?? []) : [];
+    return { groups: mapped, totalVoters: latest.size, myIndices: mine };
+  }, [poll, messages, namesById, message.id, currentUserId]);
+
+  // Quiz answers only surface for a viewer who already played (or once the
+  // creator closed it) — otherwise opening the list would reveal the key.
+  const revealQuiz = Boolean(poll && (poll.closed || myIndices.length > 0));
 
   return (
     <div
@@ -116,7 +127,10 @@ export function PollVotesDialog({ message, messages, namesById, onClose }: Props
             {groups.map((group, index) => (
               <div key={`${index}-${group.label}`}>
                 <p className="flex items-center justify-between gap-2 text-[11px] font-semibold text-foreground">
-                  <span className="min-w-0 truncate">{group.label}</span>
+                  <span className="min-w-0 truncate">
+                    {group.label}
+                    {revealQuiz && poll?.quiz && poll.correctIndex === index ? " ✅" : ""}
+                  </span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">
                     {group.voters.length}
                   </span>
@@ -139,6 +153,16 @@ export function PollVotesDialog({ message, messages, namesById, onClose }: Props
                         <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">
                           {voter.name}
                         </span>
+                        {revealQuiz && poll?.quiz && (
+                          <span
+                            className={`shrink-0 text-[11px] font-bold ${
+                              voter.correct ? "text-emerald-500" : "text-rose-500"
+                            }`}
+                            title={voter.correct ? "Answered correctly" : "Wrong answer"}
+                          >
+                            {voter.correct ? "✅" : "❌"}
+                          </span>
+                        )}
                         <span className="shrink-0 text-[10px] text-muted-foreground">
                           {formatStamp(voter.at)}
                         </span>

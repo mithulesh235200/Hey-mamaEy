@@ -804,6 +804,13 @@ export function MessageBubble({
     ) ?? [];
   const myVotes = currentUserId ? (latestVotes.get(currentUserId) ?? []) : [];
   const totalVoters = latestVotes.size;
+  // Quiz reveal: the right answer stays hidden until THIS viewer has voted
+  // (or the creator closed the poll) — everyone else's counts stay private
+  // too, so early voters can't spoil it by watching the percentages.
+  const quizIndex = poll?.quiz ? poll.correctIndex : null;
+  const quizRevealed = Boolean(
+    poll?.quiz && quizIndex !== null && (poll.closed || myVotes.length > 0),
+  );
 
   // View-once media renders as a sealed placeholder instead of the media:
   // one tap, one viewing, then the payload is erased (consume_view_once).
@@ -963,6 +970,9 @@ export function MessageBubble({
           {poll && (
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">{poll.question}</p>
+              {poll.quiz && (
+                <p className="text-[10px] font-medium opacity-70">🎯 Quiz — one right answer</p>
+              )}
               {poll.multiple && (
                 <p className="text-[10px] font-medium opacity-70">Multiple answers allowed</p>
               )}
@@ -981,6 +991,11 @@ export function MessageBubble({
                 const total = totalVoters;
                 const percent = total ? Math.round((count / total) * 100) : 0;
                 const picked = myVotes.includes(index);
+                // Quiz: no counts until this viewer has answered (or the
+                // poll is closed), so the bars can't give the answer away.
+                const isCorrect = quizRevealed && index === quizIndex;
+                const isWrongPick = quizRevealed && picked && index !== quizIndex;
+                const showCounts = !poll.quiz || quizRevealed;
                 return (
                   <button
                     key={`${index}-${option}`}
@@ -991,22 +1006,43 @@ export function MessageBubble({
                       onPollVote?.(message, index);
                     }}
                     aria-pressed={picked}
-                    className="relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-lg border border-border/70 px-3 text-left text-xs transition-colors hover:border-primary disabled:cursor-not-allowed disabled:hover:border-border/70"
+                    className={`relative flex min-h-10 w-full items-center justify-between overflow-hidden rounded-lg border px-3 text-left text-xs transition-colors disabled:cursor-not-allowed ${
+                      isCorrect
+                        ? "border-emerald-500/80 bg-emerald-500/10 hover:border-emerald-500"
+                        : isWrongPick
+                          ? "border-rose-500/80 bg-rose-500/10 hover:border-rose-500"
+                          : "border-border/70 hover:border-primary disabled:hover:border-border/70"
+                    }`}
                   >
-                    <span
-                      className="absolute inset-y-0 left-0 bg-primary/15"
-                      style={{ width: `${percent}%` }}
-                    />
+                    {showCounts && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-primary/15"
+                        style={{ width: `${percent}%` }}
+                      />
+                    )}
                     <span className="relative">
-                      {picked ? "✓ " : ""}
+                      {isCorrect ? "✅ " : isWrongPick ? "❌ " : picked ? "✓ " : ""}
                       {option}
                     </span>
                     <span className="relative tabular-nums">
-                      {count} · {percent}%
+                      {showCounts ? `${count} · ${percent}%` : ""}
                     </span>
                   </button>
                 );
               })}
+              {poll.quiz && quizRevealed && myVotes.length > 0 && (
+                <p
+                  className={`text-[10px] font-semibold ${
+                    quizIndex !== null && myVotes.includes(quizIndex)
+                      ? "text-emerald-500"
+                      : "text-rose-500"
+                  }`}
+                >
+                  {quizIndex !== null && myVotes.includes(quizIndex)
+                    ? "🎉 You got it right!"
+                    : "Not this time — the right answer is marked ✅ above"}
+                </p>
+              )}
               {/* Anonymous polls never offer the voter list — only counts. */}
               {onViewVotes && totalVoters > 0 && !poll.anonymous ? (
                 <button

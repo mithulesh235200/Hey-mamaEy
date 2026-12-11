@@ -157,6 +157,7 @@ import {
   POLL_MULTIPLE_MARKER,
   POLL_VOTE_PREFIX,
   parseVoteIndices,
+  quizMarker,
   readPoll,
 } from "@/lib/polls";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
@@ -605,6 +606,11 @@ export function ChatPanel({
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollMultiple, setPollMultiple] = useState(false);
   const [pollAnonymous, setPollAnonymous] = useState(false);
+  // Quiz mode: one right answer, revealed once the viewer has voted (or the
+  // poll closes). `pollCorrect` is the RAW pollOptions index — it is mapped
+  // to the sent option's rank at creation, since empty rows never ship.
+  const [pollQuiz, setPollQuiz] = useState(false);
+  const [pollCorrect, setPollCorrect] = useState<number | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -2144,10 +2150,27 @@ export function ChatPanel({
       return;
     }
 
+    // Quiz: the marked row must survive the empty-option filter above, so
+    // translate the raw index into the rank the sent poll will display.
+    let correctRank: number | null = null;
+    if (pollQuiz) {
+      const keptRanks: number[] = [];
+      pollOptions.forEach((opt, idx) => {
+        if (opt.trim()) keptRanks.push(idx);
+      });
+      const rank = pollCorrect === null ? -1 : keptRanks.indexOf(pollCorrect);
+      if (rank < 0) {
+        toast.error("Tap which option is the right answer");
+        return;
+      }
+      correctRank = rank;
+    }
+
     const pollText =
       `📊 **POLL: ${pollQuestion.trim()}**\n` +
       (pollMultiple ? `${POLL_MULTIPLE_MARKER}\n` : "") +
       (pollAnonymous ? `${POLL_ANONYMOUS_MARKER}\n` : "") +
+      (correctRank !== null ? `${quizMarker(correctRank)}\n` : "") +
       validOptions.map((opt, i) => `${i + 1}. ${opt.trim()}`).join("\n");
     const ok = await sendMessage({ spaceId: space.id, kind: "text", text: pollText });
     if (ok) {
@@ -2157,6 +2180,8 @@ export function ChatPanel({
       setPollOptions(["", ""]);
       setPollMultiple(false);
       setPollAnonymous(false);
+      setPollQuiz(false);
+      setPollCorrect(null);
       if (queued) {
         toast.info("Poll saved offline — will post on reconnect");
       } else {
@@ -4853,6 +4878,7 @@ export function ChatPanel({
           message={pollVotesFor}
           messages={messages}
           namesById={memberNamesById}
+          currentUserId={userId}
           onClose={() => setPollVotesFor(null)}
         />
       )}
@@ -5118,6 +5144,22 @@ export function ChatPanel({
               </p>
               {pollOptions.map((opt, i) => (
                 <div key={i} className="flex gap-2 items-center">
+                  {pollQuiz && (
+                    <button
+                      type="button"
+                      onClick={() => setPollCorrect(i)}
+                      aria-label={`Mark option ${i + 1} as the correct answer`}
+                      aria-pressed={pollCorrect === i}
+                      title="This is the right answer"
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold transition-colors ${
+                        pollCorrect === i
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-500"
+                      }`}
+                    >
+                      {pollCorrect === i ? "✓" : i + 1}
+                    </button>
+                  )}
                   <input
                     type="text"
                     value={opt}
@@ -5152,14 +5194,48 @@ export function ChatPanel({
               )}
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            {pollQuiz && (
+              <p className="text-[11px] font-medium text-emerald-500/90">
+                🎯 Tap the number beside the right answer — voters see ✅/❌ after they pick.
+              </p>
+            )}
+
+            <label
+              className={`flex items-center gap-2 text-xs ${
+                pollQuiz
+                  ? "cursor-not-allowed text-muted-foreground/50"
+                  : "cursor-pointer text-muted-foreground"
+              }`}
+            >
               <input
                 type="checkbox"
-                checked={pollMultiple}
+                checked={pollMultiple && !pollQuiz}
+                disabled={pollQuiz}
                 onChange={(e) => setPollMultiple(e.target.checked)}
                 className="size-4 accent-primary"
               />
-              Allow multiple answers
+              Allow multiple answers{pollQuiz ? " (off in quiz mode)" : ""}
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={pollQuiz}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setPollQuiz(on);
+                  // One right answer per person: force single-answer and
+                  // pre-mark the first row so Create Poll is never blocked.
+                  if (on) {
+                    setPollMultiple(false);
+                    setPollCorrect((current) => current ?? 0);
+                  } else {
+                    setPollCorrect(null);
+                  }
+                }}
+                className="size-4 accent-primary"
+              />
+              🎯 Quiz mode — one option is correct
             </label>
 
             <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
