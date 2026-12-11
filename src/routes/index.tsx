@@ -22,7 +22,8 @@ import {
   type Message,
 } from "@/lib/heymama";
 import { needsAppLock } from "@/lib/appLock";
-import { isHiddenByLock, useChatLock } from "@/lib/chatLock";
+import { isHiddenByLock, pendingLocks, useChatLock } from "@/lib/chatLock";
+import { orderChatList } from "@/lib/chatOrder";
 import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
@@ -186,6 +187,44 @@ function Index() {
   userIdRef.current = state.userId;
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Alt+↑ / Alt+↓ walks the chat list in the sidebar's own order (pinned →
+  // recent → rest), so desktop users can flip conversations mouse-free.
+  // Skipped while the caret sits in a field or any modal is open, so it
+  // never fights text editing, search results, or dialog navigation.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const current = stateRef.current;
+      const list = orderChatList(current.spaces, current, pendingLocks(chatLockState));
+      if (list.length === 0) return;
+      e.preventDefault();
+      const down = e.key === "ArrowDown";
+      const index = list.findIndex((s) => s.id === current.activeSpaceId);
+      // Nothing open yet: ↓ starts at the top, ↑ at the bottom. Both ends
+      // wrap around so the list loops like a ring.
+      const next =
+        index === -1
+          ? down
+            ? 0
+            : list.length - 1
+          : (((down ? index + 1 : index - 1) % list.length) + list.length) % list.length;
+      const space = list[next];
+      if (!space || space.id === current.activeSpaceId) return;
+      setActiveSpace(space.id);
+      // Mirror a list tap on mobile: leave the chat list so the opened chat
+      // is what's on screen (harmless on desktop, where this stays put).
+      setMobileOpen(false);
+      setMobileTab("spaces");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chatLockState]);
 
   // Background push notifications: native FCM flow, or silent Web Push
   // re-subscribe on web/PWA (no-op until the user enables them in Settings).

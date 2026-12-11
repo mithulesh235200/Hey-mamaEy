@@ -1530,6 +1530,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Volume 🔊", "Custom sound for this chat"],
                       ["Palette 🎨", "Custom bubble color"],
                       ["Pinned bar", "Tap a pinned message to jump to it"],
+                      ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
                     ],
                   },
                 ].map((section) => (

@@ -47,6 +47,7 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
+import { splitPinnedRecent } from "@/lib/chatOrder";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -326,18 +327,13 @@ export function Sidebar({
     0,
   );
   const pinnedSet = new Set(chatState.pinnedCodes);
-  const pinnedSpaces = visibleSpaces.filter((s) => pinnedSet.has(s.code));
-  const shownCodes = new Set(pinnedSpaces.map((s) => s.code));
-  const recentSpaces: Space[] = [];
-  for (const recent of chatState.recents) {
-    if (recentSpaces.length >= 5) break;
-    if (shownCodes.has(recent.code)) continue;
-    const match = visibleSpaces.find((s) => s.code === recent.code);
-    if (!match) continue;
-    recentSpaces.push(match);
-    shownCodes.add(match.code);
-  }
-  const otherSpaces = visibleSpaces.filter((s) => !shownCodes.has(s.code));
+  // Pin → recent → rest is chatOrder's job so the Alt+↑/↓ switcher walks
+  // the very same list this sidebar renders.
+  const {
+    pinned: pinnedSpaces,
+    recent: recentSpaces,
+    rest: otherSpaces,
+  } = splitPinnedRecent(visibleSpaces, chatState);
   // Pending locks that still belong to a room we actually have (codes can
   // go stale after leaving a Space).
   const spaceCodes = new Set(spaces.map((s) => s.code));
