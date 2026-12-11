@@ -5,6 +5,7 @@
 
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { removeContactPhoto } from "./contactPhotos";
 import type { Space } from "./heymama";
 
 export type Contact = {
@@ -223,6 +224,8 @@ export function addContact(
 export function removeContact(id: string): boolean {
   const key = normalizeContactId(id);
   if (!key || !contacts.some((c) => c.id === key)) return false;
+  // Their photo lives only in OUR view — drop it with them.
+  removeContactPhoto(key);
   set(contacts.filter((c) => c.id !== key));
   return true;
 }

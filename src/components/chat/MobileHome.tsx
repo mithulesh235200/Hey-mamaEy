@@ -49,6 +49,7 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions } from "@/lib/mentions";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
@@ -130,6 +131,9 @@ export function MobileHome({
     return () => window.clearInterval(id);
   }, []);
   const contacts = useContacts();
+  const photos = useContactPhotos();
+  // Avatar for the open chat-actions sheet, when it's a linked 1:1 room.
+  const sheetPhoto = sheetFor ? photoForSpace(sheetFor.code, contacts, photos) : null;
 
   // Chat Lock: rooms still awaiting a passcode this session never appear in
   // search or the list — only behind the "Locked chats" row.
@@ -330,6 +334,8 @@ export function MobileHome({
 
   const renderSpaceCard = (space: Space) => {
     const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
+    // Device-local photo for the friend linked to this room, if any.
+    const photo = photoForSpace(space.code, contacts, photos);
     // "@ You" tag: the newest message names you and it's still unread.
     const lastMsg = messages.filter((m) => m.spaceId === space.id).at(-1);
     const mentionsYou =
@@ -357,7 +363,11 @@ export function MobileHome({
         className={`mobile-space-card ${space.id === activeSpaceId ? "is-active" : ""}`}
       >
         <span className="mobile-space-avatar">
-          <Hash className="size-5" aria-hidden="true" />
+          {photo ? (
+            <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" />
+          ) : (
+            <Hash className="size-5" aria-hidden="true" />
+          )}
         </span>
         <span className="min-w-0 flex-1 text-left">
           <span className="flex min-w-0 items-center gap-2">
@@ -840,7 +850,15 @@ export function MobileHome({
           >
             <div className="mb-3 flex min-w-0 items-center gap-3">
               <span className="mobile-space-avatar">
-                <Hash className="size-5" aria-hidden="true" />
+                {sheetPhoto ? (
+                  <img
+                    src={sheetPhoto}
+                    alt=""
+                    className="size-full rounded-[inherit] object-cover"
+                  />
+                ) : (
+                  <Hash className="size-5" aria-hidden="true" />
+                )}
               </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{chatTitleFor(sheetFor, contacts)}</p>

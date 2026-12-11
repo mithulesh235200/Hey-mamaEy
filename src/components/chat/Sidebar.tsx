@@ -63,6 +63,7 @@ import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions } from "@/lib/mentions";
 import {
@@ -102,6 +103,7 @@ export function Sidebar({
   const chatState = useChatState();
   const drafts = useDrafts();
   const contacts = useContacts();
+  const photos = useContactPhotos();
   const [joinCode, setJoinCode] = useState("");
   const [joinPassword, setJoinPassword] = useState("");
   const [newName, setNewName] = useState("");
@@ -369,6 +371,8 @@ export function Sidebar({
     const muted = isChatMuted(chatState.mutedUntil, s.code);
     const markedUnread = chatState.unreadMarked.includes(s.code);
     const title = chatTitleFor(s, contacts);
+    // Device-local photo for the friend linked to this room, if any.
+    const photo = photoForSpace(s.code, contacts, photos);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
     // "@ You" tag: the newest message names you and it's still unread.
@@ -394,7 +398,11 @@ export function Sidebar({
           className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none"
         >
           <span className="side-chat-avatar">
-            <Hash className="size-5" />
+            {photo ? (
+              <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" />
+            ) : (
+              <Hash className="size-5" />
+            )}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center justify-between gap-1">

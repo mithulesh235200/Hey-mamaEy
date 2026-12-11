@@ -1599,6 +1599,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Palette 🎨", "Custom bubble color"],
                       ["Pinned bar", "Tap a pinned message to jump to it"],
                       ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
+                      ["Tap the avatar", "Set a photo for this friend"],
                     ],
                   },
                 ].map((section) => (

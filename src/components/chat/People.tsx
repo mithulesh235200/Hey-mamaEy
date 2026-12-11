@@ -30,6 +30,7 @@ import {
   useContacts,
   type Contact,
 } from "@/lib/contacts";
+import { useContactPhotos } from "@/lib/contactPhotos";
 import {
   refreshDmRequests,
   respondDmRequest,
@@ -101,6 +102,7 @@ function RenameEditor({
 
 export function People({ userId, variant, onDone }: PeopleProps) {
   const contacts = useContacts();
+  const photos = useContactPhotos();
   const dmRequests = useDmRequests();
   const [friendId, setFriendId] = useState("");
   const [nickname, setNickname] = useState("");
@@ -462,7 +464,15 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               {contacts.map((c) => (
                 <div key={c.id} className="mobile-space-card">
                   <span className="mobile-space-avatar">
-                    <MessageCircle className="size-5" aria-hidden="true" />
+                    {photos[c.id] ? (
+                      <img
+                        src={photos[c.id]}
+                        alt=""
+                        className="size-full rounded-[inherit] object-cover"
+                      />
+                    ) : (
+                      <MessageCircle className="size-5" aria-hidden="true" />
+                    )}
                   </span>
                   <span className="min-w-0 flex-1 text-left">
                     {renamingId === c.id ? (
@@ -688,6 +698,13 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                   disabled={actionBusy}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
                 >
+                  {photos[c.id] && (
+                    <img
+                      src={photos[c.id]}
+                      alt=""
+                      className="size-8 shrink-0 rounded-full object-cover"
+                    />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-foreground">
                       {c.nickname}
