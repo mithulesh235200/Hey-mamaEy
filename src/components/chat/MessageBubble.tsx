@@ -36,6 +36,7 @@ import {
   Video,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
@@ -504,6 +505,9 @@ export function MessageBubble({
   // ever releases (turning the setting off shows images right away), so a
   // photo already on screen never disappears mid-conversation.
   const [holdImage, setHoldImage] = useState(() => isDataSaverOn());
+  // A dead/expired video URL used to leave a black player that silently
+  // refused to play — flip to an honest "couldn't load" panel instead.
+  const [videoFailed, setVideoFailed] = useState(false);
   useEffect(() => {
     const sync = () => {
       if (!isDataSaverOn()) setHoldImage(false);
@@ -1224,9 +1228,11 @@ export function MessageBubble({
                     onClick={() => onOpenImage(message.dataUrl!)}
                     className="overflow-hidden rounded-xl focus:outline-none"
                   >
-                    <img
+                    <SafeImg
                       src={message.dataUrl}
                       alt={message.fileName || "Shared image"}
+                      label="Photo"
+                      hint="Check your connection, then use Save Photo below."
                       className="max-h-64 w-full object-cover transition-transform hover:scale-102"
                     />
                   </button>
@@ -1247,13 +1253,22 @@ export function MessageBubble({
 
           {message.kind === "video" && message.dataUrl && !message.viewOnce && (
             <div className="space-y-1">
-              <video
-                src={message.dataUrl}
-                controls
-                // Data saver: nothing downloads until play is pressed.
-                preload={isDataSaverOn() ? "none" : "metadata"}
-                className="max-h-64 w-full rounded-xl bg-black"
-              />
+              {videoFailed ? (
+                <MediaFallback
+                  label="Video"
+                  hint="Check your connection, then use Download Video below."
+                  className="max-h-64 w-full"
+                />
+              ) : (
+                <video
+                  src={message.dataUrl}
+                  controls
+                  // Data saver: nothing downloads until play is pressed.
+                  preload={isDataSaverOn() ? "none" : "metadata"}
+                  onError={() => setVideoFailed(true)}
+                  className="max-h-64 w-full rounded-xl bg-black"
+                />
+              )}
               <button
                 type="button"
                 onClick={() => void saveFile()}

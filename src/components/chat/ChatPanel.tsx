@@ -128,6 +128,7 @@ import {
   type ChatColorId,
 } from "@/lib/chatColors";
 import { MessageBubble } from "./MessageBubble";
+import { MediaFallback, SafeImg } from "./SafeImg";
 import { createP2PSender } from "@/lib/p2p-file";
 import {
   dataUrlMimeType,
@@ -406,6 +407,9 @@ export function ChatPanel({
   const [lightboxViewOnce, setLightboxViewOnce] = useState(false);
   // The lightbox also plays view-once videos (normal videos stay inline).
   const [lightboxIsVideo, setLightboxIsVideo] = useState(false);
+  // Set when the opened media's URL fails to load (expired Storage object,
+  // offline): the lightbox used to show a silent black box with no hint.
+  const [lightboxFailed, setLightboxFailed] = useState(false);
   const [activePhotoFilter, setActivePhotoFilter] = useState<PhotoFilter>("none");
   // Arms the NEXT photo/video send as view-once (cleared once it goes out).
   const [viewOnce, setViewOnce] = useState(false);
@@ -415,11 +419,15 @@ export function ChatPanel({
     setLightbox(url);
     setLightboxViewOnce(isViewOnce);
     setLightboxIsVideo(isVideo);
+    // Every opening starts clean — a previous dead URL must not paint this
+    // one as failed before it has even tried to load.
+    setLightboxFailed(false);
   };
   const closeLightbox = () => {
     setLightbox(null);
     setLightboxViewOnce(false);
     setLightboxIsVideo(false);
+    setLightboxFailed(false);
     setActivePhotoFilter("none");
   };
   const [recording, setRecording] = useState(false);
@@ -808,7 +816,12 @@ export function ChatPanel({
       return;
     }
     if (space?.id) {
-      localStorage.setItem(`heymamaey.pin.${space.id}`, newPinInput);
+      try {
+        localStorage.setItem(`heymamaey.pin.${space.id}`, newPinInput);
+      } catch {
+        toast.error("Couldn't save the PIN — device storage is unavailable");
+        return;
+      }
       setSpacePin(newPinInput);
       setIsLocked(false);
       setShowPinSetup(false);
@@ -858,7 +871,11 @@ export function ChatPanel({
   const makeWallpaperGlobal = () => {
     if (!space) return;
     setGlobalWallpaper(wallpaper);
-    localStorage.setItem("heymamaey.wallpaper", wallpaper);
+    try {
+      localStorage.setItem("heymamaey.wallpaper", wallpaper);
+    } catch {
+      /* storage blocked — the in-session default still applies */
+    }
     const next = { ...chatWallpapers };
     delete next[space.code];
     saveChatWallpapers(next);
@@ -2621,6 +2638,11 @@ export function ChatPanel({
         setRecordSecs((s) => s + 1);
       }, 1000);
     } catch {
+      // Permission denied / no mic: say why instead of silently opening
+      // the file picker as if nothing went wrong.
+      toast.info("Microphone unavailable", {
+        description: "Allow microphone access to record, or pick an audio file instead.",
+      });
       audioInputRef.current?.click();
     }
   };
@@ -4085,9 +4107,10 @@ export function ChatPanel({
                         }}
                         className="group relative overflow-hidden rounded-xl border border-border bg-secondary/50 p-1 hover:border-primary transition-all"
                       >
-                        <img
+                        <SafeImg
                           src={gif.url}
                           alt={gif.label}
+                          label="GIF"
                           className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
                         />
                         <span className="mt-0.5 block truncate text-[9px] font-semibold text-center">
@@ -4813,9 +4836,10 @@ export function ChatPanel({
                           aria-label={`Open ${m.fileName || "photo"} full size`}
                           className="block w-full cursor-pointer rounded-lg"
                         >
-                          <img
+                          <SafeImg
                             src={m.dataUrl}
                             alt={m.fileName || "Shared photo"}
+                            label="Photo"
                             className="h-28 w-full object-cover rounded-lg hover:opacity-90 transition-opacity"
                           />
                         </button>
@@ -5338,16 +5362,27 @@ export function ChatPanel({
             </button>
           </div>
           {lightboxIsVideo ? (
-            <video
-              src={lightbox}
-              controls
-              autoPlay
-              className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border bg-black"
-            />
+            lightboxFailed ? (
+              <MediaFallback
+                label="Video"
+                hint="Check your connection and try opening it again."
+                className="w-72 max-w-full"
+              />
+            ) : (
+              <video
+                src={lightbox}
+                controls
+                autoPlay
+                onError={() => setLightboxFailed(true)}
+                className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border bg-black"
+              />
+            )
           ) : (
-            <img
+            <SafeImg
               src={lightbox}
               alt="Full size attachment"
+              label="Photo"
+              hint="Check your connection and try opening it again."
               style={{ filter: getPhotoFilterStyle() }}
               className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border transition-all duration-200"
             />
