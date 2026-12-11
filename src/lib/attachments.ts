@@ -123,6 +123,66 @@ function sanitizeDownloadName(name: string, fallback: string): string {
   return clean.slice(0, 120) || fallback;
 }
 
+/**
+ * Canonical extension per MIME — only types we can name with confidence.
+ * Unknown MIMEs (application/octet-stream, office flavours we don't list)
+ * are deliberately absent: an unsure guess must never rename a file.
+ */
+const EXT_BY_MIME: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/heic": ".heic",
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "audio/wav": ".wav",
+  "audio/ogg": ".ogg",
+  "audio/webm": ".webm",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/json": ".json",
+  "application/msword": ".doc",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "text/html": ".html",
+  "text/markdown": ".md",
+};
+
+/** Spelling aliases so `.jpeg` never gets "corrected" to `.jpg`. */
+const EXT_ALIASES: Record<string, string> = { ".jpeg": ".jpg" };
+
+/**
+ * Make a download's name match the bytes actually being saved.
+ *
+ * The composer re-encodes large photos to JPEG while keeping the picked
+ * file's name, so `holiday.png` can arrive as JPEG bytes — and hand it to
+ * a strict viewer (or Windows) it opens blank. Names without any extension
+ * (`heymamaey-file-1712…`) save as extensionless files the OS can't open
+ * by double-click. Both are fixed from the MIME we already trust; an
+ * unknown MIME or matching extension leaves the name untouched.
+ */
+export function fixDownloadName(name: string, mime: string | null): string {
+  const clean = name || "";
+  const dot = clean.lastIndexOf(".");
+  const ext = dot > 0 ? clean.slice(dot).toLowerCase() : "";
+  const mimeKey = mime ? (mime.split(";")[0] ?? "").trim().toLowerCase() : "";
+  const wanted = mimeKey ? EXT_BY_MIME[mimeKey] : undefined;
+  if (!wanted) return clean; // unsure about the type — never rename
+  if (!ext) return clean + wanted; // extensionless → give it the right one
+  const normalized = EXT_ALIASES[ext] ?? ext;
+  return normalized === wanted ? clean : clean.slice(0, dot) + wanted;
+}
+
 /** Reported when a "successful" transfer actually carried no bytes. */
 const EMPTY_DOWNLOAD_ERROR =
   "That file came back with 0 bytes — it may not have finished uploading. Ask for it to be re-sent.";
@@ -223,7 +283,8 @@ export async function saveAttachmentToDevice(
       // Never report "Saved" for a zero-byte file — the user would only
       // discover the empty download later, with no clue why.
       if (blob.size === 0) return { ok: false, error: EMPTY_DOWNLOAD_ERROR };
-      triggerBlobDownload(blob, safeName);
+      const mime = dataUrlMimeType(url) || blob.type || null;
+      triggerBlobDownload(blob, fixDownloadName(safeName, mime));
       return { ok: true };
     }
 
@@ -231,7 +292,7 @@ export async function saveAttachmentToDevice(
     if (url.startsWith("blob:")) {
       const blob = await dataUrlToBlob(url);
       if (blob && blob.size > 0) {
-        triggerBlobDownload(blob, safeName);
+        triggerBlobDownload(blob, fixDownloadName(safeName, blob.type || null));
         return { ok: true };
       }
       // The blob died with the page/session that created it — there is
@@ -247,6 +308,14 @@ export async function saveAttachmentToDevice(
     // upload never finished — say so instead of writing an empty file.
     if (blob.size === 0) return { ok: false, error: EMPTY_DOWNLOAD_ERROR };
 
+    // The bytes decide the extension: a photo re-encoded to JPEG on the way
+    // in must not be saved under its old .png/.heic name, and a file with no
+    // extension at all needs one the OS can open.
+    const mime =
+      (res.headers.get("content-type") || blob.type || "").split(";")[0]?.trim().toLowerCase() ||
+      null;
+    const finalName = fixDownloadName(safeName, mime);
+
     // On phones only, prefer the system share sheet so the user can
     // explicitly "Save to Files / Photos". Desktop skips this entirely —
     // navigator.share on Windows opens a Share dialog (your screenshot)
@@ -257,7 +326,7 @@ export async function saveAttachmentToDevice(
           canShare?: (data: { files?: File[] }) => boolean;
           share?: (data: { files?: File[]; title?: string }) => Promise<void>;
         };
-        const file = new File([blob], safeName, {
+        const file = new File([blob], finalName, {
           type: blob.type || "application/octet-stream",
         });
         if (typeof nav.canShare === "function" && typeof nav.share === "function") {
@@ -279,7 +348,7 @@ export async function saveAttachmentToDevice(
       }
     }
 
-    triggerBlobDownload(blob, safeName);
+    triggerBlobDownload(blob, finalName);
     return { ok: true };
   } catch (err) {
     // The object itself is gone (pruned / expired): say so instead of

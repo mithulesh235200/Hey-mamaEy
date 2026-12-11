@@ -965,7 +965,9 @@ export function ChatPanel({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // Revoking immediately can cancel the download in some browsers — give
+    // it a moment to pick up the blob, matching triggerBlobDownload.
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     toast.success("Chat history exported!");
   };
 
@@ -986,8 +988,8 @@ export function ChatPanel({
       if (result.ok) {
         if (!result.shared) toast.success("Saved to your device!");
       } else {
-        toast.error("Couldn't save yet — file opened in a new tab", {
-          description: result.error || "Long-press / right-click the file and choose Save.",
+        toast.error("Couldn't save the file", {
+          description: result.error || "Try again — or long-press the file and choose Save.",
         });
       }
     } catch {
@@ -5208,34 +5210,45 @@ export function ChatPanel({
               </span>
             ) : (
               <>
-                <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
-                  <Sliders className="size-3.5 text-primary ml-1" />
-                  {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setActivePhotoFilter(f)}
-                      className={
-                        "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors " +
-                        (activePhotoFilter === f
-                          ? "bg-primary text-primary-foreground font-bold"
-                          : "text-muted-foreground hover:text-foreground")
-                      }
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
+                {!lightboxIsVideo && (
+                  <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
+                    <Sliders className="size-3.5 text-primary ml-1" />
+                    {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map(
+                      (f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setActivePhotoFilter(f)}
+                          className={
+                            "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize transition-colors " +
+                            (activePhotoFilter === f
+                              ? "bg-primary text-primary-foreground font-bold"
+                              : "text-muted-foreground hover:text-foreground")
+                          }
+                        >
+                          {f}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void handleSaveAttachment(lightbox, `heymamaey-photo-${Date.now()}.jpg`);
+                    // No guessed extension — the saver names the file from the
+                    // real MIME of the bytes, so a video never lands as .jpg.
+                    void handleSaveAttachment(
+                      lightbox,
+                      lightboxIsVideo
+                        ? `heymamaey-video-${Date.now()}`
+                        : `heymamaey-photo-${Date.now()}`,
+                    );
                   }}
                   className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
                 >
                   <Download className="size-4" />
-                  <span>Download Photo</span>
+                  <span>{lightboxIsVideo ? "Download Video" : "Download Photo"}</span>
                 </button>
               </>
             )}

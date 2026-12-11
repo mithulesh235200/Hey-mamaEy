@@ -44,6 +44,7 @@ export function P2PFileBubble({
     fileName,
   });
   const [savingBackup, setSavingBackup] = useState(false);
+  const [savingLocal, setSavingLocal] = useState(false);
   const extraSubRef = useRef<(() => void) | null>(null);
   const [acceptBusy, setAcceptBusy] = useState(false);
 
@@ -84,15 +85,24 @@ export function P2PFileBubble({
     }
   };
 
-  const handleDownload = () => {
-    if (!progress.blobUrl) return;
-    // blob: URLs are same-origin so the download attribute is honoured here.
-    const a = document.createElement("a");
-    a.href = progress.blobUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleDownload = async () => {
+    if (!progress.blobUrl || savingLocal) return;
+    setSavingLocal(true);
+    try {
+      // Same path as every other save in the app: the blob is same-origin so
+      // the browser honours the name, and the saver now also fixes the
+      // extension from the real MIME and refuses a 0-byte stub.
+      const result = await saveAttachmentToDevice(progress.blobUrl, fileName);
+      if (result.ok) {
+        if (!result.shared) toast.success("Saved to your device!");
+      } else {
+        toast.error("Couldn't save the file", {
+          description: result.error || "Try again once the transfer finishes.",
+        });
+      }
+    } finally {
+      setSavingLocal(false);
+    }
   };
 
   // Revoke object URLs on unmount / transfer switch to avoid blob memory leaks.
@@ -114,8 +124,8 @@ export function P2PFileBubble({
       if (result.ok) {
         if (!result.shared) toast.success("Saved to your device!");
       } else {
-        toast.error("Couldn't save yet — file opened in a new tab", {
-          description: result.error || "Long-press / right-click the file and choose Save.",
+        toast.error("Couldn't save the file", {
+          description: result.error || "Try again — or long-press the file and choose Save.",
         });
       }
     } finally {
@@ -210,11 +220,12 @@ export function P2PFileBubble({
         {!isSender && progress.status === "completed" && progress.blobUrl && (
           <button
             type="button"
-            onClick={handleDownload}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-emerald-950 shadow-md hover:bg-emerald-400 transition-all active:scale-[0.98]"
+            onClick={() => void handleDownload()}
+            disabled={savingLocal}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-emerald-950 shadow-md hover:bg-emerald-400 transition-all active:scale-[0.98] disabled:opacity-60"
           >
             <Download className="h-4 w-4" />
-            <span>Save P2P File to Device</span>
+            <span>{savingLocal ? "Saving…" : "Save P2P File to Device"}</span>
           </button>
         )}
 

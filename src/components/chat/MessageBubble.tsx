@@ -677,8 +677,8 @@ export function MessageBubble({
       if (result.ok) {
         if (!result.shared) toast.success("Saved to your device!");
       } else {
-        toast.error("Couldn't save yet — file opened in a new tab", {
-          description: result.error || "Long-press / right-click the file and choose Save.",
+        toast.error("Couldn't save the file", {
+          description: result.error || "Try again — or long-press the file and choose Save.",
         });
       }
     } finally {
