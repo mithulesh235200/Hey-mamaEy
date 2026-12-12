@@ -10,6 +10,7 @@ import { clearChatColors } from "./chatColors";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
 import { clearSelfSpace } from "./selfSpace";
+import { clearLiveShares } from "./liveLocation";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
 
@@ -3177,6 +3178,9 @@ function wipeStoredIdentity() {
     // The Note to self pointer names a space of THIS identity — a fresh
     // identity must start with no note space (the button makes a new one).
     clearSelfSpace();
+    // Live-location updates are signed by THIS identity's key — a fresh
+    // identity can never resume them.
+    clearLiveShares();
   } catch {
     /* ignore */
   }

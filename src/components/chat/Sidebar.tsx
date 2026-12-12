@@ -49,6 +49,7 @@ import {
 } from "@/lib/heymama";
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { splitPinnedRecent } from "@/lib/chatOrder";
+import { livePreviewLabel } from "@/lib/liveLocation";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -279,7 +280,7 @@ export function Sidebar({
     if (last.locked) return "🔒 Encrypted message";
     if (last.text?.startsWith("__enc1__.")) return "🔒 Encrypted message";
     if (last.kind === "text") return last.text ?? "";
-    if (last.kind === "location") return "📍 Location shared";
+    if (last.kind === "location") return livePreviewLabel(last) ?? "📍 Location shared";
     if (last.kind === "p2p_file") return "⚡ P2P file shared";
     return `${last.kind === "file" ? "Document" : last.kind} shared`;
   };

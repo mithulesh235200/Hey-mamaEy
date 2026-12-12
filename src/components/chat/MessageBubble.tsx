@@ -56,6 +56,12 @@ import { useContactPhotos } from "@/lib/contactPhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { isDataSaverOn } from "@/lib/dataSaver";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
+import {
+  formatClockTime,
+  formatLiveCountdown,
+  liveViewFor,
+  stopLiveShare,
+} from "@/lib/liveLocation";
 import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
@@ -510,6 +516,115 @@ function ContactCardRow({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The 📍 body of a location message: header label, coordinates, maps link —
+ * plus the live-sharing UI (pulsing countdown, Stop button) while the pin is
+ * still moving. Lives in its own component so the per-second ticker only runs
+ * for messages that can actually be live.
+ */
+function LocationBlock({
+  message,
+  mine,
+  latitude,
+  longitude,
+}: {
+  message: Message;
+  mine: boolean;
+  latitude: number;
+  longitude: number;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const [stopping, setStopping] = useState(false);
+  const live = liveViewFor(message, now);
+  const liveish = live !== null;
+
+  // Tick once a second only while the pin can be live — a plain one-shot
+  // location never pays for a timer.
+  useEffect(() => {
+    if (!liveish) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [liveish]);
+
+  const handleStop = () => {
+    if (stopping) return;
+    setStopping(true);
+    void stopLiveShare(message.id).then((ok) => {
+      setStopping(false);
+      if (!ok) {
+        toast.error("Couldn't stop live location", {
+          description: "Check your connection and try again.",
+        });
+      }
+    });
+  };
+
+  const headerLabel = live ? live.label : message.locationName || "Shared GPS Location";
+  // The status row shows while it moves; after a pause the sharer still gets
+  // it (with Stop) so they can freeze a pin whose ticker died with the tab.
+  const showRow = live !== null && (live.active || mine);
+
+  return (
+    <div className="space-y-2 py-0.5">
+      <div className="flex items-center gap-2 font-semibold text-xs">
+        <MapPin className={`size-4 ${mine ? "text-primary-foreground" : "text-destructive"}`} />
+        <span>{headerLabel}</span>
+      </div>
+      <p className="text-[0.625rem] opacity-85 font-mono">
+        {latitude.toFixed(5)}°, {longitude.toFixed(5)}°
+      </p>
+      <a
+        href={`https://www.google.com/maps?q=${latitude},${longitude}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 ${
+          mine ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground"
+        }`}
+      >
+        <ExternalLink className="size-3" /> Open in Google Maps
+      </a>
+      {showRow && live && (
+        <div
+          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+            live.active ? "border-red-500/40 bg-red-500/10" : "border-border bg-background/60"
+          }`}
+        >
+          <span
+            className={`flex min-w-0 items-center gap-1.5 text-[0.6875rem] font-semibold ${
+              live.active ? "text-red-500" : "text-muted-foreground"
+            }`}
+          >
+            {live.active && (
+              <span className="relative flex size-2 shrink-0" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex size-2 rounded-full bg-red-500" />
+              </span>
+            )}
+            <span className="truncate">
+              {live.active
+                ? live.endsAt !== null
+                  ? `Stops ${formatClockTime(live.endsAt)} · ${formatLiveCountdown(live.endsAt, now)}`
+                  : "Until you stop it"
+                : live.label}
+            </span>
+          </span>
+          {mine && (
+            <button
+              type="button"
+              onClick={handleStop}
+              disabled={stopping}
+              className="shrink-0 rounded-lg bg-red-500 px-2.5 py-1 text-[0.625rem] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              {stopping ? "Stopping…" : "Stop"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1503,27 +1618,12 @@ export function MessageBubble({
           )}
 
           {message.kind === "location" && message.latitude && message.longitude && (
-            <div className="space-y-2 py-0.5">
-              <div className="flex items-center gap-2 font-semibold text-xs">
-                <MapPin
-                  className={`size-4 ${mine ? "text-primary-foreground" : "text-destructive"}`}
-                />
-                <span>{message.locationName || "Shared GPS Location"}</span>
-              </div>
-              <p className="text-[0.625rem] opacity-85 font-mono">
-                {message.latitude.toFixed(5)}°, {message.longitude.toFixed(5)}°
-              </p>
-              <a
-                href={`https://www.google.com/maps?q=${message.latitude},${message.longitude}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 ${
-                  mine ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground"
-                }`}
-              >
-                <ExternalLink className="size-3" /> Open in Google Maps
-              </a>
-            </div>
+            <LocationBlock
+              message={message}
+              mine={mine}
+              latitude={message.latitude}
+              longitude={message.longitude}
+            />
           )}
 
           {reactionEntries.length > 0 && (

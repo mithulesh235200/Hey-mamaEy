@@ -1576,6 +1576,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["✏️ Doodle", "Draw and send a picture"],
                       ["Edit photo", "Draw on a photo before sending"],
                       ["Share contact", "Send a friend's card so others can add them"],
+                      ["📍 Share live location", "Your pin keeps moving until you stop it"],
                       ["Poll → 🎯 Quiz", "Mark the one right answer"],
                     ],
                   },

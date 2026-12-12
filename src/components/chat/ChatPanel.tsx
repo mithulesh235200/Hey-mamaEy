@@ -55,6 +55,7 @@ import {
   Unlock,
   KeyRound,
   MapPin,
+  Navigation,
   MessageSquare,
   Music,
   HardDrive,
@@ -177,6 +178,14 @@ import {
   parseFunResult,
 } from "@/lib/funCommands";
 import { cancelScheduled, scheduleMessage, useScheduled } from "@/lib/scheduled";
+import {
+  formatClockTime,
+  LIVE_DURATION_OPTIONS,
+  liveViewFor,
+  startLiveLocation,
+  stopLiveShare,
+  useLiveShares,
+} from "@/lib/liveLocation";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -849,6 +858,13 @@ export function ChatPanel({
   const [showPollModal, setShowPollModal] = useState(false);
   const [showDoodle, setShowDoodle] = useState(false);
   const [showShareContact, setShowShareContact] = useState(false);
+  // "Share live location": duration picker shown above the composer.
+  const [showLivePicker, setShowLivePicker] = useState(false);
+  // Live shares this device is responsible for updating (see liveLocation.ts).
+  const liveShares = useLiveShares();
+  useEffect(() => {
+    setShowLivePicker(false);
+  }, [space?.id]);
   // "Edit photo": object URL of the picture to annotate (picked from the
   // attach menu, or fetched out of the open lightbox).
   const [annotateSrc, setAnnotateSrc] = useState<string | null>(null);
@@ -1218,6 +1234,18 @@ export function ChatPanel({
       // Fun command chips export as their result, not the JSON marker.
       const funResult = parseFunResult(m.text);
       if (funResult) body = formatFunResult(funResult);
+      // Locations export as a readable name + coordinates, not the marker.
+      if (m.kind === "location") {
+        const view = liveViewFor(m, Date.now());
+        let name = m.locationName || "Shared GPS Location";
+        if (view) {
+          if (!view.active) name = view.label;
+          else if (view.endsAt !== null)
+            name = `Live location until ${formatClockTime(view.endsAt)}`;
+          else name = "Live location (until you stop)";
+        }
+        body = `📍 ${name} (${m.latitude?.toFixed(5) ?? "—"}, ${m.longitude?.toFixed(5) ?? "—"})`;
+      }
       // Thread replies carry a machine marker after the visible text.
       const threadAt = body.indexOf(THREAD_MARKER);
       if (threadAt >= 0) body = body.slice(0, threadAt);
@@ -3008,6 +3036,40 @@ export function ChatPanel({
     );
   };
 
+  const handleStartLiveLocation = (durationMs: number | null) => {
+    setShowLivePicker(false);
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    toast.info("Acquiring GPS location...");
+    const endsAt = durationMs === null ? null : Date.now() + durationMs;
+    void startLiveLocation(space.id, endsAt).then((result) => {
+      if (result.ok) {
+        toast.success("Live location started", {
+          description:
+            endsAt === null
+              ? "It keeps moving until you stop it."
+              : `It keeps moving until ${formatClockTime(endsAt)}.`,
+        });
+        return;
+      }
+      if (result.code === "denied") {
+        toast.error("Location permission denied", {
+          description: "Allow location for this app in system settings, then try again.",
+        });
+        return;
+      }
+      if (result.code === "unavailable") {
+        toast.error("Couldn't get your location", {
+          description: "Try again in a moment.",
+        });
+        return;
+      }
+      sendFailureToast();
+    });
+  };
+
   const playFX = (name: string) => {
     if (!soundEffectsEnabled || mutedSound) return;
     try {
@@ -4664,6 +4726,11 @@ export function ChatPanel({
                 icon: <MapPin className="size-4" />,
               },
               {
+                label: "Share live location",
+                action: () => setShowLivePicker(true),
+                icon: <Navigation className="size-4 text-red-400" />,
+              },
+              {
                 label: "Soundboard",
                 action: () => setShowSoundboard((value) => !value),
                 icon: <Music className="size-4" />,
@@ -4718,6 +4785,62 @@ export function ChatPanel({
             </button>
           </div>
         )}
+        {showLivePicker && (
+          <div className="mb-2 w-72 max-w-full rounded-2xl border border-border bg-card p-2 shadow-2xl">
+            <p className="px-1 pb-1.5 text-xs font-semibold text-foreground">Share live location</p>
+            <div className="flex flex-col gap-1">
+              {LIVE_DURATION_OPTIONS.map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  onClick={() => handleStartLiveLocation(option.ms)}
+                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-secondary"
+                >
+                  <Navigation className="size-4 shrink-0 text-red-400" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowLivePicker(false)}
+                className="rounded-xl px-2.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {liveShares
+          .filter((share) => share.spaceId === space.id)
+          .map((share) => (
+            <div
+              key={share.messageId}
+              className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-red-500"
+            >
+              <Navigation className="size-3.5 shrink-0 animate-pulse" aria-hidden="true" />
+              <span>
+                Live location on
+                {share.endsAt !== null ? ` · stops ${formatClockTime(share.endsAt)}` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void stopLiveShare(share.messageId).then((ok) => {
+                    if (!ok) {
+                      toast.error("Couldn't stop live location", {
+                        description: "Check your connection and try again.",
+                      });
+                    }
+                  });
+                }}
+                aria-label="Stop sharing live location"
+                title="Stop sharing live location"
+                className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-red-500/20"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          ))}
         {mentionQuery !== null && mentionMatches.length > 0 && (
           <div
             role="listbox"
@@ -4840,6 +4963,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Share Location" onClick={handleShareLocation}>
               <MapPin className="size-4 text-emerald-400" />
+            </IconBtn>
+            <IconBtn label="Share live location" onClick={() => setShowLivePicker(true)}>
+              <Navigation className="size-4 text-red-400" />
             </IconBtn>
             <IconBtn label="Soundboard FX" onClick={() => setShowSoundboard((v) => !v)}>
               <Music className="size-4 text-purple-400" />

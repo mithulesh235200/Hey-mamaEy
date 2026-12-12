@@ -51,6 +51,7 @@ import {
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
+import { livePreviewLabel } from "@/lib/liveLocation";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
@@ -283,7 +284,7 @@ export function MobileHome({
     const last = messages.filter((message) => message.spaceId === spaceId).at(-1);
     if (!last) return "No messages yet";
     if (last.kind === "text") return last.text || "Message";
-    if (last.kind === "location") return "📍 Location shared";
+    if (last.kind === "location") return livePreviewLabel(last) ?? "📍 Location shared";
     if (last.kind === "p2p_file")
       return `⚡ P2P: ${last.p2pFileName || last.fileName || "file shared"}`;
     return `${last.kind === "file" ? "Document" : last.kind} shared`;
