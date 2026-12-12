@@ -8,6 +8,7 @@ import {
   useState,
   type ClipboardEvent,
   type DragEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Capacitor } from "@capacitor/core";
 import { QRCodeSVG } from "qrcode.react";
@@ -434,11 +435,52 @@ export function ChatPanel({
   // Set when the opened media's URL fails to load (expired Storage object,
   // offline): the lightbox used to show a silent black box with no hint.
   const [lightboxFailed, setLightboxFailed] = useState(false);
+  // Photo zoom in the lightbox: 1 = fit, double-tap/pinch go up to 5, and a
+  // drag pans while zoomed. Videos never zoom (no handlers on that branch).
+  const [lightboxZoom, setLightboxZoom] = useState(1);
+  const [lightboxPan, setLightboxPan] = useState({ x: 0, y: 0 });
+  // While zoomed the filter/Edit/Download row steps aside so it can't block
+  // the picture; a single tap brings it back (the X never hides).
+  const [lightboxShowControls, setLightboxShowControls] = useState(true);
+  // True between pointerdown and the last pointerup: the transform stops
+  // animating so a pan/pinch tracks the finger instead of lagging behind.
+  const [lightboxGesturing, setLightboxGesturing] = useState(false);
+  const lightboxZoomRef = useRef<HTMLDivElement>(null);
+  // Live gesture bookkeeping (ref, not state: it changes many times per
+  // second and only the derived scale/pan need a render).
+  const zoomGestureRef = useRef({
+    pointers: new Map<number, { x: number; y: number }>(),
+    panStart: null as { x: number; y: number; panX: number; panY: number } | null,
+    pinchStart: null as {
+      dist: number;
+      midX: number;
+      midY: number;
+      scale: number;
+      panX: number;
+      panY: number;
+    } | null,
+    tapStart: null as { x: number; y: number; at: number } | null,
+  });
+  const lastTapRef = useRef(0);
   const [activePhotoFilter, setActivePhotoFilter] = useState<PhotoFilter>("none");
   // Arms the NEXT photo/video send as view-once (cleared once it goes out).
   const [viewOnce, setViewOnce] = useState(false);
   // One consume at a time, so a double tap can't race two open attempts.
   const [openingViewOnce, setOpeningViewOnce] = useState(false);
+  // Every open/close starts from fit: a zoomed previous photo must not
+  // carry its scale or pan into the next one.
+  const resetLightboxZoom = () => {
+    setLightboxZoom(1);
+    setLightboxPan({ x: 0, y: 0 });
+    setLightboxShowControls(true);
+    setLightboxGesturing(false);
+    const g = zoomGestureRef.current;
+    g.pointers.clear();
+    g.panStart = null;
+    g.pinchStart = null;
+    g.tapStart = null;
+    lastTapRef.current = 0;
+  };
   const openLightbox = (url: string, isViewOnce = false, isVideo = false) => {
     setLightbox(url);
     setLightboxViewOnce(isViewOnce);
@@ -446,6 +488,7 @@ export function ChatPanel({
     // Every opening starts clean — a previous dead URL must not paint this
     // one as failed before it has even tried to load.
     setLightboxFailed(false);
+    resetLightboxZoom();
   };
   const closeLightbox = () => {
     setLightbox(null);
@@ -453,6 +496,154 @@ export function ChatPanel({
     setLightboxIsVideo(false);
     setLightboxFailed(false);
     setActivePhotoFilter("none");
+    // Inlined (not a helper call): exhaustive-deps can only prove this
+    // function stable for the Escape effect when it captures nothing but
+    // setters and refs — a nested component-scope call breaks that proof.
+    setLightboxZoom(1);
+    setLightboxPan({ x: 0, y: 0 });
+    setLightboxShowControls(true);
+    setLightboxGesturing(false);
+    const g = zoomGestureRef.current;
+    g.pointers.clear();
+    g.panStart = null;
+    g.pinchStart = null;
+    g.tapStart = null;
+    lastTapRef.current = 0;
+  };
+
+  const ZOOM_MIN = 1;
+  const ZOOM_MAX = 5;
+
+  /** Keep the photo from being dragged completely off screen. */
+  const clampZoomPan = (x: number, y: number, scale: number) => {
+    const img = lightboxZoomRef.current?.querySelector("img");
+    // offsetWidth/Height are the UNSCALED layout size — the overflow at
+    // `scale` is exactly base × (scale − 1) / 2 on every side.
+    const maxX = Math.max(0, ((img?.offsetWidth ?? 0) * (scale - 1)) / 2);
+    const maxY = Math.max(0, ((img?.offsetHeight ?? 0) * (scale - 1)) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    };
+  };
+
+  const toggleLightboxZoom = () => {
+    if (lightboxZoom > 1) {
+      setLightboxZoom(1);
+      setLightboxPan({ x: 0, y: 0 });
+      setLightboxShowControls(true);
+    } else {
+      setLightboxZoom(2);
+      setLightboxPan({ x: 0, y: 0 });
+      setLightboxShowControls(false);
+    }
+  };
+
+  const onZoomPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = zoomGestureRef.current;
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture is a nicety — without it moves still bubble to us */
+    }
+    setLightboxGesturing(true);
+    if (g.pointers.size === 1) {
+      g.panStart = { x: e.clientX, y: e.clientY, panX: lightboxPan.x, panY: lightboxPan.y };
+      g.tapStart = { x: e.clientX, y: e.clientY, at: Date.now() };
+    } else if (g.pointers.size >= 2) {
+      // Second finger down: switch from pan/tap to pinch.
+      const pts = [...g.pointers.values()];
+      const a = pts[0];
+      const b = pts[1];
+      if (a && b) {
+        g.pinchStart = {
+          dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          midX: (a.x + b.x) / 2,
+          midY: (a.y + b.y) / 2,
+          scale: lightboxZoom,
+          panX: lightboxPan.x,
+          panY: lightboxPan.y,
+        };
+      }
+      g.panStart = null;
+      g.tapStart = null;
+      setLightboxShowControls(false);
+    }
+  };
+
+  const onZoomPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = zoomGestureRef.current;
+    if (!g.pointers.has(e.pointerId)) return;
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...g.pointers.values()];
+
+    const pinch = g.pinchStart;
+    if (pinch && pts.length >= 2) {
+      const a = pts[0];
+      const b = pts[1];
+      if (!a || !b) return;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (pinch.scale * dist) / pinch.dist));
+      setLightboxZoom(next);
+      setLightboxPan(
+        clampZoomPan(pinch.panX + (midX - pinch.midX), pinch.panY + (midY - pinch.midY), next),
+      );
+      return;
+    }
+
+    const pan = g.panStart;
+    if (pan && lightboxZoom > 1 && pts.length === 1) {
+      setLightboxShowControls(false);
+      setLightboxPan(
+        clampZoomPan(pan.panX + (e.clientX - pan.x), pan.panY + (e.clientY - pan.y), lightboxZoom),
+      );
+    }
+  };
+
+  const onZoomPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = zoomGestureRef.current;
+    const tap = g.tapStart;
+    g.pointers.delete(e.pointerId);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+    if (g.pointers.size > 0) {
+      // One finger left after a pinch: re-seed panning from its position.
+      if (g.pinchStart) {
+        const remaining = [...g.pointers.values()][0];
+        g.pinchStart = null;
+        g.tapStart = null;
+        g.panStart = remaining
+          ? { x: remaining.x, y: remaining.y, panX: lightboxPan.x, panY: lightboxPan.y }
+          : null;
+      }
+      return;
+    }
+    setLightboxGesturing(false);
+    g.panStart = null;
+    g.pinchStart = null;
+    g.tapStart = null;
+    // A quick, still tap: double-tap toggles zoom (touch AND mouse — one
+    // code path, so a dblclick can never fire the toggle a second time).
+    if (!tap) return;
+    const moved = Math.hypot(e.clientX - tap.x, e.clientY - tap.y);
+    if (moved > 12 || Date.now() - tap.at > 350) return;
+    if (lightboxZoom > 1) {
+      // Single tap while zoomed: bring the buttons back (or zoom out below).
+      setLightboxShowControls(true);
+    }
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      lastTapRef.current = 0;
+      toggleLightboxZoom();
+    } else {
+      lastTapRef.current = now;
+    }
   };
   const [recording, setRecording] = useState(false);
   // Voice typing: the mic button that writes your speech into the composer.
@@ -5539,70 +5730,71 @@ export function ChatPanel({
           }}
         >
           <div className="absolute right-5 top-5 flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center justify-end gap-2 overflow-x-auto">
-            {lightboxViewOnce ? (
-              // A view-once viewing is deliberately bare: no filters, no
-              // download — the one open IS the whole feature.
-              <span className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[0.6875rem] font-semibold text-foreground shadow-xl border border-border">
-                <EyeOff className="size-3.5 text-primary" />
-                View once · no download
-              </span>
-            ) : (
-              <>
-                {!lightboxIsVideo && (
-                  <>
-                    <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
-                      <Sliders className="size-3.5 text-primary ml-1" />
-                      {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map(
-                        (f) => (
-                          <button
-                            key={f}
-                            type="button"
-                            onClick={() => setActivePhotoFilter(f)}
-                            className={
-                              "rounded-full px-2 py-0.5 text-[0.625rem] font-medium capitalize transition-colors " +
-                              (activePhotoFilter === f
-                                ? "bg-primary text-primary-foreground font-bold"
-                                : "text-muted-foreground hover:text-foreground")
-                            }
-                          >
-                            {f}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void startAnnotateFromLightbox();
-                      }}
-                      className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
-                    >
-                      <Paintbrush className="size-4" />
-                      <span>Edit</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // No guessed extension — the saver names the file from the
-                    // real MIME of the bytes, so a video never lands as .jpg.
-                    void handleSaveAttachment(
-                      lightbox,
-                      lightboxIsVideo
-                        ? `heymamaey-video-${Date.now()}`
-                        : `heymamaey-photo-${Date.now()}`,
-                    );
-                  }}
-                  className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
-                >
-                  <Download className="size-4" />
-                  <span>{lightboxIsVideo ? "Download Video" : "Download Photo"}</span>
-                </button>
-              </>
-            )}
+            {(lightboxZoom === 1 || lightboxShowControls) &&
+              (lightboxViewOnce ? (
+                // A view-once viewing is deliberately bare: no filters, no
+                // download — the one open IS the whole feature.
+                <span className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-[0.6875rem] font-semibold text-foreground shadow-xl border border-border">
+                  <EyeOff className="size-3.5 text-primary" />
+                  View once · no download
+                </span>
+              ) : (
+                <>
+                  {!lightboxIsVideo && (
+                    <>
+                      <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
+                        <Sliders className="size-3.5 text-primary ml-1" />
+                        {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map(
+                          (f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() => setActivePhotoFilter(f)}
+                              className={
+                                "rounded-full px-2 py-0.5 text-[0.625rem] font-medium capitalize transition-colors " +
+                                (activePhotoFilter === f
+                                  ? "bg-primary text-primary-foreground font-bold"
+                                  : "text-muted-foreground hover:text-foreground")
+                              }
+                            >
+                              {f}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void startAnnotateFromLightbox();
+                        }}
+                        className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
+                      >
+                        <Paintbrush className="size-4" />
+                        <span>Edit</span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      // No guessed extension — the saver names the file from the
+                      // real MIME of the bytes, so a video never lands as .jpg.
+                      void handleSaveAttachment(
+                        lightbox,
+                        lightboxIsVideo
+                          ? `heymamaey-video-${Date.now()}`
+                          : `heymamaey-photo-${Date.now()}`,
+                      );
+                    }}
+                    className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
+                  >
+                    <Download className="size-4" />
+                    <span>{lightboxIsVideo ? "Download Video" : "Download Photo"}</span>
+                  </button>
+                </>
+              ))}
             <button
               type="button"
               aria-label="Close image"
@@ -5629,14 +5821,30 @@ export function ChatPanel({
               />
             )
           ) : (
-            <SafeImg
-              src={lightbox}
-              alt="Full size attachment"
-              label="Photo"
-              hint="Check your connection and try opening it again."
-              style={{ filter: getPhotoFilterStyle() }}
-              className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border transition-all duration-200"
-            />
+            <div
+              ref={lightboxZoomRef}
+              className="flex max-h-[85vh] max-w-full items-center justify-center"
+              style={{ touchAction: "none" }}
+              onPointerDown={onZoomPointerDown}
+              onPointerMove={onZoomPointerMove}
+              onPointerUp={onZoomPointerEnd}
+              onPointerCancel={onZoomPointerEnd}
+            >
+              <SafeImg
+                src={lightbox}
+                alt="Full size attachment"
+                label="Photo"
+                hint="Check your connection and try opening it again."
+                style={{
+                  filter: getPhotoFilterStyle(),
+                  transform: `translate3d(${lightboxPan.x}px, ${lightboxPan.y}px, 0) scale(${lightboxZoom})`,
+                  transition: lightboxGesturing ? "none" : "transform 0.18s ease",
+                  cursor: lightboxZoom > 1 ? "grab" : "zoom-in",
+                  userSelect: "none",
+                }}
+                className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl border border-border"
+              />
+            </div>
           )}
         </div>
       )}

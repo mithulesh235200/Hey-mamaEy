@@ -1585,6 +1585,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Swipe right", "Reply to it"],
                       ["Swipe left", "Select it"],
                       ["Double-tap", "React with ❤️"],
+                      ["Full-screen photo", "Double-tap to zoom, drag to pan"],
                       ["Right-click", "Copy, Reply, Select, Info…"],
                       ["Press and hold", "Same menu on touch screens"],
                       ["Long-press an emoji", "Pick a skin tone"],
