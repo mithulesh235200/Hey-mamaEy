@@ -25,6 +25,7 @@ import {
   Phone,
   Send,
   Share2,
+  Loader2,
   Square,
   UserPlus,
   AudioLines,
@@ -652,6 +653,20 @@ export function ChatPanel({
       lastTapRef.current = now;
     }
   };
+  // Single-flight text send: the ref trips synchronously (a second Enter in
+  // the SAME tick must be rejected before React re-renders) and the state
+  // drives the spinner on the send button.
+  const sendBusyRef = useRef(false);
+  const [sending, setSending] = useState(false);
+  // While a batch of attachments uploads: which file is going out now.
+  const [attachProgress, setAttachProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  // Re-entry guard for handleFiles — a second pick mid-upload would
+  // interleave the two batches.
+  const filesBusyRef = useRef(false);
   const [recording, setRecording] = useState(false);
   // Voice typing: the mic button that writes your speech into the composer.
   const [dictating, setDictating] = useState(false);
@@ -2350,64 +2365,76 @@ export function ChatPanel({
       toast.error("Read-only room", { description: "Only the host can post here." });
       return;
     }
-    if (presenceChannelRef.current) {
-      void presenceChannelRef.current.send({
-        type: "broadcast",
-        event: "typing-stop",
-        payload: { name: displayName.trim() || "Anonymous", userId },
-      });
-    }
+    // Single-flight: a second Enter (or send click) while the first send is
+    // still on the wire would duplicate the message. The ref trips
+    // synchronously — React state would still read stale in the same tick —
+    // and the state below drives the send button's spinner.
+    if (sendBusyRef.current) return;
+    sendBusyRef.current = true;
+    setSending(true);
+    try {
+      if (presenceChannelRef.current) {
+        void presenceChannelRef.current.send({
+          type: "broadcast",
+          event: "typing-stop",
+          payload: { name: displayName.trim() || "Anonymous", userId },
+        });
+      }
 
-    if (editing) {
-      // Preserve the original reply quote (Edit box shows body only). New
-      // replies keep their relation in the reply_to column, which a text edit
-      // doesn't touch — only legacy messages whose relation lives in the text
-      // marker need it re-emitted alongside the edited body.
-      const originalQuote =
-        editing.text?.startsWith(QUOTE_PREFIX) && editing.text.includes("\n")
-          ? editing.text.slice(0, editing.text.indexOf("\n"))
-          : null;
-      const bodyToSave = originalQuote ? `${originalQuote}\n${value}` : value;
-      const savedText =
-        editing.threadFromMarker && editing.threadParentId
-          ? `${bodyToSave}${THREAD_MARKER}${editing.threadParentId}`
-          : bodyToSave;
-      const updated = await editMessage(editing.id, space.id, savedText);
-      if (updated) {
+      if (editing) {
+        // Preserve the original reply quote (Edit box shows body only). New
+        // replies keep their relation in the reply_to column, which a text edit
+        // doesn't touch — only legacy messages whose relation lives in the text
+        // marker need it re-emitted alongside the edited body.
+        const originalQuote =
+          editing.text?.startsWith(QUOTE_PREFIX) && editing.text.includes("\n")
+            ? editing.text.slice(0, editing.text.indexOf("\n"))
+            : null;
+        const bodyToSave = originalQuote ? `${originalQuote}\n${value}` : value;
+        const savedText =
+          editing.threadFromMarker && editing.threadParentId
+            ? `${bodyToSave}${THREAD_MARKER}${editing.threadParentId}`
+            : bodyToSave;
+        const updated = await editMessage(editing.id, space.id, savedText);
+        if (updated) {
+          setText("");
+          setEditing(null);
+          setReplyTo(null);
+        } else {
+          toast.error("Message could not be edited");
+        }
+        return;
+      }
+      // The reply relation rides in the reply_to column — no more
+      // `> Replying to @...` prefix line in the text (legacy messages still
+      // render their old prefix through MessageBubble's quote fallback).
+      // Fun commands (/roll, /coin, /pick …) go out as a result chip; an
+      // invalid one ("/pick" alone) stays literal text instead of vanishing.
+      const funResult = parseFunCommandInput(value);
+      const ok = await sendMessage({
+        spaceId: space.id,
+        kind: "text",
+        text: funResult ? encodeFunResult(funResult) : value,
+        ...(replyTo && { replyToId: replyTo.id }),
+      });
+      if (ok) {
+        const queued = isOffline();
         setText("");
-        setEditing(null);
         setReplyTo(null);
+        if (queued) {
+          toast.info("Saved offline — will send when you reconnect");
+        } else {
+          playChime("send", mutedSound || !soundEffectsEnabled);
+          offerUndoSend(ok, space.id);
+        }
+      } else if (!isOffline()) {
+        sendFailureToast();
       } else {
-        toast.error("Message could not be edited");
+        toast.error("You're offline — message not sent");
       }
-      return;
-    }
-    // The reply relation rides in the reply_to column — no more
-    // `> Replying to @...` prefix line in the text (legacy messages still
-    // render their old prefix through MessageBubble's quote fallback).
-    // Fun commands (/roll, /coin, /pick …) go out as a result chip; an
-    // invalid one ("/pick" alone) stays literal text instead of vanishing.
-    const funResult = parseFunCommandInput(value);
-    const ok = await sendMessage({
-      spaceId: space.id,
-      kind: "text",
-      text: funResult ? encodeFunResult(funResult) : value,
-      ...(replyTo && { replyToId: replyTo.id }),
-    });
-    if (ok) {
-      const queued = isOffline();
-      setText("");
-      setReplyTo(null);
-      if (queued) {
-        toast.info("Saved offline — will send when you reconnect");
-      } else {
-        playChime("send", mutedSound || !soundEffectsEnabled);
-        offerUndoSend(ok, space.id);
-      }
-    } else if (!isOffline()) {
-      sendFailureToast();
-    } else {
-      toast.error("You're offline — message not sent");
+    } finally {
+      sendBusyRef.current = false;
+      setSending(false);
     }
   };
 
@@ -2467,12 +2494,42 @@ export function ChatPanel({
 
   const handleFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
+    // One batch at a time: a second pick mid-upload would interleave the
+    // two batches and scramble the progress chip below.
+    if (filesBusyRef.current) {
+      toast.info("Still sending the previous files…");
+      return;
+    }
+    filesBusyRef.current = true;
+    try {
+      await sendPickedFiles(files);
+    } finally {
+      filesBusyRef.current = false;
+      setAttachProgress(null);
+    }
+  };
+
+  /** The upload loop itself — wrapped by handleFiles' guard and progress. */
+  const sendPickedFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
     // View-once arms ONE gesture: snapshot it so a later attach in the same
     // batch can't silently reuse it. The visible toggle is only cleared once
     // a file actually goes out as view-once (arming then picking a document
     // must not silently disarm).
     let armViewOnce = viewOnce;
-    for (const file of Array.from(files)) {
+    let index = 0;
+    for (const file of list) {
+      index++;
+      // "Sending photo 2 of 5…" chip above the composer while this file goes.
+      setAttachProgress({
+        current: index,
+        total: list.length,
+        label: file.type.startsWith("image/")
+          ? "photo"
+          : file.type.startsWith("video/")
+            ? "video"
+            : "file",
+      });
       const rawName = file.name || `pasted-image-${Date.now()}.png`;
       // Safety gate FIRST: executables, scripts, HTML/SVG and content that
       // doesn't match its extension are refused with no inline fallback.
@@ -4518,6 +4575,15 @@ export function ChatPanel({
           </div>
         )}
 
+        {attachProgress && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+            <span className="truncate">
+              Sending {attachProgress.label} {attachProgress.current} of {attachProgress.total}…
+            </span>
+          </div>
+        )}
+
         {editing && (
           <div className="mb-2 flex items-center justify-between rounded-lg bg-secondary px-3 py-2 text-xs text-muted-foreground">
             <span>Editing message</span>
@@ -4987,10 +5053,10 @@ export function ChatPanel({
             type="button"
             onClick={() => void submitText()}
             aria-label="Send message"
-            disabled={readOnlyForMe}
+            disabled={readOnlyForMe || sending}
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40 md:size-11"
           >
-            <Send className="size-4" />
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </button>
         </div>
         <input
