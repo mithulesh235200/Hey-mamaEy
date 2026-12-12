@@ -24,6 +24,7 @@ import {
   Pencil,
   PenLine,
   Gamepad2,
+  Clapperboard,
   Phone,
   Send,
   Share2,
@@ -179,6 +180,7 @@ import {
   moveMessageText,
   readGame,
 } from "@/lib/games";
+import { findWatchUrl, readWatch, watchCardText, watchPreviewLabel } from "@/lib/watchTogether";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
 import { encodeContactCard, parseContactCard } from "@/lib/contactCards";
 import {
@@ -203,6 +205,7 @@ import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
 import { DrawTogetherModal } from "./DrawTogetherModal";
+import { WatchTogetherModal } from "./WatchTogetherModal";
 import { ShareContactModal } from "./ShareContactModal";
 import {
   fileToContactPhoto,
@@ -873,6 +876,8 @@ export function ChatPanel({
   const [showPollModal, setShowPollModal] = useState(false);
   const [showDoodle, setShowDoodle] = useState(false);
   const [showDrawTogether, setShowDrawTogether] = useState(false);
+  /** Video id of the watch-together card whose shared player is open. */
+  const [watchVideoId, setWatchVideoId] = useState<string | null>(null);
   const [showShareContact, setShowShareContact] = useState(false);
   // "Share live location": duration picker shown above the composer.
   const [showLivePicker, setShowLivePicker] = useState(false);
@@ -1022,7 +1027,7 @@ export function ChatPanel({
         const leaked =
           last.locked || last.text?.startsWith("__enc1__")
             ? ""
-            : (gamePreviewLabel(last.text) ?? last.text ?? "");
+            : (watchPreviewLabel(last.text) ?? gamePreviewLabel(last.text) ?? last.text ?? "");
         const preview = leaked || last.fileName || "Shared media";
         showDesktopNotification({
           title: `New message in ${lastTitle}`,
@@ -1259,6 +1264,9 @@ export function ChatPanel({
       // Game cards export as their title, not the marker header.
       const gameDef = readGame(m.text);
       if (gameDef) body = `🎮 ${gameDef.title} game`;
+      // Watch cards export as a readable line, not the marker header.
+      const watchDef = readWatch(m.text);
+      if (watchDef) body = `🎬 Watch together — ${watchDef.url}`;
       // Locations export as a readable name + coordinates, not the marker.
       if (m.kind === "location") {
         const view = liveViewFor(m, Date.now());
@@ -2368,6 +2376,44 @@ export function ChatPanel({
     }
     if (isOffline()) toast.info("Game saved offline — will post on reconnect");
     else toast.success("Tic-tac-toe started — waiting for someone to join");
+  };
+
+  /**
+   * Attach → "Watch together": turns the YouTube link in the composer into
+   * a card. Both sides tap ▶ on the card to open the synced player.
+   */
+  const handleStartWatch = async () => {
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    if (!space?.id) return;
+    const url = findWatchUrl(text);
+    if (!url) {
+      toast.error("Paste a YouTube link first", {
+        description: "Copy the link into the message box, then tap Watch together.",
+      });
+      return;
+    }
+    const ok = await sendMessage({ spaceId: space.id, kind: "text", text: watchCardText(url) });
+    if (!ok) {
+      toast.error("Couldn't start watching. Check your connection.");
+      return;
+    }
+    // The link became the card — clear the composer only when that was all
+    // it held, so any other half-typed text survives.
+    setText((value) => {
+      const rest = value.replace(url, "").trim();
+      return rest ? value.replace(url, "") : "";
+    });
+    if (isOffline()) toast.info("Watch card saved offline — will post on reconnect");
+    else toast.success("Watch together started — tap ▶ Watch on the card");
+  };
+
+  /** ▶ on a watch card: open the synced player for that card's video. */
+  const openWatchPlayer = (card: Message) => {
+    const parsed = readWatch(card.text);
+    if (parsed) setWatchVideoId(parsed.videoId);
   };
 
   // Call finished (reported by InAppCall, caller side, once per call): drop
@@ -4328,7 +4374,8 @@ export function ChatPanel({
             <span className="truncate text-muted-foreground">
               {pinnedMessage.viewOnce
                 ? `${viewOnceLabel(pinnedMessage)} · view once`
-                : (gamePreviewLabel(pinnedMessage.text) ??
+                : (watchPreviewLabel(pinnedMessage.text) ??
+                  gamePreviewLabel(pinnedMessage.text) ??
                   (pinnedMessage.text || pinnedMessage.fileName || "Media attachment"))}
             </span>
           </button>
@@ -4512,6 +4559,7 @@ export function ChatPanel({
                 currentUserId={userId}
                 onPollVote={handlePollVote}
                 onGameAction={handleGameAction}
+                onWatchTogether={openWatchPlayer}
                 onForward={onForward}
                 onOpenImage={openLightbox}
                 onOpenViewOnce={handleOpenViewOnce}
@@ -4859,6 +4907,11 @@ export function ChatPanel({
                 icon: <Gamepad2 className="size-4" />,
               },
               {
+                label: "Watch together",
+                action: () => void handleStartWatch(),
+                icon: <Clapperboard className="size-4" />,
+              },
+              {
                 label: "Edit photo",
                 action: () => editPhotoInputRef.current?.click(),
                 icon: <Paintbrush className="size-4" />,
@@ -5095,6 +5148,9 @@ export function ChatPanel({
             <IconBtn label="Play a game" onClick={() => void handleStartGame()}>
               <Gamepad2 className="size-4" />
             </IconBtn>
+            <IconBtn label="Watch together" onClick={() => void handleStartWatch()}>
+              <Clapperboard className="size-4" />
+            </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
             </IconBtn>
@@ -5205,7 +5261,8 @@ export function ChatPanel({
                       !m.text?.startsWith(POLL_VOTE_PREFIX) &&
                       !isGameControl(m.text) &&
                       !readPoll(m.text ?? "") &&
-                      !readGame(m.text ?? ""),
+                      !readGame(m.text ?? "") &&
+                      !readWatch(m.text ?? ""),
                   );
                 if (last) {
                   e.preventDefault();
@@ -5667,6 +5724,7 @@ export function ChatPanel({
                     currentUserId={userId}
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
+                    onWatchTogether={openWatchPlayer}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}
@@ -6041,6 +6099,14 @@ export function ChatPanel({
         />
       )}
 
+      {watchVideoId && (
+        <WatchTogetherModal
+          videoId={watchVideoId}
+          spaceCode={space.code}
+          onClose={() => setWatchVideoId(null)}
+        />
+      )}
+
       {annotateSrc && (
         <DoodleModal
           backgroundImage={annotateSrc}
@@ -6278,6 +6344,7 @@ export function ChatPanel({
                     currentUserId={userId}
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
+                    onWatchTogether={openWatchPlayer}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}

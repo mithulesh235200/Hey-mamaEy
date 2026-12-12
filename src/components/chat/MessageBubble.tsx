@@ -23,6 +23,7 @@ import {
   MoreVertical,
   Pencil,
   Pin,
+  Play,
   Heart,
   Smile,
   Star,
@@ -42,6 +43,7 @@ import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { deriveGame, gameScore, readGame } from "@/lib/games";
+import { readWatch, watchThumb } from "@/lib/watchTogether";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { formatFunResult, parseFunResult } from "@/lib/funCommands";
 import { parseContactCard, type ContactCard } from "@/lib/contactCards";
@@ -647,6 +649,7 @@ export function MessageBubble({
   allMessages = [],
   onPollVote,
   onGameAction,
+  onWatchTogether,
   currentUserId,
   onToggleReaction,
   selectMode,
@@ -688,6 +691,11 @@ export function MessageBubble({
    * poll vote. Absent in previews that don't offer interactions.
    */
   onGameAction?: (action: "join" | "move" | "rematch", card: Message, cell?: number) => void;
+  /**
+   * Watch-together card: opens the shared synced player for this card's
+   * video. Absent in previews that don't offer interactions.
+   */
+  onWatchTogether?: (card: Message) => void;
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
   /**
@@ -1071,6 +1079,9 @@ export function MessageBubble({
   const game = message.kind === "text" && message.text ? readGame(message.text) : null;
   const gameView = game ? deriveGame(message, allMessages) : null;
   const gameScoreView = gameView?.joiner ? gameScore(message, allMessages) : null;
+  // Watch-together card: the marker header carries the YouTube link, and the
+  // thumbnail comes straight from YouTube — no fetch, no server round-trip.
+  const watch = message.kind === "text" && message.text ? readWatch(message.text) : null;
   // Quiz reveal: the right answer stays hidden until THIS viewer has voted
   // (or the creator closed the poll) — everyone else's counts stay private
   // too, so early voters can't spoil it by watching the percentages.
@@ -1364,6 +1375,35 @@ export function MessageBubble({
               )}
             </div>
           )}
+          {watch && (
+            <div className="min-w-0 max-w-full space-y-2 break-words">
+              <p className="text-sm font-semibold">🎬 Watch together</p>
+              <div className="relative w-full max-w-56 overflow-hidden rounded-xl border border-border">
+                <SafeImg
+                  src={watchThumb(watch.videoId)}
+                  alt="Video thumbnail"
+                  label="Thumbnail"
+                  className="aspect-video w-full object-cover"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 flex items-center justify-center bg-black/30"
+                >
+                  <Play className="size-8 text-white" fill="currentColor" />
+                </span>
+              </div>
+              <p className="break-all text-[0.625rem] opacity-70">{watch.url}</p>
+              {onWatchTogether && (
+                <button
+                  type="button"
+                  onClick={() => onWatchTogether(message)}
+                  className="rounded-lg border border-primary bg-primary/10 px-3 py-1.5 text-[0.6875rem] font-semibold text-primary transition-colors hover:bg-primary/20"
+                >
+                  ▶ Watch together
+                </button>
+              )}
+            </div>
+          )}
           {game && gameView && (
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">🎮 {game.title}</p>
@@ -1461,7 +1501,7 @@ export function MessageBubble({
               )}
             </div>
           )}
-          {!poll && !game && message.kind === "text" && message.text && (
+          {!poll && !game && !watch && message.kind === "text" && message.text && (
             <div
               ref={bodyRef}
               className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
@@ -2159,9 +2199,9 @@ export function MessageBubble({
 
                   {mine && (
                     <>
-                      {/* Game cards stay immutable — editing the header
-                          would destroy the card for everyone. */}
-                      {message.kind === "text" && !game && (
+                      {/* Game and watch cards stay immutable — editing the
+                          header would destroy the card for everyone. */}
+                      {message.kind === "text" && !game && !watch && (
                         <button
                           type="button"
                           onClick={() => {

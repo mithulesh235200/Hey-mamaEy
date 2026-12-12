@@ -1576,6 +1576,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["✏️ Doodle", "Draw and send a picture"],
                       ["🖊️ Draw together", "Draw live — they see every stroke"],
                       ["🎮 Play a game", "Tic-tac-toe right in the chat"],
+                      ["🎬 Watch together", "Watch a YouTube video in sync"],
                       ["Edit photo", "Draw on a photo before sending"],
                       ["Share contact", "Send a friend's card so others can add them"],
                       ["📍 Share live location", "Your pin keeps moving until you stop it"],
