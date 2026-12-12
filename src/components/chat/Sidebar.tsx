@@ -50,6 +50,7 @@ import {
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { splitPinnedRecent } from "@/lib/chatOrder";
 import { livePreviewLabel } from "@/lib/liveLocation";
+import { gamePreviewLabel } from "@/lib/games";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -279,6 +280,8 @@ export function Sidebar({
     if (!last) return "No messages yet";
     if (last.locked) return "🔒 Encrypted message";
     if (last.text?.startsWith("__enc1__.")) return "🔒 Encrypted message";
+    const gameLabel = gamePreviewLabel(last.text);
+    if (gameLabel) return gameLabel;
     if (last.kind === "text") return last.text ?? "";
     if (last.kind === "location") return livePreviewLabel(last) ?? "📍 Location shared";
     if (last.kind === "p2p_file") return "⚡ P2P file shared";

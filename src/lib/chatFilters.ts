@@ -7,6 +7,7 @@
 // duress vault sweeps it with everything else).
 
 import type { Message, Space } from "./heymama";
+import { isGameControl } from "./games";
 
 export type ChatFilterId = "all" | "unread" | "photos" | "links";
 
@@ -80,7 +81,13 @@ export function buildFilterIndex(
   for (const m of messages) {
     if (isPhoto(m)) index.photos.add(m.spaceId);
     if (isLink(m)) index.links.add(m.spaceId);
-    if (m.authorId !== userId && m.createdAt > (readTimestamps[m.spaceId] ?? 0)) {
+    // Hidden game control messages (joins/moves) never count as unread —
+    // mirrors getUnreadCount's rule exactly.
+    if (
+      m.authorId !== userId &&
+      m.createdAt > (readTimestamps[m.spaceId] ?? 0) &&
+      !isGameControl(m.text)
+    ) {
       unreadCounts.set(m.spaceId, (unreadCounts.get(m.spaceId) ?? 0) + 1);
     }
   }

@@ -11,6 +11,7 @@ import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
+import { isGameControl } from "./games";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
 
@@ -3114,7 +3115,12 @@ export function getUnreadCount(
   if (!spaceId) return 0;
   const lastRead = readTimestamps[spaceId] || 0;
   const count = messages.filter(
-    (m) => m.spaceId === spaceId && m.authorId !== userId && m.createdAt > lastRead,
+    (m) =>
+      m.spaceId === spaceId &&
+      m.authorId !== userId &&
+      m.createdAt > lastRead &&
+      // Hidden game control messages (joins/moves) never flash the badge.
+      !isGameControl(m.text),
   ).length;
   if (count > 0) return count;
   // A manual "mark as unread" keeps the badge alive even when everything is

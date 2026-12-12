@@ -23,6 +23,7 @@ import {
   Paperclip,
   Pencil,
   PenLine,
+  Gamepad2,
   Phone,
   Send,
   Share2,
@@ -170,6 +171,14 @@ import {
   quizMarker,
   readPoll,
 } from "@/lib/polls";
+import {
+  gameCardText,
+  gamePreviewLabel,
+  isGameControl,
+  joinMessageText,
+  moveMessageText,
+  readGame,
+} from "@/lib/games";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
 import { encodeContactCard, parseContactCard } from "@/lib/contactCards";
 import {
@@ -987,7 +996,8 @@ export function ChatPanel({
       (message) =>
         !knownMessageIdsRef.current.has(message.id) &&
         message.authorId !== userId &&
-        !message.text?.startsWith(POLL_VOTE_PREFIX),
+        !message.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !isGameControl(message.text),
     );
     messages.forEach((message) => knownMessageIdsRef.current.add(message.id));
     if (knownMessageIdsRef.current.size > 1000) {
@@ -1009,7 +1019,10 @@ export function ChatPanel({
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.
         const lastTitle = lastSpace ? chatTitleFor(lastSpace, contacts) : chatTitle || "Space";
-        const leaked = last.locked || last.text?.startsWith("__enc1__") ? "" : (last.text ?? "");
+        const leaked =
+          last.locked || last.text?.startsWith("__enc1__")
+            ? ""
+            : (gamePreviewLabel(last.text) ?? last.text ?? "");
         const preview = leaked || last.fileName || "Shared media";
         showDesktopNotification({
           title: `New message in ${lastTitle}`,
@@ -1221,7 +1234,9 @@ export function ChatPanel({
   const exportChatHistory = () => {
     // Same messages the chat shows: hidden/deleted-for-me and auto-destructed
     // are already filtered upstream; poll-vote markers are internal only.
-    const exportable = messages.filter((m) => !m.text?.startsWith(POLL_VOTE_PREFIX));
+    const exportable = messages.filter(
+      (m) => !m.text?.startsWith(POLL_VOTE_PREFIX) && !isGameControl(m.text),
+    );
     if (exportable.length === 0) {
       toast.error("No chat history to export");
       return;
@@ -1241,6 +1256,9 @@ export function ChatPanel({
       // Fun command chips export as their result, not the JSON marker.
       const funResult = parseFunResult(m.text);
       if (funResult) body = formatFunResult(funResult);
+      // Game cards export as their title, not the marker header.
+      const gameDef = readGame(m.text);
+      if (gameDef) body = `🎮 ${gameDef.title} game`;
       // Locations export as a readable name + coordinates, not the marker.
       if (m.kind === "location") {
         const view = liveViewFor(m, Date.now());
@@ -1995,7 +2013,9 @@ export function ChatPanel({
           setNewCount(0);
           bottomRef.current?.scrollIntoView({ behavior: "smooth" });
         } else {
-          const incoming = added.filter((m) => !m.text?.startsWith(POLL_VOTE_PREFIX)).length;
+          const incoming = added.filter(
+            (m) => !m.text?.startsWith(POLL_VOTE_PREFIX) && !isGameControl(m.text),
+          ).length;
           if (incoming > 0) setNewCount((count) => count + incoming);
         }
       }
@@ -2048,6 +2068,7 @@ export function ChatPanel({
     () =>
       messages.filter((m) => {
         if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
+        if (isGameControl(m.text)) return false;
         if (!matchesSearchFilter(m, searchFilter)) return false;
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -2312,6 +2333,41 @@ export function ChatPanel({
       : [lines[0] ?? "", POLL_CLOSED_MARKER, ...lines.slice(1)];
     const ok = await editMessage(poll.id, poll.spaceId, next.join("\n"));
     if (!ok) toast.error("Could not update the poll. Check your connection.");
+  };
+
+  // Tic-tac-toe: the card is a marker message; joins and moves are hidden
+  // marker messages keyed by the card's id — the same trick poll votes use,
+  // so the normal message sync plays the whole game with zero server changes.
+  const handleGameAction = (action: "join" | "move" | "rematch", card: Message, cell?: number) => {
+    if (readOnlyForMe) return;
+    let text: string;
+    if (action === "join") {
+      text = joinMessageText(card.id);
+    } else if (action === "rematch") {
+      text = gameCardText();
+    } else {
+      if (typeof cell !== "number" || !Number.isInteger(cell) || cell < 0 || cell > 8) return;
+      text = moveMessageText(card.id, cell);
+    }
+    void sendMessage({ spaceId: card.spaceId, kind: "text", text }).then((sent) => {
+      if (!sent) toast.error("Your move could not be sent. Check your connection.");
+    });
+  };
+
+  /** Attach → "Play a game": drops a fresh Tic-tac-toe card into the chat. */
+  const handleStartGame = async () => {
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    if (!space?.id) return;
+    const ok = await sendMessage({ spaceId: space.id, kind: "text", text: gameCardText() });
+    if (!ok) {
+      toast.error("Couldn't start the game. Check your connection.");
+      return;
+    }
+    if (isOffline()) toast.info("Game saved offline — will post on reconnect");
+    else toast.success("Tic-tac-toe started — waiting for someone to join");
   };
 
   // Call finished (reported by InAppCall, caller side, once per call): drop
@@ -4272,7 +4328,8 @@ export function ChatPanel({
             <span className="truncate text-muted-foreground">
               {pinnedMessage.viewOnce
                 ? `${viewOnceLabel(pinnedMessage)} · view once`
-                : pinnedMessage.text || pinnedMessage.fileName || "Media attachment"}
+                : (gamePreviewLabel(pinnedMessage.text) ??
+                  (pinnedMessage.text || pinnedMessage.fileName || "Media attachment"))}
             </span>
           </button>
           <button
@@ -4454,6 +4511,7 @@ export function ChatPanel({
                 allMessages={messages}
                 currentUserId={userId}
                 onPollVote={handlePollVote}
+                onGameAction={handleGameAction}
                 onForward={onForward}
                 onOpenImage={openLightbox}
                 onOpenViewOnce={handleOpenViewOnce}
@@ -4796,6 +4854,11 @@ export function ChatPanel({
                 icon: <PenLine className="size-4" />,
               },
               {
+                label: "Play a game",
+                action: () => void handleStartGame(),
+                icon: <Gamepad2 className="size-4" />,
+              },
+              {
                 label: "Edit photo",
                 action: () => editPhotoInputRef.current?.click(),
                 icon: <Paintbrush className="size-4" />,
@@ -5029,6 +5092,9 @@ export function ChatPanel({
             <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
               <PenLine className="size-4" />
             </IconBtn>
+            <IconBtn label="Play a game" onClick={() => void handleStartGame()}>
+              <Gamepad2 className="size-4" />
+            </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
             </IconBtn>
@@ -5137,7 +5203,9 @@ export function ChatPanel({
                       Boolean(m.text?.trim()) &&
                       !m.queued &&
                       !m.text?.startsWith(POLL_VOTE_PREFIX) &&
-                      !readPoll(m.text ?? ""),
+                      !isGameControl(m.text) &&
+                      !readPoll(m.text ?? "") &&
+                      !readGame(m.text ?? ""),
                   );
                 if (last) {
                   e.preventDefault();
@@ -5598,6 +5666,7 @@ export function ChatPanel({
                     allMessages={messages}
                     currentUserId={userId}
                     onPollVote={handlePollVote}
+                    onGameAction={handleGameAction}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}
@@ -6208,6 +6277,7 @@ export function ChatPanel({
                     allMessages={messages}
                     currentUserId={userId}
                     onPollVote={handlePollVote}
+                    onGameAction={handleGameAction}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}

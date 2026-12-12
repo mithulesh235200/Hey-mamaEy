@@ -52,6 +52,7 @@ import {
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { livePreviewLabel } from "@/lib/liveLocation";
+import { gamePreviewLabel } from "@/lib/games";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
@@ -283,6 +284,8 @@ export function MobileHome({
   const lastMessage = (spaceId: string) => {
     const last = messages.filter((message) => message.spaceId === spaceId).at(-1);
     if (!last) return "No messages yet";
+    const gameLabel = gamePreviewLabel(last.text);
+    if (gameLabel) return gameLabel;
     if (last.kind === "text") return last.text || "Message";
     if (last.kind === "location") return livePreviewLabel(last) ?? "📍 Location shared";
     if (last.kind === "p2p_file")

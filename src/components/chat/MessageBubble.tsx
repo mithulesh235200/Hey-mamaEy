@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
+import { deriveGame, gameScore, readGame } from "@/lib/games";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { formatFunResult, parseFunResult } from "@/lib/funCommands";
 import { parseContactCard, type ContactCard } from "@/lib/contactCards";
@@ -645,6 +646,7 @@ export function MessageBubble({
   onOpenThread,
   allMessages = [],
   onPollVote,
+  onGameAction,
   currentUserId,
   onToggleReaction,
   selectMode,
@@ -680,6 +682,12 @@ export function MessageBubble({
   onOpenThread?: (m: Message) => void;
   allMessages?: Message[];
   onPollVote?: (poll: Message, option: number) => void;
+  /**
+   * Game card: "join" / "move" (with cell 0-8) / "rematch" — the parent
+   * sends the hidden marker message that drives the game, exactly like a
+   * poll vote. Absent in previews that don't offer interactions.
+   */
+  onGameAction?: (action: "join" | "move" | "rematch", card: Message, cell?: number) => void;
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
   /**
@@ -1056,6 +1064,13 @@ export function MessageBubble({
     ) ?? [];
   const myVotes = currentUserId ? (latestVotes.get(currentUserId) ?? []) : [];
   const totalVoters = latestVotes.size;
+
+  // Games mirror polls: the card parses from its text, and the whole state
+  // (opponent, board, turn, winner) is derived from the hidden join/move
+  // messages in allMessages — no extra stores, no server round-trips.
+  const game = message.kind === "text" && message.text ? readGame(message.text) : null;
+  const gameView = game ? deriveGame(message, allMessages) : null;
+  const gameScoreView = gameView?.joiner ? gameScore(message, allMessages) : null;
   // Quiz reveal: the right answer stays hidden until THIS viewer has voted
   // (or the creator closed the poll) — everyone else's counts stay private
   // too, so early voters can't spoil it by watching the percentages.
@@ -1349,7 +1364,104 @@ export function MessageBubble({
               )}
             </div>
           )}
-          {!poll && message.kind === "text" && message.text && (
+          {game && gameView && (
+            <div className="min-w-0 max-w-full space-y-2 break-words">
+              <p className="text-sm font-semibold">🎮 {game.title}</p>
+              {gameView.joiner === null ? (
+                <p className="text-[0.6875rem] font-medium opacity-70">
+                  Waiting for someone to join…
+                </p>
+              ) : gameView.winner ? (
+                <p className="text-[0.6875rem] font-semibold text-emerald-500">
+                  🎉{" "}
+                  {gameView.winner === currentUserId
+                    ? "You win!"
+                    : `${
+                        gameView.winner === gameView.creator
+                          ? gameView.creatorName
+                          : (gameView.joinerName ?? "Opponent")
+                      } wins!`}
+                </p>
+              ) : gameView.draw ? (
+                <p className="text-[0.6875rem] font-semibold opacity-80">Draw! 🤝</p>
+              ) : (
+                <p className="text-[0.6875rem] font-medium opacity-70">
+                  {gameView.turn === currentUserId
+                    ? "Your turn ✅"
+                    : `${
+                        gameView.turn === gameView.creator
+                          ? gameView.creatorName
+                          : (gameView.joinerName ?? "Opponent")
+                      }'s turn`}
+                </p>
+              )}
+
+              {gameView.joiner === null &&
+                currentUserId !== undefined &&
+                currentUserId !== gameView.creator &&
+                onGameAction && (
+                  <button
+                    type="button"
+                    onClick={() => onGameAction("join", message)}
+                    className="rounded-lg border border-primary bg-primary/10 px-3 py-1.5 text-[0.6875rem] font-semibold text-primary transition-colors hover:bg-primary/20"
+                  >
+                    🎮 Join game
+                  </button>
+                )}
+
+              {gameView.started && (
+                <div className="grid w-full max-w-44 grid-cols-3 gap-1.5">
+                  {gameView.board.map((owner, idx) => {
+                    const mark = owner === null ? null : owner === gameView.creator ? "✕" : "⭕";
+                    const winning = gameView.winLine?.includes(idx) ?? false;
+                    // `turn === currentUserId` already proves the viewer is
+                    // one of the two players — spectators get no playable cell.
+                    const playable =
+                      onGameAction !== undefined &&
+                      !gameView.over &&
+                      gameView.turn === currentUserId &&
+                      owner === null;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!playable}
+                        onClick={() => onGameAction?.("move", message, idx)}
+                        aria-label={mark ? `Cell ${idx + 1}: ${mark}` : `Cell ${idx + 1}: empty`}
+                        className={`flex aspect-square items-center justify-center rounded-lg border text-base font-bold transition-colors ${
+                          winning ? "border-emerald-500 bg-emerald-500/15" : "border-border/70"
+                        } ${playable ? "hover:border-primary hover:bg-primary/10" : ""}`}
+                      >
+                        {mark}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {gameView.over &&
+                gameView.joiner !== null &&
+                onGameAction &&
+                (currentUserId === gameView.creator || currentUserId === gameView.joiner) && (
+                  <button
+                    type="button"
+                    onClick={() => onGameAction("rematch", message)}
+                    className="rounded-lg border border-border px-3 py-1.5 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    🔄 Rematch
+                  </button>
+                )}
+
+              {gameScoreView && (
+                <p className="text-[0.625rem] opacity-70">
+                  Score: {gameView.creator === currentUserId ? "You" : gameView.creatorName}{" "}
+                  {gameScoreView[0]} – {gameScoreView[1]}{" "}
+                  {gameView.joiner === currentUserId ? "You" : (gameView.joinerName ?? "Opponent")}
+                </p>
+              )}
+            </div>
+          )}
+          {!poll && !game && message.kind === "text" && message.text && (
             <div
               ref={bodyRef}
               className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
@@ -2047,7 +2159,9 @@ export function MessageBubble({
 
                   {mine && (
                     <>
-                      {message.kind === "text" && (
+                      {/* Game cards stay immutable — editing the header
+                          would destroy the card for everyone. */}
+                      {message.kind === "text" && !game && (
                         <button
                           type="button"
                           onClick={() => {
