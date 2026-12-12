@@ -12,6 +12,7 @@ import {
   Check,
   CheckCheck,
   CircleCheck,
+  Contact,
   Copy,
   Download,
   EyeOff,
@@ -33,6 +34,7 @@ import {
   ListChecks,
   MessageSquare,
   Phone,
+  UserPlus,
   Video,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +42,16 @@ import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
+import { parseContactCard, type ContactCard } from "@/lib/contactCards";
+import {
+  addContact,
+  getContact,
+  normalizeContactId,
+  openDirectChat,
+  sendDmRequestPush,
+  useContacts,
+} from "@/lib/contacts";
+import { useContactPhotos } from "@/lib/contactPhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { isDataSaverOn } from "@/lib/dataSaver";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
@@ -380,6 +392,126 @@ function CodeSnippet({ codeText, mine }: { codeText: string; mine?: boolean }) {
 const SWIPE_AXIS = 10; // px of travel that decides horizontal vs vertical intent
 const SWIPE_TRIGGER = 64; // px of travel before a swipe fires on release
 const SWIPE_MAX = 110; // hard ceiling for the rubber-banded travel
+
+/**
+ * A shared contact renders as its own card (not a bubble): avatar, name and
+ * an Add friend button that runs the same flow as scanning their QR — save
+ * to People, let the server pair (or queue a request), push a notification.
+ * The hooks live HERE so the hundreds of ordinary bubbles never subscribe
+ * to the contacts/photos stores — only actual card messages mount this.
+ */
+function ContactCardRow({
+  card,
+  mine,
+  messageId,
+  currentUserId,
+}: {
+  card: ContactCard;
+  mine: boolean;
+  messageId: string;
+  currentUserId?: string | undefined;
+}) {
+  const contacts = useContacts();
+  const photos = useContactPhotos();
+  const [busy, setBusy] = useState(false);
+
+  const id = normalizeContactId(card.userId) || card.userId;
+  const local = contacts.find((c) => c.id === id) ?? null;
+  const name = (local?.nickname || card.name || "A friend").slice(0, 60);
+  const photo = photos[id] ?? null;
+  const isYou = !!currentUserId && normalizeContactId(currentUserId) === id;
+  const firstLetter = name.trim().charAt(0).toUpperCase() || "?";
+
+  const addFriend = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Same path as scanning their QR code: add to our People first, then
+      // the server pairs the two identities or queues a request for them.
+      const added = addContact(id, name, currentUserId);
+      if (!added.ok && !getContact(id)) {
+        toast.error(added.error ?? "Couldn't add this friend.");
+        return;
+      }
+      const result = await openDirectChat(id);
+      if (result?.status === "requested") {
+        void sendDmRequestPush(id).catch(() => undefined);
+        toast.success("Request sent", {
+          description: "They'll review it under People → Requests.",
+        });
+      } else if (result?.status === "open") {
+        toast.success("You're already friends", {
+          description: "Open People to start chatting.",
+        });
+      } else {
+        toast.success(`Added ${name}`, {
+          description: "Find them under People — tap Chat to start.",
+        });
+      }
+    } catch {
+      toast.error("Couldn't add this friend", {
+        description: "Try again, or add them from People.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      data-message-id={messageId}
+      className={`message-row group relative flex w-full py-0.5 ${mine ? "justify-end" : "justify-start"}`}
+    >
+      <div className="w-full max-w-[19rem] rounded-2xl border border-border bg-card p-3 shadow-sm">
+        <div className="flex items-center gap-3">
+          {photo ? (
+            <img
+              src={photo}
+              alt=""
+              className="size-11 shrink-0 rounded-full object-cover"
+              aria-hidden="true"
+            />
+          ) : (
+            <span
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary"
+              aria-hidden="true"
+            >
+              {firstLetter}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">{name}</p>
+            <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground">
+              Contact card
+            </p>
+          </div>
+          <Contact className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </div>
+        <div className="mt-2.5 flex justify-end border-t border-border pt-2">
+          {isYou ? (
+            <span className="text-[0.6875rem] font-semibold text-muted-foreground">
+              This is your card
+            </span>
+          ) : local ? (
+            <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-emerald-500">
+              <Check className="size-3.5" aria-hidden="true" /> Already friends
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void addFriend()}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[0.6875rem] font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              <UserPlus className="size-3.5" aria-hidden="true" />
+              {busy ? "Adding…" : "Add friend"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function MessageBubble({
   message,
@@ -890,6 +1022,20 @@ export function MessageBubble({
           {formatCallLog(callLog)}
         </span>
       </div>
+    );
+  }
+
+  // Shared contact: a tappable card with an Add friend button instead of a
+  // bubble — no swipe, no reactions, no menu (same as call rows).
+  const contactCard = message.kind === "text" ? parseContactCard(message.text) : null;
+  if (contactCard) {
+    return (
+      <ContactCardRow
+        card={contactCard}
+        mine={mine}
+        messageId={message.id}
+        currentUserId={currentUserId}
+      />
     );
   }
 

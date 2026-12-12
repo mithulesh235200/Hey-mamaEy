@@ -25,6 +25,7 @@ import {
   Send,
   Share2,
   Square,
+  UserPlus,
   AudioLines,
   Video,
   X,
@@ -165,12 +166,14 @@ import {
   readPoll,
 } from "@/lib/polls";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
+import { encodeContactCard, parseContactCard } from "@/lib/contactCards";
 import { cancelScheduled, scheduleMessage, useScheduled } from "@/lib/scheduled";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
+import { ShareContactModal } from "./ShareContactModal";
 import {
   fileToContactPhoto,
   removeContactPhoto,
@@ -632,6 +635,7 @@ export function ChatPanel({
   // Poll creation modal state
   const [showPollModal, setShowPollModal] = useState(false);
   const [showDoodle, setShowDoodle] = useState(false);
+  const [showShareContact, setShowShareContact] = useState(false);
   // "Edit photo": object URL of the picture to annotate (picked from the
   // attach menu, or fetched out of the open lightbox).
   const [annotateSrc, setAnnotateSrc] = useState<string | null>(null);
@@ -995,6 +999,9 @@ export function ChatPanel({
       // Call rows export as their human label, not the marker text.
       const callLog = parseCallLog(m.text);
       if (callLog) body = formatCallLog(callLog);
+      // Contact cards export as a readable line, not the marker payload.
+      const contactCard = parseContactCard(m.text);
+      if (contactCard) body = `Contact card: ${contactCard.name}`;
       // Thread replies carry a machine marker after the visible text.
       const threadAt = body.indexOf(THREAD_MARKER);
       if (threadAt >= 0) body = body.slice(0, threadAt);
@@ -1805,7 +1812,7 @@ export function ChatPanel({
   // Call-log rows render as centered system rows (no tap target), so they
   // are never part of the selection.
   const selectableMessages = useMemo(
-    () => filteredMessages.filter((m) => !parseCallLog(m.text)),
+    () => filteredMessages.filter((m) => !parseCallLog(m.text) && !parseContactCard(m.text)),
     [filteredMessages],
   );
   const allVisibleSelected =
@@ -4393,6 +4400,11 @@ export function ChatPanel({
                 action: () => editPhotoInputRef.current?.click(),
                 icon: <Paintbrush className="size-4" />,
               },
+              {
+                label: "Share contact",
+                action: () => setShowShareContact(true),
+                icon: <UserPlus className="size-4" />,
+              },
             ].map((item) => (
               <button
                 key={item.label}
@@ -4557,6 +4569,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
+            </IconBtn>
+            <IconBtn label="Share contact" onClick={() => setShowShareContact(true)}>
+              <UserPlus className="size-4" />
             </IconBtn>
           </div>
           <button
@@ -5492,6 +5507,26 @@ export function ChatPanel({
             closeAnnotate();
             void handleFiles([file]).catch(() => undefined);
           }}
+        />
+      )}
+
+      {showShareContact && (
+        <ShareContactModal
+          contacts={contacts}
+          photos={photos}
+          myUserId={userId}
+          myName={myName}
+          onShare={(card) => {
+            // The card is an ordinary text message with a hidden marker —
+            // MessageBubble turns it into the tappable Add friend card.
+            setShowShareContact(false);
+            void sendMessage({ spaceId: space.id, kind: "text", text: encodeContactCard(card) })
+              .then((ok) => {
+                if (!ok && !isOffline()) sendFailureToast();
+              })
+              .catch(() => sendFailureToast());
+          }}
+          onClose={() => setShowShareContact(false)}
         />
       )}
 
