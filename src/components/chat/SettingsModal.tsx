@@ -1571,6 +1571,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Drop files on the window", "Attaches them right away"],
                       ["🎤 Captions", "Type by speaking (voice typing)"],
                       ["Clock", "Schedule a message for later"],
+                      ["✏️ Doodle", "Draw and send a picture"],
+                      ["Edit photo", "Draw on a photo before sending"],
                       ["Poll → 🎯 Quiz", "Mark the one right answer"],
                     ],
                   },

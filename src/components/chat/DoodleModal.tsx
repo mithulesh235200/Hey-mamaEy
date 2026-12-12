@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Eraser, Pencil, Send, Trash2, Undo2, X } from "lucide-react";
+import { Eraser, Paintbrush, Pencil, Send, Trash2, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 
 /** One drawn stroke: colour, width in canvas px, and the points along it. */
@@ -7,6 +7,8 @@ interface Stroke {
   color: string;
   size: number;
   points: { x: number; y: number }[];
+  /** Eraser strokes restore the background instead of laying down colour. */
+  erase: boolean;
 }
 
 const COLORS = [
@@ -28,15 +30,22 @@ const BRUSHES = [
   { label: "Thick", size: 18 },
 ];
 
-/** Logical canvas resolution — CSS scales it to fit the modal. */
+/** Logical canvas resolution for a blank sheet — CSS scales it to fit. */
 const CANVAS_SIZE = 900;
+/** Photos are capped here so the export stays a sane size. */
+const MAX_PHOTO_SIDE = 1600;
 
 /** Draw one stroke (a single point becomes a dot). */
-function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
+function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  eraseStyle: string | CanvasPattern,
+) {
   const first = stroke.points[0];
   if (!first) return;
-  ctx.strokeStyle = stroke.color;
-  ctx.fillStyle = stroke.color;
+  const style = stroke.erase ? eraseStyle : stroke.color;
+  ctx.strokeStyle = style;
+  ctx.fillStyle = style;
   ctx.lineWidth = stroke.size;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -55,40 +64,115 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
 interface DoodleModalProps {
   onClose: () => void;
   onSend: (file: File) => void;
+  /** Open on top of this image ("Edit photo") instead of a blank sheet. */
+  backgroundImage?: string | undefined;
 }
 
-export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
+export function DoodleModal({ onClose, onSend, backgroundImage }: DoodleModalProps) {
+  const isEdit = backgroundImage !== undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Pristine copy of the background — the eraser paints it back and Clear
+   *  redraws from it, so the photo always survives underneath. */
+  const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const patternRef = useRef<CanvasPattern | null>(null);
   const strokesRef = useRef<Stroke[]>([]);
   const currentRef = useRef<Stroke | null>(null);
+  // The load effect must not re-run when the parent re-renders: hold the
+  // latest onClose in a ref instead of listing it as a dependency.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [color, setColor] = useState(COLORS[0] ?? "#111827");
   const [brushSize, setBrushSize] = useState(9);
   const [eraser, setEraser] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  // Drawing is blocked until the background (if any) has landed on canvas.
+  const [ready, setReady] = useState(!backgroundImage);
 
-  // Opaque white sheet: doodles always send with a background, so they read
-  // on any wallpaper and in the media gallery.
+  // Background: an opaque white sheet for a doodle, the photo itself when
+  // editing. Editing decodes the image into an offscreen copy first, then
+  // resizes the visible canvas to the photo's (capped) aspect and paints it.
+  useEffect(() => {
+    if (!backgroundImage) {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const off = document.createElement("canvas");
+      if (!w || !h) {
+        onCloseRef.current();
+        return;
+      }
+      const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(w, h));
+      off.width = Math.max(1, Math.round(w * scale));
+      off.height = Math.max(1, Math.round(h * scale));
+      const offCtx = off.getContext("2d");
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!offCtx || !canvas || !ctx) {
+        onCloseRef.current();
+        return;
+      }
+      offCtx.drawImage(img, 0, 0, off.width, off.height);
+      bgCanvasRef.current = off;
+      // Imperative resize: React never rewrites width/height (the JSX props
+      // stay CANVAS_SIZE), and setting them clears the canvas for a clean
+      // paint of the photo.
+      canvas.width = off.width;
+      canvas.height = off.height;
+      ctx.drawImage(off, 0, 0);
+      setReady(true);
+    };
+    img.onerror = () => {
+      if (cancelled) return;
+      toast.error("Couldn't open this photo", {
+        description: "It may be in a format this browser can't read.",
+      });
+      onCloseRef.current();
+    };
+    img.src = backgroundImage;
+    return () => {
+      cancelled = true;
+    };
+  }, [backgroundImage]);
+
   const paintBackground = () => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const off = bgCanvasRef.current;
+    if (off) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
   };
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }, []);
+  /** Eraser style: the background photo as a pattern (aligned to canvas
+   *  coords), or plain white on a blank sheet. */
+  const eraseStyleFor = (ctx: CanvasRenderingContext2D): string | CanvasPattern => {
+    const off = bgCanvasRef.current;
+    if (!off) return "#ffffff";
+    if (!patternRef.current) patternRef.current = ctx.createPattern(off, "no-repeat");
+    return patternRef.current ?? "#ffffff";
+  };
 
   const redraw = () => {
     paintBackground();
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
-    for (const stroke of strokesRef.current) drawStroke(ctx, stroke);
+    const eraseStyle = eraseStyleFor(ctx);
+    for (const stroke of strokesRef.current) drawStroke(ctx, stroke, eraseStyle);
   };
 
   const toCanvasPoint = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -103,6 +187,7 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!ready) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     const point = toCanvasPoint(e);
@@ -110,15 +195,17 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
     canvas.setPointerCapture(e.pointerId);
     const stroke: Stroke = {
       color: eraser ? "#ffffff" : color,
-      // The eraser is just a fat white brush — same pipeline, no extra mode.
+      // The eraser is a fat brush that paints the background back.
       size: eraser ? brushSize * 2.5 : brushSize,
       points: [point],
+      erase: eraser,
     };
     currentRef.current = stroke;
-    drawStroke(ctx, stroke);
+    drawStroke(ctx, stroke, eraseStyleFor(ctx));
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!ready) return;
     const stroke = currentRef.current;
     const ctx = canvasRef.current?.getContext("2d");
     const point = toCanvasPoint(e);
@@ -127,7 +214,7 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
     stroke.points.push(point);
     if (!prev) return;
     // Draw only the newest segment — the whole stroke is redrawn on undo.
-    ctx.strokeStyle = stroke.color;
+    ctx.strokeStyle = stroke.erase ? eraseStyleFor(ctx) : stroke.color;
     ctx.lineWidth = stroke.size;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -161,21 +248,33 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
 
   const send = () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !ready) return;
     if (strokesRef.current.length === 0) {
-      toast.error("Nothing to send", { description: "Draw something first." });
+      toast.error(isEdit ? "Draw on the photo first" : "Nothing to send", {
+        description: isEdit
+          ? "Add a mark, then send — or Clear to start over."
+          : "Draw something first.",
+      });
       return;
     }
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        toast.error("Couldn't create the image", {
-          description: "Try drawing again and sending once more.",
-        });
-        return;
-      }
-      // A normal PNG File — it rides the exact same upload path as a photo.
-      onSend(new File([blob], `doodle-${Date.now()}.png`, { type: "image/png" }));
-    }, "image/png");
+    // Photos export as JPEG (small); the blank sheet stays PNG so doodle
+    // lines keep their crisp edges.
+    const mime = isEdit ? "image/jpeg" : "image/png";
+    const fileName = isEdit ? `edit-${Date.now()}.jpg` : `doodle-${Date.now()}.png`;
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          toast.error("Couldn't create the image", {
+            description: "Try again — or pick a different photo.",
+          });
+          return;
+        }
+        // A normal image File — it rides the exact same upload path as a photo.
+        onSend(new File([blob], fileName, { type: mime }));
+      },
+      mime,
+      isEdit ? 0.85 : undefined,
+    );
   };
 
   return (
@@ -183,13 +282,17 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
       <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-2xl border border-border bg-card p-4 shadow-2xl">
         <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <Pencil className="size-5 text-primary" />
-            <h3 className="text-sm font-bold">Doodle</h3>
+            {isEdit ? (
+              <Paintbrush className="size-5 text-primary" />
+            ) : (
+              <Pencil className="size-5 text-primary" />
+            )}
+            <h3 className="text-sm font-bold">{isEdit ? "Edit photo" : "Doodle"}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close doodle"
+            aria-label={isEdit ? "Close photo editor" : "Close doodle"}
             className="rounded-full p-1 text-muted-foreground hover:text-foreground"
           >
             <X className="size-4" />
@@ -197,17 +300,26 @@ export function DoodleModal({ onClose, onSend }: DoodleModalProps) {
         </div>
 
         <div className="thin-scroll min-h-0 flex-1 space-y-3 overflow-y-auto">
-          <canvas
-            ref={canvasRef}
-            width={CANVAS_SIZE}
-            height={CANVAS_SIZE}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={endStroke}
-            onPointerCancel={endStroke}
-            aria-label="Drawing canvas"
-            className="aspect-square w-full cursor-crosshair touch-none rounded-xl border border-border bg-white"
-          />
+          <div className="relative">
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_SIZE}
+              height={CANVAS_SIZE}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={endStroke}
+              onPointerCancel={endStroke}
+              aria-label={isEdit ? "Photo editing canvas" : "Drawing canvas"}
+              className={`w-full cursor-crosshair touch-none rounded-xl border border-border bg-white ${
+                ready ? "" : "pointer-events-none opacity-60"
+              } ${isEdit ? "h-auto" : "aspect-square"}`}
+            />
+            {!ready && (
+              <span className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-full bg-card/90 px-3 py-1 text-[0.625rem] font-semibold text-muted-foreground shadow">
+                Loading photo…
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {COLORS.map((swatch) => (

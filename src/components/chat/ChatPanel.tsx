@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   Captions,
   Camera,
+  Paintbrush,
   Mic,
   Paperclip,
   Pencil,
@@ -629,6 +630,10 @@ export function ChatPanel({
   // Poll creation modal state
   const [showPollModal, setShowPollModal] = useState(false);
   const [showDoodle, setShowDoodle] = useState(false);
+  // "Edit photo": object URL of the picture to annotate (picked from the
+  // attach menu, or fetched out of the open lightbox).
+  const [annotateSrc, setAnnotateSrc] = useState<string | null>(null);
+  const editPhotoInputRef = useRef<HTMLInputElement>(null);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollMultiple, setPollMultiple] = useState(false);
@@ -2876,6 +2881,32 @@ export function ChatPanel({
   const headerContact = contacts.find((c) => c.spaceCode === space.code) ?? null;
   const headerPhoto = headerContact ? (photos[headerContact.id] ?? null) : null;
 
+  const closeAnnotate = () => {
+    // Blob URLs are single-use — release the one we minted for the editor.
+    if (annotateSrc?.startsWith("blob:")) URL.revokeObjectURL(annotateSrc);
+    setAnnotateSrc(null);
+  };
+
+  // Annotate from the full-screen view: pull the bytes first (fetch → blob
+  // → object URL) so the editor's canvas is never tainted by a remote URL
+  // and toBlob can actually export the result.
+  const startAnnotateFromLightbox = async () => {
+    const src = lightbox;
+    if (!src) return;
+    try {
+      const res = await fetch(src);
+      if (!res.ok) throw new Error("load failed");
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/")) throw new Error("not an image");
+      setAnnotateSrc(URL.createObjectURL(blob));
+      closeLightbox();
+    } catch {
+      toast.error("Couldn't load the photo to edit", {
+        description: "Check your connection and open it again.",
+      });
+    }
+  };
+
   return (
     <section
       className={`chat-canvas relative flex h-full min-w-0 flex-1 flex-col ${mobileQuickBar ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
@@ -4350,6 +4381,11 @@ export function ChatPanel({
                 action: () => setShowDoodle(true),
                 icon: <Pencil className="size-4" />,
               },
+              {
+                label: "Edit photo",
+                action: () => editPhotoInputRef.current?.click(),
+                icon: <Paintbrush className="size-4" />,
+              },
             ].map((item) => (
               <button
                 key={item.label}
@@ -4511,6 +4547,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
               <Pencil className="size-4" />
+            </IconBtn>
+            <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
+              <Paintbrush className="size-4" />
             </IconBtn>
           </div>
           <button
@@ -4741,6 +4780,18 @@ export function ChatPanel({
               .finally(() => {
                 input.value = "";
               });
+          }}
+        />
+        <input
+          ref={editPhotoInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const input = e.target;
+            const file = input.files?.[0];
+            if (file) setAnnotateSrc(URL.createObjectURL(file));
+            input.value = "";
           }}
         />
         <input
@@ -5424,6 +5475,19 @@ export function ChatPanel({
         />
       )}
 
+      {annotateSrc && (
+        <DoodleModal
+          backgroundImage={annotateSrc}
+          onClose={closeAnnotate}
+          onSend={(file) => {
+            // The annotated copy goes out as a normal image message — the
+            // original photo in the chat is untouched.
+            closeAnnotate();
+            void handleFiles([file]).catch(() => undefined);
+          }}
+        />
+      )}
+
       {lightbox && (
         <div
           role="presentation"
@@ -5443,26 +5507,39 @@ export function ChatPanel({
             ) : (
               <>
                 {!lightboxIsVideo && (
-                  <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
-                    <Sliders className="size-3.5 text-primary ml-1" />
-                    {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map(
-                      (f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setActivePhotoFilter(f)}
-                          className={
-                            "rounded-full px-2 py-0.5 text-[0.625rem] font-medium capitalize transition-colors " +
-                            (activePhotoFilter === f
-                              ? "bg-primary text-primary-foreground font-bold"
-                              : "text-muted-foreground hover:text-foreground")
-                          }
-                        >
-                          {f}
-                        </button>
-                      ),
-                    )}
-                  </div>
+                  <>
+                    <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-xl border border-border">
+                      <Sliders className="size-3.5 text-primary ml-1" />
+                      {(["none", "grayscale", "sepia", "vintage", "neon"] as PhotoFilter[]).map(
+                        (f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setActivePhotoFilter(f)}
+                            className={
+                              "rounded-full px-2 py-0.5 text-[0.625rem] font-medium capitalize transition-colors " +
+                              (activePhotoFilter === f
+                                ? "bg-primary text-primary-foreground font-bold"
+                                : "text-muted-foreground hover:text-foreground")
+                            }
+                          >
+                            {f}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void startAnnotateFromLightbox();
+                      }}
+                      className="flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-xl hover:text-primary transition-colors"
+                    >
+                      <Paintbrush className="size-4" />
+                      <span>Edit</span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
