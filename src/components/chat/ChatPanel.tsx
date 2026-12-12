@@ -142,6 +142,7 @@ import {
   dataUrlToBlob,
   saveAttachmentToDevice,
   uploadAttachment,
+  uploadPercent,
 } from "@/lib/attachments";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
@@ -667,11 +668,14 @@ export function ChatPanel({
   // drives the spinner on the send button.
   const sendBusyRef = useRef(false);
   const [sending, setSending] = useState(false);
-  // While a batch of attachments uploads: which file is going out now.
+  // While a batch of attachments uploads: which file is going out now, and
+  // (once bytes start moving) how much of THAT file has gone up.
   const [attachProgress, setAttachProgress] = useState<{
     current: number;
     total: number;
     label: string;
+    loaded?: number;
+    size?: number;
   } | null>(null);
   // Re-entry guard for handleFiles — a second pick mid-upload would
   // interleave the two batches.
@@ -2546,6 +2550,11 @@ export function ChatPanel({
     // must not silently disarm).
     let armViewOnce = viewOnce;
     let index = 0;
+    // Live byte progress for the chip's bar: merges into whatever file the
+    // chip currently shows (the set below starts each file fresh).
+    const reportUpload = (loaded: number, size: number) => {
+      setAttachProgress((prev) => (prev ? { ...prev, loaded, size } : prev));
+    };
     for (const file of list) {
       index++;
       // "Sending photo 2 of 5…" chip above the composer while this file goes.
@@ -2622,7 +2631,7 @@ export function ChatPanel({
           let outSize = file.size;
           if (blob) {
             outSize = blob.size;
-            const up = await uploadAttachment(space.code, blob, outName, payloadMime);
+            const up = await uploadAttachment(space.code, blob, outName, payloadMime, reportUpload);
             if (up.ok) remoteUrl = up.url;
             else if (up.reason === "rejected") {
               // Never fall back to inline for refused bytes — that would
@@ -2644,7 +2653,7 @@ export function ChatPanel({
         // Decoding a 10 MB PDF into a 13 MB base64 string only to throw it
         // away when Storage succeeds is pure waste — build the inline copy
         // for the fallback only when the bucket is actually unreachable.
-        const up = await uploadAttachment(space.code, file, safeName, mime);
+        const up = await uploadAttachment(space.code, file, safeName, mime, reportUpload);
         if (up.ok) {
           await push(kind, {
             dataUrl: up.url,
@@ -2948,7 +2957,25 @@ export function ChatPanel({
             return;
           }
           // Prefer Supabase Storage; fall back to inline data when unavailable.
-          const up = await uploadAttachment(space.code, blob, verdict.safeName, verdict.mime);
+          // Long recordings are worth a live % on a toast (small ones finish
+          // too fast to notice — skip the flicker).
+          const showVoiceProgress = blob.size > 300_000;
+          const voiceToastId = "voice-note-upload";
+          if (showVoiceProgress) toast.loading("Uploading voice note… 0%", { id: voiceToastId });
+          const up = await uploadAttachment(
+            space.code,
+            blob,
+            verdict.safeName,
+            verdict.mime,
+            showVoiceProgress
+              ? (loaded, size) => {
+                  toast.loading(`Uploading voice note… ${uploadPercent(loaded, size)}%`, {
+                    id: voiceToastId,
+                  });
+                }
+              : undefined,
+          );
+          if (showVoiceProgress) toast.dismiss(voiceToastId);
           const url = up.ok ? up.url : null;
           if (url) {
             void push("audio", {
@@ -4638,11 +4665,26 @@ export function ChatPanel({
         )}
 
         {attachProgress && (
-          <div className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-            <span className="truncate">
-              Sending {attachProgress.label} {attachProgress.current} of {attachProgress.total}…
-            </span>
+          <div className="mb-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+              <span className="truncate">
+                Sending {attachProgress.label} {attachProgress.current} of {attachProgress.total}
+                {attachProgress.loaded !== undefined && attachProgress.size !== undefined
+                  ? ` · ${uploadPercent(attachProgress.loaded, attachProgress.size)}%`
+                  : "…"}
+              </span>
+            </div>
+            {attachProgress.loaded !== undefined && attachProgress.size !== undefined && (
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-150"
+                  style={{
+                    width: `${uploadPercent(attachProgress.loaded, attachProgress.size)}%`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
 

@@ -1,7 +1,7 @@
 // Supabase Storage uploads for chat attachments.
 // Falls back to base64 data URLs when Storage is unavailable so the app
 // keeps working before the space-media migration is applied.
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
 import { validateUserFile } from "./fileValidation";
 
 const BUCKET = "space-media";
@@ -33,6 +33,56 @@ export type UploadResult =
   | { ok: false; reason: "storage" };
 
 /**
+ * Supabase Storage object upload over raw XHR instead of the JS client.
+ * Same REST call the client makes (`POST /storage/v1/object/<bucket>/<path>`,
+ * same headers) — but XHR, unlike fetch, reports upload bytes, which is the
+ * whole point: callers get a live 0→100% progress bar for big videos.
+ */
+function uploadObject(
+  path: string,
+  blob: Blob,
+  contentType: string,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<{ ok: true } | { ok: false }> {
+  return new Promise((resolve) => {
+    try {
+      const base = (SUPABASE_URL || "").replace(/\/+$/, "");
+      const key = SUPABASE_PUBLISHABLE_KEY;
+      if (!base || !key) {
+        resolve({ ok: false });
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${base}/storage/v1/object/${BUCKET}/${path}`);
+      // Mirror the supabase client's header rules: new-style opaque keys
+      // drop Authorization (see createSupabaseFetch), old JWT keys keep it.
+      const isNewKey = key.startsWith("sb_publishable_") || key.startsWith("sb_secret_");
+      xhr.setRequestHeader("apikey", key);
+      if (!isNewKey) xhr.setRequestHeader("Authorization", `Bearer ${key}`);
+      xhr.setRequestHeader("Content-Type", contentType);
+      xhr.setRequestHeader("x-upsert", "false");
+      if (onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress(event.loaded, event.total);
+        };
+      }
+      xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300 });
+      xhr.onerror = () => resolve({ ok: false });
+      xhr.ontimeout = () => resolve({ ok: false });
+      xhr.send(blob);
+    } catch {
+      resolve({ ok: false });
+    }
+  });
+}
+
+/** 0→100 for a transfer, never dividing by zero. */
+export function uploadPercent(loaded: number, size: number): number {
+  if (size <= 0) return 100;
+  return Math.min(100, Math.floor((loaded / size) * 100));
+}
+
+/**
  * Uploads a blob to the space-media bucket. Returns the public URL, or a
  * reason when it could not be stored.
  *
@@ -46,16 +96,15 @@ export async function uploadAttachment(
   blob: Blob,
   fileName: string,
   mimeType: string,
+  onProgress?: (loaded: number, total: number) => void,
 ): Promise<UploadResult> {
   try {
     const verdict = await validateUserFile(blob, fileName, mimeType);
     if (!verdict.ok) return { ok: false, reason: "rejected", error: verdict.error };
     const safeCode = spaceCode.replace(/[^0-9a-zA-Z-]/g, "") || "shared";
     const path = `${safeCode}/${randomId()}-${sanitizeFileName(verdict.safeName)}`;
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, blob, { contentType: verdict.mime, upsert: false });
-    if (error) return { ok: false, reason: "storage" };
+    const up = await uploadObject(path, blob, verdict.mime, onProgress);
+    if (!up.ok) return { ok: false, reason: "storage" };
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
     if (!data.publicUrl) return { ok: false, reason: "storage" };
     return { ok: true, url: data.publicUrl };
