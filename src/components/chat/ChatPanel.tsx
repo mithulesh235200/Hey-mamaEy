@@ -116,7 +116,7 @@ import {
 } from "@/lib/heymama";
 import { EmojiPicker } from "./EmojiPicker";
 import { QuickRepliesModal } from "./QuickRepliesModal";
-import { useQuickReplies, type QuickReply } from "@/lib/quickReplies";
+import { useQuickReplies } from "@/lib/quickReplies";
 import {
   CHAT_TONES,
   getChatTone,
@@ -168,6 +168,13 @@ import {
 } from "@/lib/polls";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
 import { encodeContactCard, parseContactCard } from "@/lib/contactCards";
+import {
+  encodeFunResult,
+  formatFunResult,
+  FUN_COMMAND_SUGGESTIONS,
+  parseFunCommandInput,
+  parseFunResult,
+} from "@/lib/funCommands";
 import { cancelScheduled, scheduleMessage, useScheduled } from "@/lib/scheduled";
 import { getDraft, setDraft } from "@/lib/drafts";
 import { ChatLockDialog } from "./ChatLockDialog";
@@ -1193,6 +1200,9 @@ export function ChatPanel({
       // Contact cards export as a readable line, not the marker payload.
       const contactCard = parseContactCard(m.text);
       if (contactCard) body = `Contact card: ${contactCard.name}`;
+      // Fun command chips export as their result, not the JSON marker.
+      const funResult = parseFunResult(m.text);
+      if (funResult) body = formatFunResult(funResult);
       // Thread replies carry a machine marker after the visible text.
       const threadAt = body.indexOf(THREAD_MARKER);
       if (threadAt >= 0) body = body.slice(0, threadAt);
@@ -2003,7 +2013,10 @@ export function ChatPanel({
   // Call-log rows render as centered system rows (no tap target), so they
   // are never part of the selection.
   const selectableMessages = useMemo(
-    () => filteredMessages.filter((m) => !parseCallLog(m.text) && !parseContactCard(m.text)),
+    () =>
+      filteredMessages.filter(
+        (m) => !parseCallLog(m.text) && !parseContactCard(m.text) && !parseFunResult(m.text),
+      ),
     [filteredMessages],
   );
   const allVisibleSelected =
@@ -2079,13 +2092,22 @@ export function ChatPanel({
   // ---- Quick replies ("/shortcut") ----
   const quickReplies = useQuickReplies();
 
-  // Replies matching the "/partial" word before the caret.
+  // One row type for the "/..." popup: built-in commands (/roll, /coin,
+  // /pick — they carry a hint) plus the user's own quick replies.
+  type QrItem = { id: string; shortcut: string; text: string; hint?: string };
+
+  // Commands and replies matching the "/partial" word before the caret.
+  // Commands lead so "/" always offers them first.
   const qrMatches = useMemo(() => {
     if (qrQuery === null) return [];
     const q = qrQuery.toLowerCase();
-    return quickReplies
-      .filter((reply) => reply.shortcut.includes(q) || reply.text.toLowerCase().includes(q))
-      .slice(0, 6);
+    const commands: QrItem[] = FUN_COMMAND_SUGGESTIONS.filter((c) => c.shortcut.includes(q)).map(
+      (c) => ({ id: c.id, shortcut: c.shortcut, text: c.insert, hint: c.hint }),
+    );
+    const replies: QrItem[] = quickReplies.filter(
+      (reply) => reply.shortcut.includes(q) || reply.text.toLowerCase().includes(q),
+    );
+    return [...commands, ...replies].slice(0, 6);
   }, [quickReplies, qrQuery]);
 
   // Track the "/partial" word before the caret as the user types.
@@ -2096,8 +2118,9 @@ export function ChatPanel({
     setQrIndex(0);
   };
 
-  // Replace the "/partial" with the saved reply text.
-  const insertQuickReply = (reply: QuickReply) => {
+  // Replace the "/partial" with the reply text (commands insert "/roll",
+  // "/coin", "/pick …" — submitText turns them into a result chip).
+  const insertQuickReply = (reply: { text: string }) => {
     const el = composerRef.current;
     const caret = el?.selectionStart ?? text.length;
     const before = text.slice(0, caret);
@@ -2362,10 +2385,13 @@ export function ChatPanel({
     // The reply relation rides in the reply_to column — no more
     // `> Replying to @...` prefix line in the text (legacy messages still
     // render their old prefix through MessageBubble's quote fallback).
+    // Fun commands (/roll, /coin, /pick …) go out as a result chip; an
+    // invalid one ("/pick" alone) stays literal text instead of vanishing.
+    const funResult = parseFunCommandInput(value);
     const ok = await sendMessage({
       spaceId: space.id,
       kind: "text",
-      text: value,
+      text: funResult ? encodeFunResult(funResult) : value,
       ...(replyTo && { replyToId: replyTo.id }),
     });
     if (ok) {
@@ -4683,7 +4709,7 @@ export function ChatPanel({
                     /{reply.shortcut}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-xs text-foreground">
-                    {reply.text}
+                    {reply.hint ?? reply.text}
                   </span>
                 </button>
               ))

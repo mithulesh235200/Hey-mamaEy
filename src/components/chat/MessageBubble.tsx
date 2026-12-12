@@ -42,6 +42,7 @@ import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
+import { formatFunResult, parseFunResult } from "@/lib/funCommands";
 import { parseContactCard, type ContactCard } from "@/lib/contactCards";
 import {
   addContact,
@@ -1020,6 +1021,20 @@ export function MessageBubble({
             <Phone className="size-3.5" aria-hidden="true" />
           )}
           {formatCallLog(callLog)}
+        </span>
+      </div>
+    );
+  }
+
+  // Fun command results (/roll, /coin, /pick) — a centered chip showing who
+  // rolled and what came up. Inert like call rows: no swipe, no menu.
+  const funResult = message.kind === "text" ? parseFunResult(message.text) : null;
+  if (funResult) {
+    return (
+      <div data-message-id={message.id} className="message-row flex w-full justify-center py-0.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[0.6875rem] font-semibold text-muted-foreground">
+          {!mine && <span className="text-foreground">{message.authorName || "Someone"}</span>}
+          {formatFunResult(funResult)}
         </span>
       </div>
     );

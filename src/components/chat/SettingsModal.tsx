@@ -1563,6 +1563,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     icon: Keyboard,
                     items: [
                       ["Type /", "Quick replies pop up — pick one to drop it in"],
+                      ["Type /roll", "🎲 Dice, 🪙 coin flips and /pick — try it"],
                       ["Type @", "Mention someone by name"],
                       ["Type @everyone", "Ping the whole group at once"],
                       ["Press ↑", "Edit your last message"],
