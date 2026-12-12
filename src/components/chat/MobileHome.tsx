@@ -25,6 +25,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  StickyNote,
   UserRound,
   Users,
   X,
@@ -49,6 +50,7 @@ import {
   type Space,
 } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
@@ -153,6 +155,8 @@ export function MobileHome({
     setChatFilter(filter);
     saveChatFilter(filter);
   };
+  // Pointer to the Note to self space — null until the first create.
+  const selfSpaceId = useSelfSpaceId();
   const filterIndex = useMemo(
     () => buildFilterIndex(messages, userId, readTimestamps),
     [messages, userId, readTimestamps],
@@ -331,6 +335,10 @@ export function MobileHome({
       cancelLongPress();
     }
   };
+
+  // Note to self shortcut: shows above every chat until the space exists
+  // (then its own row takes over). Hidden while searching or filtering.
+  const showSelfRow = chatFilter === "all" && query.trim() === "" && selfSpaceId === null;
 
   const renderSpaceCard = (space: Space) => {
     const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
@@ -681,6 +689,33 @@ export function MobileHome({
                       {archivedSpaces.map(renderSpaceCard)}
                     </div>
                   )}
+                </div>
+              )}
+
+              {showSelfRow && (
+                <div className="mobile-space-list">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openSelfSpace().then((id) => {
+                        if (!id)
+                          toast.error("Couldn't open Note to self", {
+                            description: "Check your connection and try again.",
+                          });
+                      });
+                    }}
+                    className="mobile-space-card"
+                  >
+                    <span className="mobile-space-avatar">
+                      <StickyNote className="size-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-sm font-semibold">Note to self</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        Your private chat — links, lists, reminders
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
 

@@ -23,6 +23,7 @@ import {
   ChevronDown,
   Settings,
   Sliders,
+  StickyNote,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -63,6 +64,7 @@ import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
@@ -102,6 +104,8 @@ export function Sidebar({
 }) {
   const chatState = useChatState();
   const drafts = useDrafts();
+  // Pointer to the Note to self space — null until the first create.
+  const selfSpaceId = useSelfSpaceId();
   const contacts = useContacts();
   const photos = useContactPhotos();
   const [joinCode, setJoinCode] = useState("");
@@ -869,6 +873,35 @@ export function Sidebar({
             counts={chipCounts}
             className="mb-2 px-1"
           />
+        )}
+        {/* Note to self: a create-once shortcut sitting above every chat.
+            Once the space exists its own pinned row takes over and this
+            one disappears (reacts to the pointer via useSelfSpaceId). */}
+        {chatFilter === "all" && selfSpaceId === null && (
+          <button
+            type="button"
+            onClick={() => {
+              void openSelfSpace().then((id) => {
+                if (!id)
+                  toast.error("Couldn't open Note to self", {
+                    description: "Check your connection and try again.",
+                  });
+              });
+            }}
+            className="side-chat-card group mb-1.5 w-full"
+          >
+            <span className="side-chat-avatar">
+              <StickyNote className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-xs font-semibold text-foreground">
+                Note to self
+              </span>
+              <span className="block truncate text-[0.625rem] text-muted-foreground">
+                Your private chat — links, lists, reminders
+              </span>
+            </span>
+          </button>
         )}
         {spaces.length === 0 && (
           <div className="side-empty">

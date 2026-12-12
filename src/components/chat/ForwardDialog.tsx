@@ -1,8 +1,9 @@
-import { Circle, CircleCheck, Hash, X } from "lucide-react";
+import { Circle, CircleCheck, Hash, StickyNote, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { forwardMessage, type Message, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { useSelfSpaceId, openSelfSpace } from "@/lib/selfSpace";
 
 export function ForwardDialog({
   messages,
@@ -19,6 +20,10 @@ export function ForwardDialog({
   // button sends everything to all of them.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const contacts = useContacts();
+  // Note to self always leads the forward list — "save this for later" is
+  // the most common forward of all. Only when the space already exists;
+  // the 📝 header button creates it on demand.
+  const selfSpaceId = useSelfSpaceId();
 
   // Escape closes the dialog — the only modal in the app that lacked it.
   useEffect(() => {
@@ -106,6 +111,35 @@ export function ForwardDialog({
               Join or create a Space first.
             </p>
           )}
+          {!selfSpaceId && (
+            <button
+              type="button"
+              disabled={forwardable.length === 0 || busy}
+              onClick={() => {
+                // First forward ever: create the space, then tick it. The
+                // list re-renders with the real row already selected.
+                void openSelfSpace().then((id) => {
+                  if (id) setSelectedIds((prev) => new Set(prev).add(id));
+                  else
+                    toast.error("Couldn't create Note to self", {
+                      description: "Check your connection and try again.",
+                    });
+                });
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-secondary"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary">
+                <StickyNote className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">Note to self</span>
+                <span className="font-mono text-[0.625rem] text-muted-foreground">
+                  creates your private notes chat
+                </span>
+              </span>
+              <Circle className="size-5 shrink-0 text-border" aria-hidden="true" />
+            </button>
+          )}
           {skipped > 0 && (
             <p className="px-4 pb-1 pt-2 text-center text-[0.6875rem] text-muted-foreground">
               {skipped === messages.length
@@ -113,11 +147,14 @@ export function ForwardDialog({
                 : `${skipped} of ${messages.length} ${plural} are encrypted/locked and will be skipped.`}
             </p>
           )}
-          {spaces
+          {[...spaces]
+            // Note to self leads the list; everything else keeps its order.
+            .sort((a, b) => (a.id === selfSpaceId ? -1 : b.id === selfSpaceId ? 1 : 0))
             // Hide a Space only when EVERY selected message already lives there.
             .filter((s) => messages.some((m) => m.spaceId !== s.id))
             .map((s) => {
               const selected = selectedIds.has(s.id);
+              const isSelf = s.id === selfSpaceId;
               return (
                 <button
                   key={s.id}
@@ -130,11 +167,11 @@ export function ForwardDialog({
                   }`}
                 >
                   <span className="flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary">
-                    <Hash className="size-4" />
+                    {isSelf ? <StickyNote className="size-4" /> : <Hash className="size-4" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">
-                      {chatTitleFor(s, contacts)}
+                      {isSelf ? "Note to self" : chatTitleFor(s, contacts)}
                     </span>
                     <span className="font-mono text-[0.625rem] text-muted-foreground">
                       {s.code}

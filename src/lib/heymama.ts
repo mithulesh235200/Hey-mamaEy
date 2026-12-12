@@ -9,6 +9,7 @@ import { clearChatTones } from "./chatTones";
 import { clearChatColors } from "./chatColors";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
+import { clearSelfSpace } from "./selfSpace";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
 
@@ -3173,6 +3174,9 @@ function wipeStoredIdentity() {
     // Contact photos are real pictures of people — they die with the
     // identity too (contacts themselves stay, per the list above).
     clearContactPhotos();
+    // The Note to self pointer names a space of THIS identity — a fresh
+    // identity must start with no note space (the button makes a new one).
+    clearSelfSpace();
   } catch {
     /* ignore */
   }
