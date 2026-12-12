@@ -52,8 +52,10 @@ import {
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { livePreviewLabel } from "@/lib/liveLocation";
-import { gamePreviewLabel } from "@/lib/games";
+import { gamePreviewLabel, isGameControl } from "@/lib/games";
 import { watchPreviewLabel } from "@/lib/watchTogether";
+import { drawGuessPreviewLabel, isDrawGuessControl } from "@/lib/drawGuess";
+import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
@@ -283,8 +285,20 @@ export function MobileHome({
   };
 
   const lastMessage = (spaceId: string) => {
-    const last = messages.filter((message) => message.spaceId === spaceId).at(-1);
+    // Hidden control messages (poll votes, game moves, round results) are
+    // not chat content — the preview walks back past them.
+    const last = messages
+      .filter(
+        (message) =>
+          message.spaceId === spaceId &&
+          !message.text?.startsWith(POLL_VOTE_PREFIX) &&
+          !isGameControl(message.text) &&
+          !isDrawGuessControl(message.text),
+      )
+      .at(-1);
     if (!last) return "No messages yet";
+    const dngLabel = drawGuessPreviewLabel(last.text);
+    if (dngLabel) return dngLabel;
     const watchLabel = watchPreviewLabel(last.text);
     if (watchLabel) return watchLabel;
     const gameLabel = gamePreviewLabel(last.text);

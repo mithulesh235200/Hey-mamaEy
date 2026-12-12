@@ -50,8 +50,10 @@ import {
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { splitPinnedRecent } from "@/lib/chatOrder";
 import { livePreviewLabel } from "@/lib/liveLocation";
-import { gamePreviewLabel } from "@/lib/games";
+import { gamePreviewLabel, isGameControl } from "@/lib/games";
 import { watchPreviewLabel } from "@/lib/watchTogether";
+import { drawGuessPreviewLabel, isDrawGuessControl } from "@/lib/drawGuess";
+import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -276,11 +278,21 @@ export function Sidebar({
   };
 
   const lastOf = (spaceId: string) => {
-    const list = messages.filter((m) => m.spaceId === spaceId);
+    // Hidden control messages (poll votes, game moves, round results) are
+    // not chat content — the preview walks back past them.
+    const list = messages.filter(
+      (m) =>
+        m.spaceId === spaceId &&
+        !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !isGameControl(m.text) &&
+        !isDrawGuessControl(m.text),
+    );
     const last = list[list.length - 1];
     if (!last) return "No messages yet";
     if (last.locked) return "🔒 Encrypted message";
     if (last.text?.startsWith("__enc1__.")) return "🔒 Encrypted message";
+    const dngLabel = drawGuessPreviewLabel(last.text);
+    if (dngLabel) return dngLabel;
     const watchLabel = watchPreviewLabel(last.text);
     if (watchLabel) return watchLabel;
     const gameLabel = gamePreviewLabel(last.text);

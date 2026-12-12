@@ -8,6 +8,7 @@
 
 import type { Message, Space } from "./heymama";
 import { isGameControl } from "./games";
+import { isDrawGuessControl } from "./drawGuess";
 
 export type ChatFilterId = "all" | "unread" | "photos" | "links";
 
@@ -81,12 +82,13 @@ export function buildFilterIndex(
   for (const m of messages) {
     if (isPhoto(m)) index.photos.add(m.spaceId);
     if (isLink(m)) index.links.add(m.spaceId);
-    // Hidden game control messages (joins/moves) never count as unread —
-    // mirrors getUnreadCount's rule exactly.
+    // Hidden control messages (game moves, round results) never count as
+    // unread — mirrors getUnreadCount's rule exactly.
     if (
       m.authorId !== userId &&
       m.createdAt > (readTimestamps[m.spaceId] ?? 0) &&
-      !isGameControl(m.text)
+      !isGameControl(m.text) &&
+      !isDrawGuessControl(m.text)
     ) {
       unreadCounts.set(m.spaceId, (unreadCounts.get(m.spaceId) ?? 0) + 1);
     }

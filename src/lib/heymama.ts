@@ -12,6 +12,7 @@ import { clearContactPhotos } from "./contactPhotos";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
 import { isGameControl } from "./games";
+import { isDrawGuessControl } from "./drawGuess";
 
 export type MediaKind = "text" | "image" | "video" | "audio" | "file" | "location" | "p2p_file";
 
@@ -3119,8 +3120,10 @@ export function getUnreadCount(
       m.spaceId === spaceId &&
       m.authorId !== userId &&
       m.createdAt > lastRead &&
-      // Hidden game control messages (joins/moves) never flash the badge.
-      !isGameControl(m.text),
+      // Hidden control messages (game moves, round results) never flash
+      // the badge — poll votes are already filtered upstream.
+      !isGameControl(m.text) &&
+      !isDrawGuessControl(m.text),
   ).length;
   if (count > 0) return count;
   // A manual "mark as unread" keeps the badge alive even when everything is

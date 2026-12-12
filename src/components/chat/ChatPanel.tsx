@@ -181,6 +181,13 @@ import {
   readGame,
 } from "@/lib/games";
 import { findWatchUrl, readWatch, watchCardText, watchPreviewLabel } from "@/lib/watchTogether";
+import {
+  drawGuessCardText,
+  drawGuessPreviewLabel,
+  isDrawGuessCard,
+  isDrawGuessControl,
+  lastDrawGuessRound,
+} from "@/lib/drawGuess";
 import { CALL_LOG_PREFIX, formatCallLog, parseCallLog } from "@/lib/callLog";
 import { encodeContactCard, parseContactCard } from "@/lib/contactCards";
 import {
@@ -206,6 +213,7 @@ import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
 import { DrawTogetherModal } from "./DrawTogetherModal";
 import { WatchTogetherModal } from "./WatchTogetherModal";
+import { DrawGuessModal } from "./DrawGuessModal";
 import { ShareContactModal } from "./ShareContactModal";
 import {
   fileToContactPhoto,
@@ -878,6 +886,8 @@ export function ChatPanel({
   const [showDrawTogether, setShowDrawTogether] = useState(false);
   /** Video id of the watch-together card whose shared player is open. */
   const [watchVideoId, setWatchVideoId] = useState<string | null>(null);
+  /** The draw-and-guess card whose game modal is open. */
+  const [drawGuessCard, setDrawGuessCard] = useState<Message | null>(null);
   const [showShareContact, setShowShareContact] = useState(false);
   // "Share live location": duration picker shown above the composer.
   const [showLivePicker, setShowLivePicker] = useState(false);
@@ -1002,7 +1012,8 @@ export function ChatPanel({
         !knownMessageIdsRef.current.has(message.id) &&
         message.authorId !== userId &&
         !message.text?.startsWith(POLL_VOTE_PREFIX) &&
-        !isGameControl(message.text),
+        !isGameControl(message.text) &&
+        !isDrawGuessControl(message.text),
     );
     messages.forEach((message) => knownMessageIdsRef.current.add(message.id));
     if (knownMessageIdsRef.current.size > 1000) {
@@ -1027,7 +1038,11 @@ export function ChatPanel({
         const leaked =
           last.locked || last.text?.startsWith("__enc1__")
             ? ""
-            : (watchPreviewLabel(last.text) ?? gamePreviewLabel(last.text) ?? last.text ?? "");
+            : (drawGuessPreviewLabel(last.text) ??
+              watchPreviewLabel(last.text) ??
+              gamePreviewLabel(last.text) ??
+              last.text ??
+              "");
         const preview = leaked || last.fileName || "Shared media";
         showDesktopNotification({
           title: `New message in ${lastTitle}`,
@@ -1240,7 +1255,10 @@ export function ChatPanel({
     // Same messages the chat shows: hidden/deleted-for-me and auto-destructed
     // are already filtered upstream; poll-vote markers are internal only.
     const exportable = messages.filter(
-      (m) => !m.text?.startsWith(POLL_VOTE_PREFIX) && !isGameControl(m.text),
+      (m) =>
+        !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !isGameControl(m.text) &&
+        !isDrawGuessControl(m.text),
     );
     if (exportable.length === 0) {
       toast.error("No chat history to export");
@@ -1267,6 +1285,8 @@ export function ChatPanel({
       // Watch cards export as a readable line, not the marker header.
       const watchDef = readWatch(m.text);
       if (watchDef) body = `🎬 Watch together — ${watchDef.url}`;
+      // Draw-and-guess cards export as a readable line too.
+      if (isDrawGuessCard(m.text)) body = "🎨 Draw & Guess";
       // Locations export as a readable name + coordinates, not the marker.
       if (m.kind === "location") {
         const view = liveViewFor(m, Date.now());
@@ -2022,7 +2042,10 @@ export function ChatPanel({
           bottomRef.current?.scrollIntoView({ behavior: "smooth" });
         } else {
           const incoming = added.filter(
-            (m) => !m.text?.startsWith(POLL_VOTE_PREFIX) && !isGameControl(m.text),
+            (m) =>
+              !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+              !isGameControl(m.text) &&
+              !isDrawGuessControl(m.text),
           ).length;
           if (incoming > 0) setNewCount((count) => count + incoming);
         }
@@ -2077,6 +2100,7 @@ export function ChatPanel({
       messages.filter((m) => {
         if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
         if (isGameControl(m.text)) return false;
+        if (isDrawGuessControl(m.text)) return false;
         if (!matchesSearchFilter(m, searchFilter)) return false;
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -2415,6 +2439,25 @@ export function ChatPanel({
     const parsed = readWatch(card.text);
     if (parsed) setWatchVideoId(parsed.videoId);
   };
+
+  /** Attach → "Draw & Guess": drops a Pictionary card into the chat. */
+  const handleStartDrawGuess = async () => {
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    if (!space?.id) return;
+    const ok = await sendMessage({ spaceId: space.id, kind: "text", text: drawGuessCardText() });
+    if (!ok) {
+      toast.error("Couldn't start the game. Check your connection.");
+      return;
+    }
+    if (isOffline()) toast.info("Game saved offline — will post on reconnect");
+    else toast.success("Draw & Guess started — tap Play to draw or guess");
+  };
+
+  /** 🎨 on a game card: open the live Pictionary modal. */
+  const openDrawGuess = (card: Message) => setDrawGuessCard(card);
 
   // Call finished (reported by InAppCall, caller side, once per call): drop
   // a WhatsApp-style call row into the chat. Silent send — no chime, and a
@@ -4374,7 +4417,8 @@ export function ChatPanel({
             <span className="truncate text-muted-foreground">
               {pinnedMessage.viewOnce
                 ? `${viewOnceLabel(pinnedMessage)} · view once`
-                : (watchPreviewLabel(pinnedMessage.text) ??
+                : (drawGuessPreviewLabel(pinnedMessage.text) ??
+                  watchPreviewLabel(pinnedMessage.text) ??
                   gamePreviewLabel(pinnedMessage.text) ??
                   (pinnedMessage.text || pinnedMessage.fileName || "Media attachment"))}
             </span>
@@ -4560,6 +4604,7 @@ export function ChatPanel({
                 onPollVote={handlePollVote}
                 onGameAction={handleGameAction}
                 onWatchTogether={openWatchPlayer}
+                onDrawGuess={openDrawGuess}
                 onForward={onForward}
                 onOpenImage={openLightbox}
                 onOpenViewOnce={handleOpenViewOnce}
@@ -4912,6 +4957,11 @@ export function ChatPanel({
                 icon: <Clapperboard className="size-4" />,
               },
               {
+                label: "Draw & Guess",
+                action: () => void handleStartDrawGuess(),
+                icon: <Palette className="size-4" />,
+              },
+              {
                 label: "Edit photo",
                 action: () => editPhotoInputRef.current?.click(),
                 icon: <Paintbrush className="size-4" />,
@@ -5151,6 +5201,9 @@ export function ChatPanel({
             <IconBtn label="Watch together" onClick={() => void handleStartWatch()}>
               <Clapperboard className="size-4" />
             </IconBtn>
+            <IconBtn label="Draw & Guess" onClick={() => void handleStartDrawGuess()}>
+              <Palette className="size-4" />
+            </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
             </IconBtn>
@@ -5262,7 +5315,8 @@ export function ChatPanel({
                       !isGameControl(m.text) &&
                       !readPoll(m.text ?? "") &&
                       !readGame(m.text ?? "") &&
-                      !readWatch(m.text ?? ""),
+                      !readWatch(m.text ?? "") &&
+                      !isDrawGuessControl(m.text),
                   );
                 if (last) {
                   e.preventDefault();
@@ -5725,6 +5779,7 @@ export function ChatPanel({
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
                     onWatchTogether={openWatchPlayer}
+                    onDrawGuess={openDrawGuess}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}
@@ -6107,6 +6162,30 @@ export function ChatPanel({
         />
       )}
 
+      {drawGuessCard && (
+        <DrawGuessModal
+          spaceCode={space.code}
+          cardId={drawGuessCard.id}
+          drawerId={drawGuessCard.authorId}
+          drawerName={drawGuessCard.authorName || "The drawer"}
+          myUserId={userId}
+          myName={myName}
+          round0={lastDrawGuessRound(drawGuessCard, messages)}
+          onResult={(resultText) => {
+            // The drawer posts this when a round ends — it persists the
+            // score as a hidden message, exactly like a poll vote.
+            void sendMessage({
+              spaceId: drawGuessCard.spaceId,
+              kind: "text",
+              text: resultText,
+            }).then((ok) => {
+              if (!ok) toast.error("The round result couldn't be saved");
+            });
+          }}
+          onClose={() => setDrawGuessCard(null)}
+        />
+      )}
+
       {annotateSrc && (
         <DoodleModal
           backgroundImage={annotateSrc}
@@ -6345,6 +6424,7 @@ export function ChatPanel({
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
                     onWatchTogether={openWatchPlayer}
+                    onDrawGuess={openDrawGuess}
                     onForward={onForward}
                     onOpenImage={openLightbox}
                     onOpenViewOnce={handleOpenViewOnce}

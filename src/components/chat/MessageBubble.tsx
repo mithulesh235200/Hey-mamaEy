@@ -44,6 +44,7 @@ import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { deriveGame, gameScore, readGame } from "@/lib/games";
 import { readWatch, watchThumb } from "@/lib/watchTogether";
+import { deriveDrawGuess, isDrawGuessCard } from "@/lib/drawGuess";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
 import { formatFunResult, parseFunResult } from "@/lib/funCommands";
 import { parseContactCard, type ContactCard } from "@/lib/contactCards";
@@ -650,6 +651,7 @@ export function MessageBubble({
   onPollVote,
   onGameAction,
   onWatchTogether,
+  onDrawGuess,
   currentUserId,
   onToggleReaction,
   selectMode,
@@ -696,6 +698,11 @@ export function MessageBubble({
    * video. Absent in previews that don't offer interactions.
    */
   onWatchTogether?: (card: Message) => void;
+  /**
+   * Draw-and-guess card: opens the live Pictionary modal for this card.
+   * Absent in previews that don't offer interactions.
+   */
+  onDrawGuess?: (card: Message) => void;
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
   /**
@@ -1082,6 +1089,10 @@ export function MessageBubble({
   // Watch-together card: the marker header carries the YouTube link, and the
   // thumbnail comes straight from YouTube — no fetch, no server round-trip.
   const watch = message.kind === "text" && message.text ? readWatch(message.text) : null;
+  // Draw-and-guess card: history and score come from the hidden round
+  // results in allMessages — the same trick polls use for their votes.
+  const dng = message.kind === "text" && message.text ? isDrawGuessCard(message.text) : false;
+  const dngView = dng ? deriveDrawGuess(message, allMessages) : null;
   // Quiz reveal: the right answer stays hidden until THIS viewer has voted
   // (or the creator closed the poll) — everyone else's counts stay private
   // too, so early voters can't spoil it by watching the percentages.
@@ -1404,6 +1415,52 @@ export function MessageBubble({
               )}
             </div>
           )}
+          {dng && dngView && (
+            <div className="min-w-0 max-w-full space-y-2 break-words">
+              <p className="text-sm font-semibold">🎨 Draw &amp; Guess</p>
+              {dngView.rounds.length === 0 ? (
+                <p className="text-[0.6875rem] font-medium opacity-70">
+                  One draws, one guesses — tap Play to start!
+                </p>
+              ) : (
+                <div className="space-y-0.5">
+                  {dngView.rounds.slice(-4).map((r) => (
+                    <p key={r.round} className="text-[0.625rem] opacity-80">
+                      Round {r.round}:{" "}
+                      {r.winnerId === dngView.drawerId
+                        ? "time's up"
+                        : `${
+                            r.winnerId === currentUserId
+                              ? "You"
+                              : r.winnerId === dngView.guesserId
+                                ? (dngView.guesserName ?? "Your friend")
+                                : "Your friend"
+                          } guessed it`}{" "}
+                      — “{r.word}”
+                    </p>
+                  ))}
+                </div>
+              )}
+              {dngView.guesserId && (
+                <p className="text-[0.625rem] font-medium opacity-70">
+                  Score: {dngView.drawerId === currentUserId ? "You" : dngView.drawerName}{" "}
+                  {dngView.drawerWins} – {dngView.guesserWins}{" "}
+                  {dngView.guesserId === currentUserId
+                    ? "You"
+                    : (dngView.guesserName ?? "Your friend")}
+                </p>
+              )}
+              {onDrawGuess && (
+                <button
+                  type="button"
+                  onClick={() => onDrawGuess(message)}
+                  className="rounded-lg border border-primary bg-primary/10 px-3 py-1.5 text-[0.6875rem] font-semibold text-primary transition-colors hover:bg-primary/20"
+                >
+                  🎨 Play
+                </button>
+              )}
+            </div>
+          )}
           {game && gameView && (
             <div className="min-w-0 max-w-full space-y-2 break-words">
               <p className="text-sm font-semibold">🎮 {game.title}</p>
@@ -1501,7 +1558,7 @@ export function MessageBubble({
               )}
             </div>
           )}
-          {!poll && !game && !watch && message.kind === "text" && message.text && (
+          {!poll && !game && !watch && !dng && message.kind === "text" && message.text && (
             <div
               ref={bodyRef}
               className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
@@ -2199,9 +2256,9 @@ export function MessageBubble({
 
                   {mine && (
                     <>
-                      {/* Game and watch cards stay immutable — editing the
-                          header would destroy the card for everyone. */}
-                      {message.kind === "text" && !game && !watch && (
+                      {/* Card kinds stay immutable — editing the header
+                          would destroy the card for everyone. */}
+                      {message.kind === "text" && !game && !watch && !dng && (
                         <button
                           type="button"
                           onClick={() => {
