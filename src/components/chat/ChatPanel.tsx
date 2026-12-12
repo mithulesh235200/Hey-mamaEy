@@ -22,6 +22,7 @@ import {
   Mic,
   Paperclip,
   Pencil,
+  PenLine,
   Phone,
   Send,
   Share2,
@@ -192,6 +193,7 @@ import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
+import { DrawTogetherModal } from "./DrawTogetherModal";
 import { ShareContactModal } from "./ShareContactModal";
 import {
   fileToContactPhoto,
@@ -861,6 +863,7 @@ export function ChatPanel({
   // Poll creation modal state
   const [showPollModal, setShowPollModal] = useState(false);
   const [showDoodle, setShowDoodle] = useState(false);
+  const [showDrawTogether, setShowDrawTogether] = useState(false);
   const [showShareContact, setShowShareContact] = useState(false);
   // "Share live location": duration picker shown above the composer.
   const [showLivePicker, setShowLivePicker] = useState(false);
@@ -4788,6 +4791,11 @@ export function ChatPanel({
                 icon: <Pencil className="size-4" />,
               },
               {
+                label: "Draw together",
+                action: () => setShowDrawTogether(true),
+                icon: <PenLine className="size-4" />,
+              },
+              {
                 label: "Edit photo",
                 action: () => editPhotoInputRef.current?.click(),
                 icon: <Paintbrush className="size-4" />,
@@ -5017,6 +5025,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
               <Pencil className="size-4" />
+            </IconBtn>
+            <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
+              <PenLine className="size-4" />
             </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
@@ -5943,6 +5954,19 @@ export function ChatPanel({
             // The doodle becomes a regular image message: same validation,
             // upload, gallery, save and data-saver path as any photo.
             setShowDoodle(false);
+            void handleFiles([file]).catch(() => undefined);
+          }}
+        />
+      )}
+
+      {showDrawTogether && (
+        <DrawTogetherModal
+          spaceCode={space.code}
+          onClose={() => setShowDrawTogether(false)}
+          onSend={(file) => {
+            // The shared sheet becomes a regular image message — same path
+            // as a doodle. The sheet itself stays saved on both devices.
+            setShowDrawTogether(false);
             void handleFiles([file]).catch(() => undefined);
           }}
         />
