@@ -336,6 +336,8 @@ export function ChatPanel({
   // Device-local contact photos: the map powers every avatar on screen;
   // the menu + picker below live in the chat header.
   const photos = useContactPhotos();
+  // True for a linked 1:1 room — @everyone is a group-only concept.
+  const isDirectRoom = !!space && contacts.some((c) => c.spaceCode === space.code);
   const [showAvatarMenu, setShowAvatarMenu] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   // Switching chats must never leave the previous chat's photo menu open.
@@ -1827,25 +1829,30 @@ export function ChatPanel({
     [authorNames, myName],
   );
   // Compiled once: `@Full Name` when followed by space/punctuation/EOL,
-  // longest names first so "Mary Jane" wins over "Mary".
+  // longest names first so "Mary Jane" wins over "Mary". Groups add the
+  // @everyone broadcast word to the same highlight.
   const mentionPattern = useMemo(() => {
-    if (authorNames.length === 0) return null;
-    const escaped = authorNames
-      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .sort((a, b) => b.length - a.length);
-    return new RegExp(`@(?:${escaped.join("|")})(?=\\s|[.,!?;:)]|$)`, "i");
-  }, [authorNames]);
+    const parts = authorNames.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (!isDirectRoom) parts.push("everyone");
+    if (parts.length === 0) return null;
+    parts.sort((a, b) => b.length - a.length);
+    return new RegExp(`@(?:${parts.join("|")})(?=\\s|[.,!?;:)]|$)`, "i");
+  }, [authorNames, isDirectRoom]);
   const mentionMatches = useMemo(() => {
     if (mentionQuery === null) return [];
     const q = mentionQuery.toLowerCase();
-    return mentionRoster.filter((name) => name.toLowerCase().includes(q)).slice(0, 6);
-  }, [mentionRoster, mentionQuery]);
+    // Groups offer "@everyone" ahead of the member names.
+    const roster = isDirectRoom ? mentionRoster : ["everyone", ...mentionRoster];
+    return roster.filter((name) => name.toLowerCase().includes(q)).slice(0, 6);
+  }, [mentionRoster, mentionQuery, isDirectRoom]);
 
   // Track the "@partial" word before the caret as the user types.
   const updateMentionQuery = (value: string, caret: number) => {
     const before = value.slice(0, caret);
     const match = /(^|\s)@([^\s@]*)$/.exec(before);
-    setMentionQuery(match && mentionRoster.length > 0 ? (match[2] ?? "") : null);
+    // A group can suggest @everyone even before anyone has spoken here.
+    const canSuggest = mentionRoster.length > 0 || !isDirectRoom;
+    setMentionQuery(match && canSuggest ? (match[2] ?? "") : null);
     setMentionIndex(0);
   };
 

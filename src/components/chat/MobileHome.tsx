@@ -51,7 +51,7 @@ import {
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
-import { textMentions } from "@/lib/mentions";
+import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
   buildFilterIndex,
@@ -342,7 +342,9 @@ export function MobileHome({
       unread > 0 &&
       !!lastMsg &&
       lastMsg.authorId !== userId &&
-      textMentions(lastMsg.text, displayName);
+      (textMentions(lastMsg.text, displayName) ||
+        // "@everyone" pings the whole group — never in a linked 1:1.
+        (!contacts.some((c) => c.spaceCode === space.code) && textMentionsEveryone(lastMsg.text)));
     return (
       <button
         type="button"

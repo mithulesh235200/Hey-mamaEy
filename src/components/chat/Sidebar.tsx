@@ -65,7 +65,7 @@ import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { useDrafts } from "@/lib/drafts";
-import { textMentions } from "@/lib/mentions";
+import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import {
   ACCENTS,
   PREFERENCES_EVENT,
@@ -381,7 +381,9 @@ export function Sidebar({
       unread > 0 &&
       !!lastMsg &&
       lastMsg.authorId !== userId &&
-      textMentions(lastMsg.text, displayName);
+      (textMentions(lastMsg.text, displayName) ||
+        // "@everyone" pings the whole group — never in a linked 1:1.
+        (!contacts.some((c) => c.spaceCode === s.code) && textMentionsEveryone(lastMsg.text)));
 
     return (
       <div

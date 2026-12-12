@@ -1564,6 +1564,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     items: [
                       ["Type /", "Quick replies pop up — pick one to drop it in"],
                       ["Type @", "Mention someone by name"],
+                      ["Type @everyone", "Ping the whole group at once"],
                       ["Press ↑", "Edit your last message"],
                       ["Ctrl / ⌘ + K", "Search chats and messages"],
                       ["Esc", "Close menus, search, and popups"],

@@ -9,3 +9,13 @@ export function textMentions(text: string | null | undefined, name: string): boo
   const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`@${escaped}(?=\\s|[.,!?;:)]|$)`, "i").test(text);
 }
+
+/**
+ * Does `text` contain the "@everyone" / "@all" broadcast mention? Same
+ * boundary rule as textMentions, so "@everyoneelse" never matches. Callers
+ * decide where it counts (group rooms only — a 1:1 has no group to ping).
+ */
+export function textMentionsEveryone(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return /@(everyone|all)(?=\s|[.,!?;:)]|$)/i.test(text);
+}
