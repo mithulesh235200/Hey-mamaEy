@@ -27,6 +27,7 @@ import { orderChatList } from "@/lib/chatOrder";
 import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
+import { startStorageHealthMonitor } from "@/lib/storageHealth";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -177,6 +178,14 @@ function Index() {
       window.removeEventListener("heymamaey:preferences-updated", syncPreferences);
     };
   }, []);
+
+  // Storage health: warn (once, dismissibly) when the device is so full
+  // that drafts/schedules/offline queues start failing silently. Only
+  // after unlock — no toasts over the lock screen.
+  useEffect(() => {
+    if (lockState !== "unlocked") return;
+    return startStorageHealthMonitor();
+  }, [lockState]);
 
   // Global search shortcut: Ctrl/Cmd+K toggles the search overlay.
   useEffect(() => {
