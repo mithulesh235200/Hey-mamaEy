@@ -196,7 +196,14 @@ import {
   parseFunCommandInput,
   parseFunResult,
 } from "@/lib/funCommands";
-import { cancelScheduled, scheduleMessage, useScheduled } from "@/lib/scheduled";
+import {
+  cancelScheduled,
+  REPEAT_OPTIONS,
+  repeatLabel,
+  scheduleMessage,
+  useScheduled,
+  type RepeatId,
+} from "@/lib/scheduled";
 import {
   formatClockTime,
   LIVE_DURATION_OPTIONS,
@@ -404,6 +411,9 @@ export function ChatPanel({
   // "Send later" popover: datetime-local value while open.
   const [showScheduleMenu, setShowScheduleMenu] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
+  // "Send later" repeat: "once" = a single message, anything else = a series
+  // that re-arms itself after every send (see scheduled.ts).
+  const [scheduleRepeat, setScheduleRepeat] = useState<"once" | RepeatId>("once");
 
   // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
   // Forward / Delete for the whole selection. Mode is simply "something is
@@ -2945,6 +2955,8 @@ export function ChatPanel({
     setScheduleAt(
       `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
     );
+    // Every popup opens as a plain one-shot; repeating is a deliberate pick.
+    setScheduleRepeat("once");
     setShowScheduleMenu(true);
   };
 
@@ -2960,11 +2972,21 @@ export function ChatPanel({
       toast.error("Pick a time within the next year.");
       return;
     }
-    scheduleMessage({ spaceId: space.id, text: body, at: when });
+    scheduleMessage({
+      spaceId: space.id,
+      text: body,
+      at: when,
+      ...(scheduleRepeat !== "once" ? { repeat: scheduleRepeat } : {}),
+    });
     setText("");
     setShowScheduleMenu(false);
     setScheduleAt("");
-    toast.success(`Message scheduled for ${formatScheduleTime(when)}`);
+    setScheduleRepeat("once");
+    toast.success(
+      scheduleRepeat === "once"
+        ? `Message scheduled for ${formatScheduleTime(when)}`
+        : `🔁 ${repeatLabel(scheduleRepeat)} — first one ${formatScheduleTime(when)}`,
+    );
   };
 
   const handleP2PFileShare = async (files: FileList | File[] | null) => {
@@ -5089,6 +5111,14 @@ export function ChatPanel({
                 <span className="shrink-0 font-bold text-primary">
                   {formatScheduleTime(item.at)}
                 </span>
+                {item.repeat && (
+                  <span
+                    title={`Repeats ${repeatLabel(item.repeat).toLowerCase()} — cancel stops the whole series`}
+                    className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary"
+                  >
+                    🔁 {repeatLabel(item.repeat)}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.text}</span>
                 <button
                   type="button"
@@ -5341,6 +5371,19 @@ export function ChatPanel({
                   onChange={(e) => setScheduleAt(e.target.value)}
                   className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
                 />
+                <select
+                  value={scheduleRepeat}
+                  aria-label="Repeat"
+                  onChange={(e) => setScheduleRepeat(e.target.value as "once" | RepeatId)}
+                  className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="once">Send once</option>
+                  {REPEAT_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      🔁 {option.label}
+                    </option>
+                  ))}
+                </select>
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
@@ -5359,7 +5402,8 @@ export function ChatPanel({
                   </button>
                 </div>
                 <p className="mt-2 text-[0.625rem] text-muted-foreground">
-                  Goes out automatically while the app is open.
+                  Goes out automatically while the app is open. A 🔁 repeat lines up the next one by
+                  itself.
                 </p>
               </div>
             )}

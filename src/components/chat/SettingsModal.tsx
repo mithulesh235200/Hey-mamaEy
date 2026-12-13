@@ -1678,7 +1678,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Paste an image", "Sends it straight to the chat"],
                       ["Drop files on the window", "Attaches them right away"],
                       ["🎤 Captions", "Type by speaking (voice typing)"],
-                      ["Clock", "Schedule a message for later"],
+                      ["Clock", "Schedule once — or 🔁 repeat it every day"],
                       ["✏️ Doodle", "Draw and send a picture"],
                       ["🖊️ Draw together", "Draw live — they see every stroke"],
                       ["🎮 Play a game", "Tic-tac-toe right in the chat"],
