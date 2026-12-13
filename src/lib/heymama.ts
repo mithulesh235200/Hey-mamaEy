@@ -10,6 +10,7 @@ import { clearChatColors } from "./chatColors";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
 import { clearProfilePhotos } from "./profilePhotos";
+import { clearBroadcastLog } from "./broadcastLists";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
 import { isGameControl } from "./games";
@@ -3189,6 +3190,8 @@ function wipeStoredIdentity() {
     // fresh identity must start with no picture (server copy: gone with
     // the old code, nobody references it any more).
     clearProfilePhotos();
+    // Broadcast history quotes real message text — it dies too.
+    clearBroadcastLog();
     // The Note to self pointer names a space of THIS identity — a fresh
     // identity must start with no note space (the button makes a new one).
     clearSelfSpace();

@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
-import { Check, Megaphone, Plus, Trash2, X } from "lucide-react";
+import { Check, Info, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { sendMessage, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import {
+  appendBroadcastRecord,
   createBroadcastList,
   loadBroadcastLists,
+  loadBroadcastLog,
+  makeBroadcastRecord,
   saveBroadcastLists,
+  type BroadcastDelivery,
   type BroadcastList,
+  type BroadcastRecord,
 } from "@/lib/broadcastLists";
 
 /**
@@ -16,9 +21,22 @@ import {
  * room. The fan-out happens here on the client so each room keeps its own
  * encryption + signature — the server never sees a broadcast, only N
  * ordinary room messages.
+ *
+ * Every send is remembered (on this device only) so the parent can open
+ * "Broadcast info": who has actually opened their copy.
  */
-export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose: () => void }) {
+export function BroadcastDialog({
+  spaces,
+  onClose,
+  onOpenInfo,
+}: {
+  spaces: Space[];
+  onClose: () => void;
+  /** Closes this dialog and opens the info screen for that broadcast. */
+  onOpenInfo: (record: BroadcastRecord) => void;
+}) {
   const [lists, setLists] = useState<BroadcastList[]>(() => loadBroadcastLists());
+  const [log, setLog] = useState<BroadcastRecord[]>(() => loadBroadcastLog());
   const [activeId, setActiveId] = useState<string | null>(() => lists[0]?.id ?? null);
   const [showNew, setShowNew] = useState(lists.length === 0);
   const [newName, setNewName] = useState("");
@@ -99,23 +117,42 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
     setBusy(true);
     let sent = 0;
     const failed: string[] = [];
+    const deliveries: BroadcastDelivery[] = [];
     for (const spaceId of recipients) {
       // One ordinary send per room: own encryption, own signature, own
       // membership checks — a locked / read-only / offline room fails alone
       // instead of taking the whole broadcast down.
-      const ok = await sendMessage({ spaceId, kind: "text", text: body });
-      if (ok) {
+      const res = await sendMessage({ spaceId, kind: "text", text: body });
+      if (res) {
         sent += 1;
+        // Keep the server id so Broadcast info can ask who has read it.
+        // An offline send answers `true` only — nothing on the server to
+        // ask about yet — so it stays out of the record.
+        if (typeof res === "object" && typeof res.id === "string") {
+          deliveries.push({ spaceId, messageId: res.id });
+        }
       } else {
         const target = spaces.find((s) => s.id === spaceId);
         failed.push(target ? chatTitleFor(target, contacts) : "a chat");
       }
     }
+    // Worth remembering only when at least one copy reached the server.
+    const record =
+      deliveries.length > 0
+        ? makeBroadcastRecord({
+            listName: active?.name ?? "Broadcast",
+            text: body,
+            deliveries,
+          })
+        : null;
+    if (record) setLog(appendBroadcastRecord(record));
     setBusy(false);
     if (sent === recipients.length) {
       toast.success(`Broadcast sent to ${sent} chat${sent === 1 ? "" : "s"}`);
       setText("");
-      onClose();
+      // Straight into "who read it?" — the whole point of the feature.
+      if (record) onOpenInfo(record);
+      else onClose();
     } else if (sent > 0) {
       toast.info(`Sent to ${sent} of ${recipients.length} chats`, {
         description: `${failed.join(", ")} didn't accept it — locked, read-only or offline.`,
@@ -323,6 +360,46 @@ export function BroadcastDialog({ spaces, onClose }: { spaces: Space[]; onClose:
               className="thin-scroll w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
           </label>
+
+          {/* Recent broadcasts → the info screen (who has read each one) */}
+          {log.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                Recent broadcasts
+              </p>
+              <div className="space-y-1">
+                {log.slice(0, 6).map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="flex items-center gap-2 rounded-xl border border-border bg-background/40 p-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold">{rec.text}</span>
+                      <span className="block text-[0.625rem] text-muted-foreground">
+                        {new Date(rec.sentAt).toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {rec.deliveries.length} chat
+                        {rec.deliveries.length === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenInfo(rec)}
+                      aria-label="See who read this broadcast"
+                      title="See who read it"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-primary transition-colors hover:bg-secondary"
+                    >
+                      <Info className="size-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="border-t border-border p-3">

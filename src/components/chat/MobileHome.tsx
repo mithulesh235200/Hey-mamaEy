@@ -72,6 +72,8 @@ import {
 } from "@/lib/chatFilters";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { BroadcastDialog } from "./BroadcastDialog";
+import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
+import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { FilterChips } from "./FilterChips";
 import { People } from "./People";
 
@@ -121,6 +123,8 @@ export function MobileHome({
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [showLockDialog, setShowLockDialog] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  // Which sent broadcast the info screen is showing (null = closed).
+  const [broadcastInfo, setBroadcastInfo] = useState<BroadcastRecord | null>(null);
 
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
@@ -908,7 +912,23 @@ export function MobileHome({
         </button>
       </nav>
 
-      {showBroadcast && <BroadcastDialog spaces={spaces} onClose={() => setShowBroadcast(false)} />}
+      {showBroadcast && (
+        <BroadcastDialog
+          spaces={spaces}
+          onClose={() => setShowBroadcast(false)}
+          onOpenInfo={(record) => {
+            setShowBroadcast(false);
+            setBroadcastInfo(record);
+          }}
+        />
+      )}
+      {broadcastInfo && (
+        <BroadcastInfoDialog
+          record={broadcastInfo}
+          spaces={spaces}
+          onClose={() => setBroadcastInfo(null)}
+        />
+      )}
 
       {/* Long-press action sheet: backdrop (dismiss) → dialog card, the same
           a11y pattern as the other modals. */}

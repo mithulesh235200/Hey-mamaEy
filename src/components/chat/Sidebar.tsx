@@ -68,6 +68,8 @@ import { ChatLockDialog } from "./ChatLockDialog";
 import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
+import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
+import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
@@ -140,6 +142,8 @@ export function Sidebar({
   const [showLockDialog, setShowLockDialog] = useState(false);
   const [showLinkQr, setShowLinkQr] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  // Which sent broadcast the info screen is showing (null = closed).
+  const [broadcastInfo, setBroadcastInfo] = useState<BroadcastRecord | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
@@ -1069,7 +1073,23 @@ export function Sidebar({
         />
       )}
 
-      {showBroadcast && <BroadcastDialog spaces={spaces} onClose={() => setShowBroadcast(false)} />}
+      {showBroadcast && (
+        <BroadcastDialog
+          spaces={spaces}
+          onClose={() => setShowBroadcast(false)}
+          onOpenInfo={(record) => {
+            setShowBroadcast(false);
+            setBroadcastInfo(record);
+          }}
+        />
+      )}
+      {broadcastInfo && (
+        <BroadcastInfoDialog
+          record={broadcastInfo}
+          spaces={spaces}
+          onClose={() => setBroadcastInfo(null)}
+        />
+      )}
     </aside>
   );
 }
