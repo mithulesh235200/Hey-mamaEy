@@ -31,6 +31,7 @@ import {
   type Contact,
 } from "@/lib/contacts";
 import { useContactPhotos } from "@/lib/contactPhotos";
+import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
 import {
   refreshDmRequests,
   respondDmRequest,
@@ -103,6 +104,14 @@ function RenameEditor({
 export function People({ userId, variant, onDone }: PeopleProps) {
   const contacts = useContacts();
   const photos = useContactPhotos();
+  // THEIR synced photo wins; the picture you set on this device is the
+  // fallback. Fetch here too — this list must work on its own.
+  const profilePhotos = useProfilePhotos();
+  useEffect(() => {
+    void fetchProfilePhotos(contacts.map((c) => c.id));
+  }, [contacts]);
+  const avatars: Record<string, string> = {};
+  for (const c of contacts) avatars[c.id] = profilePhotos[c.id] ?? photos[c.id] ?? "";
   const dmRequests = useDmRequests();
   const [friendId, setFriendId] = useState("");
   const [nickname, setNickname] = useState("");
@@ -464,9 +473,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               {contacts.map((c) => (
                 <div key={c.id} className="mobile-space-card">
                   <span className="mobile-space-avatar">
-                    {photos[c.id] ? (
+                    {avatars[c.id] ? (
                       <img
-                        src={photos[c.id]}
+                        src={avatars[c.id]}
                         alt=""
                         className="size-full rounded-[inherit] object-cover"
                       />
@@ -698,9 +707,9 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                   disabled={actionBusy}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
                 >
-                  {photos[c.id] && (
+                  {avatars[c.id] && (
                     <img
-                      src={photos[c.id]}
+                      src={avatars[c.id]}
                       alt=""
                       className="size-8 shrink-0 rounded-full object-cover"
                     />

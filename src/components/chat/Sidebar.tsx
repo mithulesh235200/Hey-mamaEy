@@ -71,6 +71,7 @@ import { BroadcastDialog } from "./BroadcastDialog";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
+import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import {
@@ -113,6 +114,12 @@ export function Sidebar({
   const selfSpaceId = useSelfSpaceId();
   const contacts = useContacts();
   const photos = useContactPhotos();
+  // THEIR synced profile photo wins over the picture set on this device;
+  // ask the server once for everyone in the list (plus our own).
+  const profilePhotos = useProfilePhotos();
+  useEffect(() => {
+    void fetchProfilePhotos([userId, ...contacts.map((c) => c.id)]);
+  }, [contacts, userId]);
   const [joinCode, setJoinCode] = useState("");
   const [joinPassword, setJoinPassword] = useState("");
   const [newName, setNewName] = useState("");
@@ -394,8 +401,9 @@ export function Sidebar({
     const muted = isChatMuted(chatState.mutedUntil, s.code);
     const markedUnread = chatState.unreadMarked.includes(s.code);
     const title = chatTitleFor(s, contacts);
-    // Device-local photo for the friend linked to this room, if any.
-    const photo = photoForSpace(s.code, contacts, photos);
+    // THEIR synced photo for the friend linked to this room, else the one
+    // set on this device, else none.
+    const photo = photoForSpace(s.code, contacts, photos, profilePhotos);
     // Locked but authenticated this session: visible, and marked as such.
     const chatLocked = chatLockState.lockedCodes.includes(s.code);
     // "@ You" tag: the newest message names you and it's still unread.

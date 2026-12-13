@@ -1,9 +1,11 @@
 // Contact photos (profile pictures): YOUR picture for a friend, stored on
 // THIS device — the same "your view, your device" model as nicknames in
 // contacts.ts. No server copy exists, so nothing syncs and nothing leaks:
-// wipe the identity and they die with it.
+// wipe the identity and they die with it. (YOUR OWN picture is the other
+// way round: see profilePhotos.ts — that one lives on the server.)
 
 import { useSyncExternalStore } from "react";
+import type { ProfilePhotos } from "./profilePhotos";
 
 const PHOTOS_KEY = "heymamaey.contactPhotos.v1";
 const MAX_PHOTOS = 200;
@@ -139,16 +141,19 @@ export function clearContactPhotos(): void {
 
 /**
  * Photo for the friend linked to this space, else null (group rooms and
- * unlinked chats never have one). Structural param instead of importing
- * Contact so this module stays cycle-free against contacts.ts.
+ * unlinked chats never have one). THEIR synced profile photo wins; the
+ * picture you set on this device is the fallback. Structural params instead
+ * of importing Contact so this module stays cycle-free against contacts.ts.
  */
 export function photoForSpace(
   spaceCode: string,
   contacts: { id: string; spaceCode?: string }[],
-  map: ContactPhotos,
+  local: ContactPhotos,
+  synced: ProfilePhotos,
 ): string | null {
   const code = (spaceCode ?? "").trim();
   if (!code) return null;
   const contact = contacts.find((c) => c.spaceCode === code);
-  return contact ? (map[contact.id] ?? null) : null;
+  if (!contact) return null;
+  return synced[contact.id] ?? local[contact.id] ?? null;
 }

@@ -57,6 +57,7 @@ import { watchPreviewLabel } from "@/lib/watchTogether";
 import { drawGuessPreviewLabel, isDrawGuessControl } from "@/lib/drawGuess";
 import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
+import { fetchProfilePhotos, useProfilePhoto, useProfilePhotos } from "@/lib/profilePhotos";
 import { useDrafts } from "@/lib/drafts";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
@@ -139,8 +140,18 @@ export function MobileHome({
   }, []);
   const contacts = useContacts();
   const photos = useContactPhotos();
+  // THEIR synced profile photo wins over the picture set on this device;
+  // ask the server once for everyone in the list (plus our own).
+  const profilePhotos = useProfilePhotos();
+  useEffect(() => {
+    void fetchProfilePhotos([userId, ...contacts.map((c) => c.id)]);
+  }, [contacts, userId]);
+  // OUR picture — shows in the profile hero and the identity summary.
+  const myPhoto = useProfilePhoto(userId);
   // Avatar for the open chat-actions sheet, when it's a linked 1:1 room.
-  const sheetPhoto = sheetFor ? photoForSpace(sheetFor.code, contacts, photos) : null;
+  const sheetPhoto = sheetFor
+    ? photoForSpace(sheetFor.code, contacts, photos, profilePhotos)
+    : null;
 
   // Chat Lock: rooms still awaiting a passcode this session never appear in
   // search or the list — only behind the "Locked chats" row.
@@ -363,8 +374,9 @@ export function MobileHome({
 
   const renderSpaceCard = (space: Space) => {
     const unread = getUnreadCount(space.id, messages, userId, readTimestamps);
-    // Device-local photo for the friend linked to this room, if any.
-    const photo = photoForSpace(space.code, contacts, photos);
+    // THEIR synced photo for the friend linked to this room, else the one
+    // set on this device, else none.
+    const photo = photoForSpace(space.code, contacts, photos, profilePhotos);
     // "@ You" tag: the newest message names you and it's still unread.
     const lastMsg = messages.filter((m) => m.spaceId === space.id).at(-1);
     const mentionsYou =
@@ -530,8 +542,12 @@ export function MobileHome({
           <div className="mobile-home-content">
             <section className="mobile-profile-summary" aria-label="Your identity">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="mobile-avatar">
-                  <UserRound className="size-5" aria-hidden="true" />
+                <div className="mobile-avatar overflow-hidden">
+                  {myPhoto ? (
+                    <img src={myPhoto} alt="" className="size-full object-cover" />
+                  ) : (
+                    <UserRound className="size-5" aria-hidden="true" />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">
@@ -795,8 +811,12 @@ export function MobileHome({
         ) : (
           <div className="mobile-profile-page">
             <div className="mobile-profile-hero">
-              <div className="mobile-avatar size-16 rounded-3xl">
-                <UserRound className="size-7" aria-hidden="true" />
+              <div className="mobile-avatar size-16 overflow-hidden rounded-3xl">
+                {myPhoto ? (
+                  <img src={myPhoto} alt="" className="size-full object-cover" />
+                ) : (
+                  <UserRound className="size-7" aria-hidden="true" />
+                )}
               </div>
               <h2>{displayName === "You" ? "Your profile" : displayName}</h2>
               <p>Only your chosen display name is shown in spaces.</p>

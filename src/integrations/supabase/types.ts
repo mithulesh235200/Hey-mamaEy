@@ -473,6 +473,17 @@ export type Database = {
           user_id: string;
         }[];
       };
+      get_user_profile_photos: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          photo: string;
+          user_id: string;
+        }[];
+      };
+      set_user_profile_photo: {
+        Args: { p_photo: string | null; p_user_id: string };
+        Returns: boolean;
+      };
       get_space_bans: {
         Args: { p_code: string; p_owner_id: string };
         Returns: {

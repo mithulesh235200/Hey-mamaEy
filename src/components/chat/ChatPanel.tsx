@@ -17,7 +17,6 @@ import {
   Menu,
   ChevronLeft,
   Captions,
-  Camera,
   Paintbrush,
   Mic,
   Paperclip,
@@ -215,12 +214,8 @@ import { DrawTogetherModal } from "./DrawTogetherModal";
 import { WatchTogetherModal } from "./WatchTogetherModal";
 import { DrawGuessModal } from "./DrawGuessModal";
 import { ShareContactModal } from "./ShareContactModal";
-import {
-  fileToContactPhoto,
-  removeContactPhoto,
-  setContactPhoto,
-  useContactPhotos,
-} from "@/lib/contactPhotos";
+import { useContactPhotos } from "@/lib/contactPhotos";
+import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -377,17 +372,21 @@ export function ChatPanel({
 }) {
   const [text, setText] = useState("");
   const contacts = useContacts();
-  // Device-local contact photos: the map powers every avatar on screen;
-  // the menu + picker below live in the chat header.
+  // Device-local contact photos: the map powers every avatar on screen.
   const photos = useContactPhotos();
+  // THEIR synced profile photo wins over the local one — every avatar on
+  // screen re-renders the moment a photo arrives.
+  const profilePhotos = useProfilePhotos();
   // True for a linked 1:1 room — @everyone is a group-only concept.
   const isDirectRoom = !!space && contacts.some((c) => c.spaceCode === space.code);
-  const [showAvatarMenu, setShowAvatarMenu] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  // Switching chats must never leave the previous chat's photo menu open.
+  // Each time this chat opens, re-ask for the friend's synced photo — their
+  // newest picture, even if they changed it while we were away.
+  const openSpaceCode = space?.code ?? null;
   useEffect(() => {
-    setShowAvatarMenu(false);
-  }, [space?.id]);
+    if (!openSpaceCode) return;
+    const friend = contacts.find((c) => c.spaceCode === openSpaceCode);
+    if (friend) void fetchProfilePhotos([friend.id], { fresh: true });
+  }, [openSpaceCode, contacts]);
   // WhatsApp-style title: OUR saved nickname for this chat's person — each
   // side shows its own name for the other; legacy "Chat with X" rooms
   // display as a bare "X".
@@ -3401,10 +3400,13 @@ export function ChatPanel({
     );
   }
 
-  // The friend linked to this 1:1 room: the header avatar (and its
-  // Set/Change/Remove photo menu) only exists for direct chats.
+  // The friend linked to this 1:1 room — the header avatar only exists for
+  // direct chats. THEIR synced photo wins; the picture you set on this
+  // device is the fallback until they set their own.
   const headerContact = contacts.find((c) => c.spaceCode === space.code) ?? null;
-  const headerPhoto = headerContact ? (photos[headerContact.id] ?? null) : null;
+  const headerPhoto = headerContact
+    ? (profilePhotos[headerContact.id] ?? photos[headerContact.id] ?? null)
+    : null;
 
   const closeAnnotate = () => {
     // Blob URLs are single-use — release the one we minted for the editor.
@@ -3466,58 +3468,13 @@ export function ChatPanel({
             <ChevronLeft className="size-4" />
           </button>
           {headerContact && (
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowAvatarMenu((value) => !value)}
-                aria-label={headerPhoto ? "Change chat photo" : "Set chat photo"}
-                aria-expanded={showAvatarMenu}
-                title="Chat photo"
-                className="size-10 overflow-hidden rounded-full border border-border bg-secondary transition-opacity hover:opacity-90"
-              >
-                {headerPhoto ? (
-                  <img src={headerPhoto} alt="" className="size-full object-cover" />
-                ) : (
-                  <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
-                    {headerContact.nickname.charAt(0).toUpperCase()}
-                  </span>
-                )}
-              </button>
-              {showAvatarMenu && (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowAvatarMenu(false)}
-                  />
-                  <div className="absolute left-0 top-11 z-50 w-44 overflow-hidden rounded-xl border border-border bg-card shadow-2xl animate-in fade-in zoom-in-95 duration-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowAvatarMenu(false);
-                        avatarInputRef.current?.click();
-                      }}
-                      className="flex w-full items-center gap-2 px-3 py-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
-                    >
-                      <Camera className="size-3.5 text-primary" />
-                      {headerPhoto ? "Change photo" : "Set photo"}
-                    </button>
-                    {headerPhoto && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          removeContactPhoto(headerContact.id);
-                          setShowAvatarMenu(false);
-                          toast.success("Photo removed");
-                        }}
-                        className="flex w-full items-center gap-2 border-t border-border px-3 py-2.5 text-xs font-semibold text-destructive transition-colors hover:bg-secondary"
-                      >
-                        <Trash2 className="size-3.5" />
-                        Remove photo
-                      </button>
-                    )}
-                  </div>
-                </>
+            <div className="size-10 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
+              {headerPhoto ? (
+                <img src={headerPhoto} alt="" className="size-full object-cover" />
+              ) : (
+                <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
+                  {headerContact.nickname.charAt(0).toUpperCase()}
+                </span>
               )}
             </div>
           )}
@@ -5417,34 +5374,6 @@ export function ChatPanel({
             {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </button>
         </div>
-        <input
-          ref={avatarInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const file = input.files?.[0];
-            const targetId = headerContact?.id;
-            if (!file || !targetId) {
-              input.value = "";
-              return;
-            }
-            void fileToContactPhoto(file)
-              .then((dataUrl) => {
-                setContactPhoto(targetId, dataUrl);
-                toast.success("Photo updated");
-              })
-              .catch((err: unknown) => {
-                toast.error("Couldn't set photo", {
-                  description: err instanceof Error ? err.message : "Try another picture.",
-                });
-              })
-              .finally(() => {
-                input.value = "";
-              });
-          }}
-        />
         <input
           ref={editPhotoInputRef}
           type="file"

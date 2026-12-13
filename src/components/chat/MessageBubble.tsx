@@ -57,6 +57,7 @@ import {
   useContacts,
 } from "@/lib/contacts";
 import { useContactPhotos } from "@/lib/contactPhotos";
+import { useProfilePhotos } from "@/lib/profilePhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { isDataSaverOn } from "@/lib/dataSaver";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
@@ -424,12 +425,15 @@ function ContactCardRow({
 }) {
   const contacts = useContacts();
   const photos = useContactPhotos();
+  // THEIR synced photo wins; the picture you set on this device is the
+  // fallback (a friend who never set one still shows your local photo).
+  const profilePhotos = useProfilePhotos();
   const [busy, setBusy] = useState(false);
 
   const id = normalizeContactId(card.userId) || card.userId;
   const local = contacts.find((c) => c.id === id) ?? null;
   const name = (local?.nickname || card.name || "A friend").slice(0, 60);
-  const photo = photos[id] ?? null;
+  const photo = profilePhotos[id] ?? photos[id] ?? null;
   const isYou = !!currentUserId && normalizeContactId(currentUserId) === id;
   const firstLetter = name.trim().charAt(0).toUpperCase() || "?";
 

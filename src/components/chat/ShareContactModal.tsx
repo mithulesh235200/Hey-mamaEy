@@ -2,6 +2,7 @@ import { Contact as ContactIcon, UserRound, X } from "lucide-react";
 import type { Contact } from "@/lib/contacts";
 import type { ContactPhotos } from "@/lib/contactPhotos";
 import type { ContactCard } from "@/lib/contactCards";
+import { useProfilePhoto, useProfilePhotos } from "@/lib/profilePhotos";
 
 type Props = {
   contacts: Contact[];
@@ -19,13 +20,17 @@ type Props = {
  * on the card and gets the usual add-friend flow — see ContactCardRow.
  */
 export function ShareContactModal({ contacts, photos, myUserId, myName, onShare, onClose }: Props) {
+  // THEIR synced photo wins; your device-local one is the fallback. Ours
+  // shows too, so "share me" carries the picture friends already see.
+  const profilePhotos = useProfilePhotos();
+  const myPhoto = useProfilePhoto(myUserId);
   const rows: { key: string; card: ContactCard; photo: string | null }[] = [
     // Your own card first — handy for "here's how to add me".
-    { key: "me", card: { userId: myUserId, name: myName || "Me" }, photo: null },
+    { key: "me", card: { userId: myUserId, name: myName || "Me" }, photo: myPhoto },
     ...contacts.map((c) => ({
       key: c.id,
       card: { userId: c.id, name: c.nickname },
-      photo: photos[c.id] ?? null,
+      photo: profilePhotos[c.id] ?? photos[c.id] ?? null,
     })),
   ];
 

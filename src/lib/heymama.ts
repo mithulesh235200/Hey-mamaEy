@@ -9,6 +9,7 @@ import { clearChatTones } from "./chatTones";
 import { clearChatColors } from "./chatColors";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
+import { clearProfilePhotos } from "./profilePhotos";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
 import { isGameControl } from "./games";
@@ -3184,6 +3185,10 @@ function wipeStoredIdentity() {
     // Contact photos are real pictures of people — they die with the
     // identity too (contacts themselves stay, per the list above).
     clearContactPhotos();
+    // Our own profile photo is published under THIS identity's code — a
+    // fresh identity must start with no picture (server copy: gone with
+    // the old code, nobody references it any more).
+    clearProfilePhotos();
     // The Note to self pointer names a space of THIS identity — a fresh
     // identity must start with no note space (the button makes a new one).
     clearSelfSpace();

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
   X,
@@ -31,6 +31,7 @@ import {
   Keyboard,
   MousePointerClick,
   BookOpen,
+  Camera,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
@@ -56,6 +57,8 @@ import {
   type Theme,
 } from "@/lib/theme";
 import { enablePushForUser, disableWebPush } from "@/lib/push";
+import { fileToContactPhoto } from "@/lib/contactPhotos";
+import { removeProfilePhoto, saveProfilePhoto, useProfilePhoto } from "@/lib/profilePhotos";
 import {
   clearRevealPasscode,
   hasRevealPasscode,
@@ -142,6 +145,12 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   const [restoreToken, setRestoreToken] = useState("");
   const [showRestoreForm, setShowRestoreForm] = useState(false);
   const [ephemeral, setEphemeral] = useState<boolean>(() => isEphemeralDevice());
+
+  // OUR profile photo — saved on the server so every friend sees it;
+  // reactive, so the circle updates the moment the save lands.
+  const myPhoto = useProfilePhoto(userId);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const permanentKey = getPermanentKey();
 
@@ -477,6 +486,44 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     }
     setDisplayName(editingName.trim());
     toast.success("Display name updated!");
+  };
+
+  // Pick → resize to the standard 256px circle → store server-side.
+  const handlePickPhoto = async (file: File) => {
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await fileToContactPhoto(file);
+      const ok = await saveProfilePhoto(userId, dataUrl);
+      if (ok) {
+        toast.success("Profile photo updated", {
+          description: "Friends see it the next time they open the app.",
+        });
+      } else {
+        toast.error("Couldn't save your photo", {
+          description: "Check your connection and try again.",
+        });
+      }
+    } catch {
+      toast.error("That file isn't a usable image", {
+        description: "Pick a JPG, PNG or another picture file.",
+      });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      const ok = await removeProfilePhoto(userId);
+      if (ok) toast.success("Profile photo removed");
+      else
+        toast.error("Couldn't remove your photo", {
+          description: "Check your connection and try again.",
+        });
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const handleCopyId = async () => {
@@ -984,6 +1031,65 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             {/* TAB 4: IDENTITY & ACCOUNT */}
             {activeTab === "account" && (
               <div className="space-y-6">
+                {/* PROFILE PHOTO — our own picture, stored on the server so
+                    every friend sees it (a device-local photo never leaves
+                    the device it was made on). */}
+                <div>
+                  <h3 className="text-sm font-bold text-foreground mb-1">Your Profile Photo</h3>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Friends see this in their chat list. It belongs to your account, so it follows
+                    you to every device you link.
+                  </p>
+                  <div className="flex items-center gap-3">
+                    <span className="size-16 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
+                      {myPhoto ? (
+                        <img src={myPhoto} alt="" className="size-full object-cover" />
+                      ) : (
+                        <span className="flex size-full items-center justify-center text-xl font-bold text-primary">
+                          {(displayName === "You" ? "Y" : displayName)
+                            .trim()
+                            .charAt(0)
+                            .toUpperCase() || "?"}
+                        </span>
+                      )}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        disabled={photoBusy}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        <Camera className="size-3.5" />
+                        {photoBusy ? "Saving…" : myPhoto ? "Change photo" : "Choose photo"}
+                      </button>
+                      {myPhoto && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRemovePhoto()}
+                          disabled={photoBusy}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2 text-xs font-bold text-destructive transition-colors hover:bg-secondary disabled:opacity-50"
+                        >
+                          <Trash2 className="size-3.5" />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(event) => {
+                      const input = event.target;
+                      const file = input.files?.[0];
+                      if (file) void handlePickPhoto(file);
+                      input.value = "";
+                    }}
+                  />
+                </div>
+
                 <div>
                   <h3 className="text-sm font-bold text-foreground mb-1">
                     Your Anonymous Display Name
@@ -1611,7 +1717,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Palette 🎨", "Custom bubble color"],
                       ["Pinned bar", "Tap a pinned message to jump to it"],
                       ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
-                      ["Tap the avatar", "Set a photo for this friend"],
+                      ["Your profile photo", "Settings → Account — yours syncs to friends"],
                     ],
                   },
                 ].map((section) => (
