@@ -213,6 +213,7 @@ import {
   useLiveShares,
 } from "@/lib/liveLocation";
 import { getDraft, setDraft } from "@/lib/drafts";
+import { buildAwaySummary, type AwaySummary } from "@/lib/awaySummary";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
@@ -414,6 +415,10 @@ export function ChatPanel({
   // "Send later" repeat: "once" = a single message, anything else = a series
   // that re-arms itself after every send (see scheduled.ts).
   const [scheduleRepeat, setScheduleRepeat] = useState<"once" | RepeatId>("once");
+  // "While you were away" strip: what was missed, captured once per chat
+  // open (see the capture effect below) until dismissed with ✕.
+  const [awaySummary, setAwaySummary] = useState<AwaySummary | null>(null);
+  const awayCapturedRef = useRef<string | null>(null);
 
   // Bulk select (⋯ → Select on a bubble): a sticky action bar then offers
   // Forward / Delete for the whole selection. Mode is simply "something is
@@ -728,7 +733,7 @@ export function ChatPanel({
   );
   // Chat mute (8h / 1w / 1y / until turned off) — read straight from the
   // store so menu, bell state, chime and notifications never drift apart.
-  const { mutedUntil, spaces: allSpaces } = useChatState();
+  const { mutedUntil, spaces: allSpaces, readTimestamps } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   // Per-chat notification tone: the 🔊 menu next to mute.
   const [showToneMenu, setShowToneMenu] = useState(false);
@@ -982,6 +987,32 @@ export function ChatPanel({
       setPinInput("");
     }
   }, [space?.id]);
+
+  // "While you were away": snapshot what was missed BEFORE the read
+  // timestamp moves. This effect is declared before the markRead effect on
+  // purpose — effects run in declaration order, so on the chat-open commit
+  // it still reads the OLD timestamp (markSpaceAsRead lands after it).
+  useEffect(() => {
+    if (!space) {
+      awayCapturedRef.current = null;
+      setAwaySummary(null);
+      return;
+    }
+    if (awayCapturedRef.current === space.id) return;
+    const lastRead = readTimestamps[space.id] ?? 0;
+    if (lastRead <= 0) {
+      // First visit ever: there is no "away" to compare against.
+      awayCapturedRef.current = space.id;
+      setAwaySummary(null);
+      return;
+    }
+    // Messages for every space are already in memory (the chat-list badges
+    // count from the same store), so an empty list here means "keep waiting"
+    // for a chat that genuinely has nothing loaded yet.
+    if (messages.length === 0) return;
+    awayCapturedRef.current = space.id;
+    setAwaySummary(buildAwaySummary(messages, userId, lastRead));
+  }, [space, messages, userId, readTimestamps]);
 
   useEffect(() => {
     if (!space || !userId || document.hidden) return;
@@ -2561,6 +2592,8 @@ export function ChatPanel({
     if (sendBusyRef.current) return;
     sendBusyRef.current = true;
     setSending(true);
+    // Replying means you've caught up — the away strip has done its job.
+    setAwaySummary(null);
     try {
       if (presenceChannelRef.current) {
         void presenceChannelRef.current.send({
@@ -4410,6 +4443,43 @@ export function ChatPanel({
           >
             <X className="size-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* "While you were away": what happened since your last visit —
+          always visible (it sits outside the scroll area, like the pinned
+          bar), and only ever shown once per visit. */}
+      {awaySummary && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 border-b border-border bg-secondary/80 px-4 py-2 text-xs backdrop-blur-md animate-in slide-in-from-top-2 duration-150"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-foreground">
+              ⏳ While you were away · since {awaySinceLabel(awaySummary.since)}
+            </p>
+            <p className="mt-0.5 truncate text-[0.6875rem] text-muted-foreground">
+              {awayParts(awaySummary).join(" · ")}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => requestMessageJump(awaySummary.firstMessageId)}
+              title="Jump to the first message you missed"
+              className="rounded-lg px-2 py-1 font-semibold text-primary transition-colors hover:bg-primary/10"
+            >
+              Jump to first
+            </button>
+            <button
+              type="button"
+              onClick={() => setAwaySummary(null)}
+              aria-label="Dismiss while-you-were-away summary"
+              className="rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -6615,6 +6685,38 @@ function formatScheduleTime(at: number): string {
   const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (date.toDateString() === new Date().toDateString()) return time;
   return `${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
+}
+
+// "While you were away · since …" — time only when the last visit was
+// today, "12 Dec, 8:05 PM" otherwise (same stamp as scheduled messages).
+function awaySinceLabel(since: number): string {
+  const date = new Date(since);
+  if (date.toDateString() === new Date().toDateString()) {
+    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+  return formatScheduleTime(since);
+}
+
+// Compact second line of the strip:
+// "14 messages · Ahmed, Sara +2 · 📷 2 · 📊 1 · 📞 1 missed call".
+function awayParts(s: AwaySummary): string[] {
+  const parts: string[] = [`${s.total} message${s.total === 1 ? "" : "s"}`];
+  if (s.senders.length > 0) {
+    const shown = s.senders.slice(0, 2).join(", ");
+    const extra = s.senders.length > 2 ? s.senders.length - 2 : 0;
+    parts.push(extra > 0 ? `${shown} +${extra}` : shown);
+  }
+  if (s.photos > 0) parts.push(`📷 ${s.photos}`);
+  if (s.videos > 0) parts.push(`🎬 ${s.videos}`);
+  if (s.links > 0) parts.push(`🔗 ${s.links}`);
+  if (s.files > 0) parts.push(`📎 ${s.files}`);
+  if (s.polls > 0) parts.push(`📊 ${s.polls}`);
+  if (s.missedCalls > 0) {
+    parts.push(`📞 ${s.missedCalls} missed call${s.missedCalls === 1 ? "" : "s"}`);
+  } else if (s.calls > 0) {
+    parts.push(`📞 ${s.calls} call${s.calls === 1 ? "" : "s"}`);
+  }
+  return parts;
 }
 
 /** Downscale a picked picture to a JPEG dataURL (≤1280px, q0.72) so a
