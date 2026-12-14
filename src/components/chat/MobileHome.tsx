@@ -458,40 +458,36 @@ export function MobileHome({
     0,
   );
 
+  // A back arrow means we're inside a sub-view. On a small phone the logo
+  // would push the header buttons off-screen there, so the logo only shows
+  // on the root screen (the "HeyMamaEy" label above the title always stays).
+  const showBack = tab !== "spaces" || Boolean(onClose);
+
   return (
     <main className="mobile-home md:hidden">
       <header className="mobile-home-header">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
           {/* One back button only: step down to Spaces, or return to the
               open chat when we're already on the Spaces tab. */}
-          {tab !== "spaces" ? (
+          {showBack ? (
             <button
               type="button"
-              onClick={() => onTabChange("spaces")}
-              aria-label="Back to spaces"
-              title="Back to spaces"
-              className="mobile-icon-button"
+              onClick={() => (tab !== "spaces" ? onTabChange("spaces") : onClose?.())}
+              aria-label={tab !== "spaces" ? "Back to spaces" : "Return to chat"}
+              title={tab !== "spaces" ? "Back to spaces" : "Return to chat"}
+              className="mobile-icon-button !size-9"
             >
               <ArrowLeft className="size-5" aria-hidden="true" />
             </button>
-          ) : onClose ? (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Return to chat"
-              title="Return to chat"
-              className="mobile-icon-button"
-            >
-              <ArrowLeft className="size-5" aria-hidden="true" />
-            </button>
-          ) : null}
-          <img
-            src="/heymama.jpeg"
-            alt="HeyMamaEy logo"
-            className="size-11 shrink-0 rounded-2xl object-cover shadow-sm"
-          />
+          ) : (
+            <img
+              src="/heymama.jpeg"
+              alt="HeyMamaEy logo"
+              className="size-9 shrink-0 rounded-xl object-cover shadow-sm"
+            />
+          )}
           <div className="min-w-0">
-            <p className="text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="truncate text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
               HeyMamaEy
             </p>
             <h1 className="truncate text-lg font-bold leading-tight">
@@ -499,13 +495,13 @@ export function MobileHome({
             </h1>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label="Search all chats"
             title="Search all chats"
-            className="mobile-icon-button"
+            className="mobile-icon-button !size-9"
           >
             <Search className="size-5" aria-hidden="true" />
           </button>
@@ -514,7 +510,7 @@ export function MobileHome({
             onClick={() => setShowBroadcast(true)}
             aria-label="New broadcast"
             title="New broadcast"
-            className="mobile-icon-button"
+            className="mobile-icon-button !size-9"
           >
             <Megaphone className="size-5" aria-hidden="true" />
           </button>
@@ -523,7 +519,7 @@ export function MobileHome({
             onClick={() => setShowMeet(true)}
             aria-label="Meet someone"
             title="Meet someone"
-            className="mobile-icon-button"
+            className="mobile-icon-button !size-9"
           >
             <span className="text-base leading-none" aria-hidden="true">
               🤝
@@ -538,7 +534,7 @@ export function MobileHome({
               }}
               aria-label="Mark all chats as read"
               title="Mark all as read"
-              className="mobile-icon-button"
+              className="mobile-icon-button !size-9"
             >
               <CheckCheck className="size-5" aria-hidden="true" />
             </button>
@@ -547,7 +543,7 @@ export function MobileHome({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open settings"
-            className="mobile-icon-button"
+            className="mobile-icon-button !size-9"
           >
             <Settings className="size-5" aria-hidden="true" />
           </button>
