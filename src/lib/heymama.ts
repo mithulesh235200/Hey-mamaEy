@@ -14,6 +14,7 @@ import { clearBroadcastLog } from "./broadcastLists";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
 import { clearMeetBlocklist } from "./meet";
+import { clearAwayMessage, ensureAwayWatcher } from "./awayMessage";
 import { isGameControl } from "./games";
 import { isDrawGuessControl } from "./drawGuess";
 
@@ -1863,6 +1864,9 @@ export function hydrate() {
       if (isEphemeralDevice()) wipeStoredIdentity();
     });
   }
+  // Away message: watch for arrivals from anywhere in the app (only ever
+  // reacts to messages that appear after this point — history is seeded).
+  ensureAwayWatcher();
 
   // Fail-safe timeout: ensure ready is NEVER trapped at false on mobile devices
   setTimeout(() => {
@@ -3213,6 +3217,9 @@ function wipeStoredIdentity() {
     // Meet-blocked strangers are names of people THIS identity met — a
     // fresh identity starts with nobody blocked.
     clearMeetBlocklist();
+    // The away message is a promise THIS identity made — a fresh identity
+    // starts silent.
+    clearAwayMessage();
   } catch {
     /* ignore */
   }

@@ -57,6 +57,16 @@ import {
   type Theme,
 } from "@/lib/theme";
 import { enablePushForUser, disableWebPush } from "@/lib/push";
+import {
+  awayStatus,
+  awayUntilLabel,
+  next6pm,
+  rescheduleAway,
+  turnAwayOff,
+  turnAwayOn,
+  updateAwayText,
+  useAwayMessage,
+} from "@/lib/awayMessage";
 import { fileToContactPhoto } from "@/lib/contactPhotos";
 import { removeProfilePhoto, saveProfilePhoto, useProfilePhoto } from "@/lib/profilePhotos";
 import {
@@ -151,6 +161,24 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   const myPhoto = useProfilePhoto(userId);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+
+  // AWAY MESSAGE — the app answers for you while you're busy. Device-local
+  // (see lib/awayMessage); the preset only decides the auto-stop time at
+  // the moment the session is switched on.
+  const away = useAwayMessage();
+  const [awayPreset, setAwayPreset] = useState<"1h" | "6pm" | "manual">("1h");
+  const awayOn = awayStatus() === "on";
+  const toggleAway = () => {
+    if (awayOn) {
+      turnAwayOff();
+      toast.success("Away message off");
+      return;
+    }
+    const until =
+      awayPreset === "1h" ? Date.now() + 3_600_000 : awayPreset === "6pm" ? next6pm() : null;
+    turnAwayOn(away.text, until);
+    toast.success("Away message on", { description: "The app will answer for you." });
+  };
 
   const permanentKey = getPermanentKey();
 
@@ -1024,6 +1052,86 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       />
                     </button>
                   </div>
+
+                  {/* AWAY MESSAGE — one message, written once; while it's
+                      on, each person's first new message gets one normal
+                      reply from you. Device-local, at most one per person. */}
+                  <div className="rounded-xl border border-border bg-muted/20 p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="pr-3">
+                        <p className="text-xs font-semibold text-foreground">📭 Away message</p>
+                        <p className="text-[0.625rem] text-muted-foreground">
+                          While it's on, the first new message from each person gets one automatic
+                          reply from you — a normal message in the chat. Needs the app open in a tab
+                          somewhere.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={awayOn}
+                        aria-label="Enable away message"
+                        onClick={toggleAway}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${awayOn ? "bg-primary" : "bg-muted"}`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${awayOn ? "translate-x-5" : "translate-x-0"}`}
+                        />
+                      </button>
+                    </div>
+                    <textarea
+                      value={away.text}
+                      onChange={(e) => updateAwayText(e.target.value)}
+                      placeholder="In class till 3 — I'll reply later 🙏"
+                      aria-label="Away message text"
+                      rows={2}
+                      maxLength={300}
+                      className="mt-3 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: "1h", label: "1 hour" },
+                          { id: "6pm", label: "Till 6 PM" },
+                          { id: "manual", label: "Until I turn it off" },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setAwayPreset(preset.id);
+                            // Retiming a live session changes only the stop
+                            // time — people who already heard keep quiet.
+                            if (awayOn) {
+                              rescheduleAway(
+                                preset.id === "1h"
+                                  ? Date.now() + 3_600_000
+                                  : preset.id === "6pm"
+                                    ? next6pm()
+                                    : null,
+                              );
+                            }
+                          }}
+                          aria-pressed={awayPreset === preset.id}
+                          className={`rounded-full px-2.5 py-1 text-[0.625rem] font-semibold transition-colors ${
+                            awayPreset === preset.id
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-secondary text-foreground hover:bg-secondary/70"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[0.625rem] text-muted-foreground">
+                      {awayOn
+                        ? `On — replying ${awayUntilLabel()}. Each person hears from you once.`
+                        : awayStatus() === "expired"
+                          ? "Expired — switch it on again for a fresh session."
+                          : "Off. Turn it on before you go busy."}
+                    </p>
+                  </div>
                 </div>
               </div>
             )}
@@ -1719,6 +1827,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
                       ["Your profile photo", "Settings → Account — yours syncs to friends"],
                       ["🤝 Meet someone", "Find a stranger on a topic — no contacts needed"],
+                      ["📭 Away message", "Settings → Audio — the app answers while you're busy"],
                     ],
                   },
                 ].map((section) => (
