@@ -13,6 +13,7 @@ import { clearProfilePhotos } from "./profilePhotos";
 import { clearBroadcastLog } from "./broadcastLists";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
+import { clearMeetBlocklist } from "./meet";
 import { isGameControl } from "./games";
 import { isDrawGuessControl } from "./drawGuess";
 
@@ -997,7 +998,7 @@ export const THREAD_MARKER = "\n__thread__:";
 
 /* ---------- mapping ---------- */
 
-type SpaceRow = {
+export type SpaceRow = {
   id: string;
   name: string;
   code: string;
@@ -2112,6 +2113,29 @@ export async function joinSpace(rawCode: string, password = ""): Promise<Space |
  */
 export type DirectOpenResult = { status: "open"; space: Space } | { status: "requested" };
 
+/**
+ * Pull an already-open direct room into local state — the shared tail of
+ * get_or_create_direct_space and Meet someone. With `open` the UI jumps
+ * straight into it; without it the room only joins the chat list (never
+ * yank the user into a chat they didn't tap).
+ */
+export async function adoptDirectSpace(row: SpaceRow, me: string, open: boolean): Promise<Space> {
+  const space = toSpace(row);
+  clearSpaceLeftMark(space.code); // explicit open = the user wants back in
+  rememberCode(space.code);
+  void registerMembership(space.code, me);
+  const history = await fetchMessages(space.code).catch(() => []);
+  const existingIds = new Set(state.messages.map((m) => m.id));
+  set({
+    spaces: [space, ...state.spaces.filter((s) => s.id !== space.id && s.code !== space.code)],
+    messages: [...state.messages, ...history.filter((m) => !existingIds.has(m.id))],
+    ...(open ? { activeSpaceId: space.id } : {}),
+  });
+  if (open) markSpaceActive(space.code);
+  persistOfflineSnapshot();
+  return space;
+}
+
 export async function getOrCreateDirectSpace(
   otherId: string,
   name: string,
@@ -2136,19 +2160,7 @@ export async function getOrCreateDirectSpace(
   const row = payload.space;
   if (!row || !row.id || !row.code) return null;
 
-  const space = toSpace(row);
-  clearSpaceLeftMark(space.code); // explicit open = the user wants back in
-  rememberCode(space.code);
-  void registerMembership(space.code, me);
-  const history = await fetchMessages(space.code).catch(() => []);
-  const existingIds = new Set(state.messages.map((m) => m.id));
-  set({
-    spaces: [space, ...state.spaces.filter((s) => s.id !== space.id && s.code !== space.code)],
-    messages: [...state.messages, ...history.filter((m) => !existingIds.has(m.id))],
-    activeSpaceId: space.id,
-  });
-  markSpaceActive(space.code);
-  persistOfflineSnapshot();
+  const space = await adoptDirectSpace(row, me, true);
   return { status: "open", space };
 }
 
@@ -3198,6 +3210,9 @@ function wipeStoredIdentity() {
     // Live-location updates are signed by THIS identity's key — a fresh
     // identity can never resume them.
     clearLiveShares();
+    // Meet-blocked strangers are names of people THIS identity met — a
+    // fresh identity starts with nobody blocked.
+    clearMeetBlocklist();
   } catch {
     /* ignore */
   }

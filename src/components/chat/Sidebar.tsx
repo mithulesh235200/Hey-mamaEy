@@ -21,6 +21,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  ChevronRight,
   Settings,
   Sliders,
   StickyNote,
@@ -69,6 +70,7 @@ import { FilterChips } from "./FilterChips";
 import { DeviceLinkModal } from "./DeviceLinkModal";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
+import { MeetDialog } from "./MeetDialog";
 import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
@@ -142,6 +144,7 @@ export function Sidebar({
   const [showLockDialog, setShowLockDialog] = useState(false);
   const [showLinkQr, setShowLinkQr] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  const [showMeet, setShowMeet] = useState(false);
   // Which sent broadcast the info screen is showing (null = closed).
   const [broadcastInfo, setBroadcastInfo] = useState<BroadcastRecord | null>(null);
   const [busy, setBusy] = useState(false);
@@ -892,6 +895,22 @@ export function Sidebar({
             className="mt-1.5 w-full rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-accent"
           />
         </div>
+        <button
+          type="button"
+          onClick={() => setShowMeet(true)}
+          className="side-card flex w-full items-center gap-2.5 p-3 text-left transition-colors hover:bg-secondary/50"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg">
+            🤝
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-foreground">Meet someone</span>
+            <span className="block text-[0.625rem] text-muted-foreground">
+              Chat with a stranger on a topic
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </button>
       </div>
 
       <People userId={userId} variant="desktop" onDone={onNavigate} />
@@ -941,6 +960,13 @@ export function Sidebar({
             </span>
             <strong>No chats yet</strong>
             <p>Create a Space, or join one with a Space Number.</p>
+            <button
+              type="button"
+              onClick={() => setShowMeet(true)}
+              className="btn-press mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+            >
+              🤝 Meet someone
+            </button>
           </div>
         )}
         {spaces.length > 0 &&
@@ -1083,6 +1109,7 @@ export function Sidebar({
           }}
         />
       )}
+      {showMeet && <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />}
       {broadcastInfo && (
         <BroadcastInfoDialog
           record={broadcastInfo}

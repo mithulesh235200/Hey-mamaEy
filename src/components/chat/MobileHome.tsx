@@ -73,6 +73,7 @@ import {
 import { ChatLockDialog } from "./ChatLockDialog";
 import { BroadcastDialog } from "./BroadcastDialog";
 import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
+import { MeetDialog } from "./MeetDialog";
 import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { FilterChips } from "./FilterChips";
 import { People } from "./People";
@@ -123,6 +124,7 @@ export function MobileHome({
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [showLockDialog, setShowLockDialog] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  const [showMeet, setShowMeet] = useState(false);
   // Which sent broadcast the info screen is showing (null = closed).
   const [broadcastInfo, setBroadcastInfo] = useState<BroadcastRecord | null>(null);
 
@@ -515,6 +517,17 @@ export function MobileHome({
             className="mobile-icon-button"
           >
             <Megaphone className="size-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMeet(true)}
+            aria-label="Meet someone"
+            title="Meet someone"
+            className="mobile-icon-button"
+          >
+            <span className="text-base leading-none" aria-hidden="true">
+              🤝
+            </span>
           </button>
           {totalUnread > 0 && (
             <button
@@ -922,6 +935,7 @@ export function MobileHome({
           }}
         />
       )}
+      {showMeet && <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />}
       {broadcastInfo && (
         <BroadcastInfoDialog
           record={broadcastInfo}

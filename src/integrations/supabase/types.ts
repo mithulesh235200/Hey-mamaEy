@@ -340,6 +340,19 @@ export type Database = {
         /** Same envelope as get_or_create_direct_space, or {status:'declined'|'none'}. */
         Returns: Json;
       };
+      meet_join: {
+        Args: { p_avoid?: string; p_me: string; p_topic?: string };
+        /** {status:'matched', other, space} | {status:'waiting', waiting} | {status:'busy'}. */
+        Returns: Json;
+      };
+      meet_leave: {
+        Args: { p_me: string };
+        Returns: boolean;
+      };
+      meet_skip: {
+        Args: { p_me: string; p_other: string };
+        Returns: boolean;
+      };
       unregister_space_member: {
         Args: { p_code: string; p_user_id: string };
         Returns: boolean;

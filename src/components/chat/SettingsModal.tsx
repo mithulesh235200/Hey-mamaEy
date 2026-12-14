@@ -1718,6 +1718,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       ["Pinned bar", "Tap a pinned message to jump to it"],
                       ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
                       ["Your profile photo", "Settings → Account — yours syncs to friends"],
+                      ["🤝 Meet someone", "Find a stranger on a topic — no contacts needed"],
                     ],
                   },
                 ].map((section) => (
