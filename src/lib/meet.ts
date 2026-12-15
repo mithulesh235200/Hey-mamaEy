@@ -9,6 +9,13 @@
 // blocklist itself never leaves this device).
 import { supabase } from "@/integrations/supabase/client";
 import type { SpaceRow } from "./heymama";
+import {
+  CircuitBreaker,
+  CircuitOpenError,
+  isNetworkError,
+  withRetry,
+  withTimeout,
+} from "./resilience";
 
 export type MeetTopicId = "music" | "games" | "movies" | "random";
 
@@ -23,6 +30,7 @@ export type MeetResult =
   | { status: "waiting"; waiting: number }
   | { status: "matched"; other: string; space: SpaceRow }
   | { status: "busy" }
+  | { status: "offline" }
   | { status: "error"; message: string };
 
 const BLOCK_KEY = "heymamaey.metablock.v1";
@@ -81,6 +89,16 @@ function avoidParam(): string {
 }
 
 /**
+ * Resilience for the Meet endpoints (see lib/resilience): every call is
+ * bounded by a timeout, a dropped request is retried once with backoff, and
+ * after 4 consecutive failures the circuit OPENS — calls then fail fast with
+ * no network traffic for 15 s, then one probe tries again. A struggling
+ * backend is never hammered by the 2.5 s poll loop.
+ */
+const meetBreaker = new CircuitBreaker(4, 15_000);
+const RPC_TIMEOUT_MS = 5_000;
+
+/**
  * One poll: refresh my heartbeat and either get paired (the SAME room as
  * last time, for 30 minutes) or learn how many are waiting. Never throws.
  */
@@ -89,12 +107,21 @@ export async function meetJoin(topic: MeetTopicId): Promise<MeetResult> {
     const hm = await import("./heymama");
     const me = hm.store.get().userId;
     if (!me) return { status: "error", message: "No identity yet" };
-    const { data, error } = await supabase.rpc("meet_join", {
-      p_me: me,
-      p_topic: topic,
-      p_avoid: avoidParam(),
-    });
-    if (error) return { status: "error", message: error.message };
+    const data = await meetBreaker.run(() =>
+      withRetry(
+        () =>
+          withTimeout(async () => {
+            const { data: rpcData, error } = await supabase.rpc("meet_join", {
+              p_me: me,
+              p_topic: topic,
+              p_avoid: avoidParam(),
+            });
+            if (error) throw error; // PostgrestError — the server ANSWERED
+            return rpcData;
+          }, RPC_TIMEOUT_MS),
+        { retries: 1, baseMs: 500 },
+      ),
+    );
     const payload = (Array.isArray(data) ? data[0] : data) as {
       status?: string;
       waiting?: number;
@@ -114,6 +141,12 @@ export async function meetJoin(topic: MeetTopicId): Promise<MeetResult> {
     if (payload.status === "busy") return { status: "busy" };
     return { status: "error", message: "Unexpected response" };
   } catch (err) {
+    // Transport trouble (or an open circuit) is NOT a server rejection:
+    // report "offline" so the dialog keeps waiting instead of dying on a
+    // single network blip.
+    if (err instanceof CircuitOpenError || isNetworkError(err)) {
+      return { status: "offline" };
+    }
     return { status: "error", message: err instanceof Error ? err.message : "Network error" };
   }
 }
@@ -124,7 +157,12 @@ export async function meetLeave(): Promise<void> {
     const hm = await import("./heymama");
     const me = hm.store.get().userId;
     if (!me) return;
-    await supabase.rpc("meet_leave", { p_me: me });
+    await meetBreaker.run(() =>
+      withTimeout(async () => {
+        const { error } = await supabase.rpc("meet_leave", { p_me: me });
+        if (error) throw error;
+      }, 4_000),
+    );
   } catch {
     /* the 24 h housekeeping reaps the row anyway */
   }
@@ -136,7 +174,12 @@ export async function meetSkipPair(other: string): Promise<void> {
     const hm = await import("./heymama");
     const me = hm.store.get().userId;
     if (!me || !other) return;
-    await supabase.rpc("meet_skip", { p_me: me, p_other: other });
+    await meetBreaker.run(() =>
+      withTimeout(async () => {
+        const { error } = await supabase.rpc("meet_skip", { p_me: me, p_other: other });
+        if (error) throw error;
+      }, 4_000),
+    );
   } catch {
     /* best-effort: the 30-minute expiry forgets it anyway */
   }

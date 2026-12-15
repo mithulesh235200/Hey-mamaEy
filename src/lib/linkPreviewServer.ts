@@ -4,9 +4,15 @@
  * contacts the linked site, and cross-origin CORS never gets in the way.
  *
  * Deliberately dependency-free: a few regexes over the first ~400 kB of
- * HTML, a hard 6s timeout, http(s) only, and redirects followed by fetch.
+ * HTML, a hard per-attempt timeout, http(s) only, and redirects followed
+ * by fetch. On top of that (see lib/resilience): a TTL CACHE (repeat links
+ * never re-hit the network), RATE LIMITS per host and globally (this proxy
+ * can never be used to hammer a site), RETRY with exponential backoff for
+ * transport blips, and a per-host CIRCUIT BREAKER (a host that keeps
+ * failing gets 30 s of quiet).
  */
 import { createServerFn } from "@tanstack/react-start";
+import { CircuitBreaker, withRetry } from "./resilience";
 
 export type LinkPreview = {
   url: string;
@@ -18,9 +24,27 @@ export type LinkPreview = {
 
 /** Stop reading the page after this much markup — enough for any <head>. */
 const MAX_BYTES = 400_000;
-const TIMEOUT_MS = 6_000;
+/** Per ATTEMPT (one retry with backoff may follow). */
+const TIMEOUT_MS = 5_000;
+const RETRY_BACKOFF_MS = 400;
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 300;
+
+/* ---------- cache ---------- */
+/** A preview rarely changes — 10 min. Failures retry sooner: 2 min. */
+const POSITIVE_TTL_MS = 10 * 60_000;
+const NEGATIVE_TTL_MS = 2 * 60_000;
+const CACHE_CAP = 300;
+
+/* ---------- rate limits ---------- */
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT_PER_HOST = 12; // fetches per host per minute
+const RATE_LIMIT_GLOBAL = 90; // fetches per minute across all hosts
+const RATE_TRACK_CAP = 500; // bounded host bookkeeping
+
+/* ---------- circuit breaker ---------- */
+const BREAKER_THRESHOLD = 3; // consecutive hard failures per host
+const BREAKER_RESET_MS = 30_000;
 
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -100,15 +124,67 @@ function absoluteUrl(candidate: string, base: URL): string | null {
   }
 }
 
-async function buildPreview(rawUrl: string): Promise<LinkPreview | null> {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
+/* ---------- state: cache, rate windows, breakers ---------- */
+
+type CacheEntry = { at: number; value: LinkPreview | null };
+/** URL → last result. Hits live 10 min, misses 2 min. */
+const cache = new Map<string, CacheEntry>();
+
+function cacheGet(url: string): CacheEntry | null {
+  const hit = cache.get(url);
+  if (!hit) return null;
+  const ttl = hit.value ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS;
+  if (Date.now() - hit.at > ttl) {
+    cache.delete(url);
     return null;
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  return hit;
+}
 
+function cacheSet(url: string, value: LinkPreview | null): void {
+  if (cache.size >= CACHE_CAP) {
+    // Map iteration follows insertion order → oldest entry goes first.
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(url, { at: Date.now(), value });
+}
+
+const hostRate = new Map<string, { start: number; count: number }>();
+let globalRate = { start: 0, count: 0 };
+
+/** One token per fetch — per host AND globally — refilled every minute. */
+function allowFetch(hostname: string): boolean {
+  const now = Date.now();
+  if (now - globalRate.start >= RATE_WINDOW_MS) globalRate = { start: now, count: 0 };
+  if (globalRate.count >= RATE_LIMIT_GLOBAL) return false;
+  let window = hostRate.get(hostname);
+  if (!window || now - window.start >= RATE_WINDOW_MS) {
+    if (hostRate.size >= RATE_TRACK_CAP) hostRate.clear(); // pathological churn
+    window = { start: now, count: 0 };
+    hostRate.set(hostname, window);
+  }
+  if (window.count >= RATE_LIMIT_PER_HOST) return false;
+  window.count += 1;
+  globalRate.count += 1;
+  return true;
+}
+
+const hostBreakers = new Map<string, CircuitBreaker>();
+
+function breakerFor(hostname: string): CircuitBreaker {
+  let breaker = hostBreakers.get(hostname);
+  if (!breaker) {
+    if (hostBreakers.size >= RATE_TRACK_CAP) hostBreakers.clear();
+    breaker = new CircuitBreaker(BREAKER_THRESHOLD, BREAKER_RESET_MS);
+    hostBreakers.set(hostname, breaker);
+  }
+  return breaker;
+}
+
+/** Fetch + parse ONE attempt. Network trouble THROWS (retryable); a server
+ * that answers — even with an error page — resolves normally. */
+async function fetchAndParse(parsed: URL): Promise<LinkPreview | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -147,10 +223,41 @@ async function buildPreview(rawUrl: string): Promise<LinkPreview | null> {
     if (!title && !description && !image) return null;
 
     return { url: parsed.toString(), title, description, image, site };
-  } catch {
-    return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function buildPreview(rawUrl: string): Promise<LinkPreview | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const url = parsed.toString();
+
+  // 1) Cache — a repeat link never re-hits the network (misses included).
+  const cached = cacheGet(url);
+  if (cached) return cached.value;
+
+  // 2) Rate limit — this proxy can never be used to hammer a site.
+  if (!allowFetch(parsed.hostname)) return null;
+
+  // 3) Fetch: one retry with backoff, all under the host's circuit breaker
+  //    (3 consecutive hard failures → 30 s of quiet, no requests at all).
+  try {
+    const value = await breakerFor(parsed.hostname).run(() =>
+      withRetry(() => fetchAndParse(parsed), { retries: 1, baseMs: RETRY_BACKOFF_MS }),
+    );
+    cacheSet(url, value);
+    return value;
+  } catch {
+    // Still unreachable after the retry (or the breaker is open): remember
+    // the miss briefly instead of hammering a dead host.
+    cacheSet(url, null);
+    return null;
   }
 }
 

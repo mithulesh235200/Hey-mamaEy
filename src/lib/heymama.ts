@@ -1217,6 +1217,8 @@ async function attachVerification(
 /* ---------- hydrate + polling ---------- */
 
 const POLL_MS = 10000;
+/** Hard cap on a message-sync request — a hang can't stall the loop. */
+const SYNC_TIMEOUT_MS = 20_000;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 async function passwordHashFor(code: string, password: string): Promise<string | null> {
@@ -1403,19 +1405,25 @@ async function fetchMessages(code: string, afterMs?: number): Promise<Message[]>
     const { getRoomPassword, hashRoomPassword } = await import("./roomCrypto");
     const pw = getRoomPassword(code).trim();
     const p_password_hash = pw ? await hashRoomPassword(pw) : null;
+    // A hung request must never stall the sync loop: 20 s hard cap. On
+    // timeout the error path returns [] and the merge keeps what we hold.
     const { data, error } =
       afterMs != null
-        ? await supabase.rpc("get_space_messages_since", {
-            p_code: code,
-            p_after: new Date(afterMs).toISOString(),
-            ...(p_password_hash !== null && { p_password_hash }),
-            p_user_id: state.userId || prefs.userId || "",
-          })
-        : await supabase.rpc("get_space_messages", {
-            p_code: code,
-            ...(p_password_hash !== null && { p_password_hash }),
-            p_user_id: state.userId || prefs.userId || "",
-          });
+        ? await supabase
+            .rpc("get_space_messages_since", {
+              p_code: code,
+              p_after: new Date(afterMs).toISOString(),
+              ...(p_password_hash !== null && { p_password_hash }),
+              p_user_id: state.userId || prefs.userId || "",
+            })
+            .abortSignal(AbortSignal.timeout(SYNC_TIMEOUT_MS))
+        : await supabase
+            .rpc("get_space_messages", {
+              p_code: code,
+              ...(p_password_hash !== null && { p_password_hash }),
+              p_user_id: state.userId || prefs.userId || "",
+            })
+            .abortSignal(AbortSignal.timeout(SYNC_TIMEOUT_MS));
     if (error) {
       // Banned IDs surface on send + sync; keep polling quiet here.
       if ((error.message ?? "").includes("SPACE_USER_BANNED")) throw new Error("SPACE_USER_BANNED");
@@ -1944,6 +1952,44 @@ export function hydrate() {
       // Internally throttled: membership sync runs every other tick (~15 s).
       void refreshMyMemberships();
     }, POLL_MS);
+  }
+
+  // WEBSOCKET PUSH: an INSERT into `messages` (already in the realtime
+  // publication) wakes the sync immediately instead of waiting for the next
+  // 10 s poll. The poll stays as the safety net — realtime can silently
+  // drop. Note RLS on messages is wide open (every client sees every
+  // insert), so we only wake for rooms THIS identity is actually in.
+  if (!dbPushAttached) {
+    dbPushAttached = true;
+    try {
+      const channel = supabase.channel("db-message-push");
+      let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+      const wake = () => {
+        // Coalesce bursts: at most one refresh per second.
+        if (wakeTimer !== undefined) return;
+        wakeTimer = setTimeout(() => {
+          wakeTimer = undefined;
+          void refreshActiveSpace();
+          void refreshMyMemberships();
+          void flushOutbox(); // an arriving message proves the network is up
+        }, 1000);
+      };
+      channel
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "messages" },
+          (payload) => {
+            const rec = payload.new as { space_id?: unknown } | null;
+            const sid = rec && typeof rec === "object" ? rec.space_id : undefined;
+            if (typeof sid !== "string") return;
+            if (!state.spaces.some((s) => s.id === sid)) return;
+            wake();
+          },
+        )
+        .subscribe();
+    } catch {
+      /* realtime unavailable — the poll above remains the safety net */
+    }
   }
 }
 
@@ -3227,6 +3273,7 @@ function wipeStoredIdentity() {
 
 let ephemeralListenerAttached = false;
 let onlineListenerAttached = false;
+let dbPushAttached = false;
 
 /** Irreversibly forgets this device's identity key (app preferences are kept). */
 export function forgetIdentity() {

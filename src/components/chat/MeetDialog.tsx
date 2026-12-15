@@ -63,6 +63,9 @@ export function MeetDialog({ onClose, userId }: { onClose: () => void; userId: s
     if (phase !== "waiting") return;
     let stopped = false;
     let inFlight = false;
+    // Consecutive "can't reach the server" ticks — after ~50 s we stop
+    // pretending and tell the user the truth.
+    let offlineStreak = 0;
     const tick = async () => {
       if (stopped || inFlight) return;
       inFlight = true;
@@ -78,9 +81,18 @@ export function MeetDialog({ onClose, userId }: { onClose: () => void; userId: s
           setPhase("matched");
           toast.success("Matched! 🎉", { description: "Say hi — or skip to the next person." });
         } else if (result.status === "waiting") {
+          offlineStreak = 0;
           setWaiting(result.waiting);
         } else if (result.status === "busy") {
           /* rate-limited tick — the next one, 2.5 s out, will land */
+        } else if (result.status === "offline") {
+          // Network down or backend struggling (retry + circuit breaker
+          // already absorbed the blips). Keep waiting — briefly.
+          offlineStreak += 1;
+          if (offlineStreak >= 20) {
+            setErrorMsg("Can't reach the server — check your connection and try again.");
+            setPhase("error");
+          }
         } else {
           setErrorMsg(
             result.message.includes("RATE_LIMITED")
