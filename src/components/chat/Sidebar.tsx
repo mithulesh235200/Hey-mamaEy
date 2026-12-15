@@ -52,6 +52,7 @@ import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { splitPinnedRecent } from "@/lib/chatOrder";
 import { livePreviewLabel } from "@/lib/liveLocation";
 import { gamePreviewLabel, isGameControl } from "@/lib/games";
+import { stickerPreviewLabel } from "@/lib/stickers";
 import { watchPreviewLabel } from "@/lib/watchTogether";
 import { drawGuessPreviewLabel, isDrawGuessControl } from "@/lib/drawGuess";
 import { POLL_VOTE_PREFIX } from "@/lib/polls";
@@ -311,6 +312,8 @@ export function Sidebar({
     if (watchLabel) return watchLabel;
     const gameLabel = gamePreviewLabel(last.text);
     if (gameLabel) return gameLabel;
+    const stickerLabel = stickerPreviewLabel(last.fileName);
+    if (stickerLabel) return stickerLabel;
     if (last.kind === "text") return last.text ?? "";
     if (last.kind === "location") return livePreviewLabel(last) ?? "📍 Location shared";
     if (last.kind === "p2p_file") return "⚡ P2P file shared";

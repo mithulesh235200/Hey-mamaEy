@@ -74,6 +74,7 @@ import {
   translateMessage,
   type ShownTranslation,
 } from "@/lib/translate";
+import { isStickerName } from "@/lib/stickers";
 import {
   formatClockTime,
   formatLiveCountdown,
@@ -1042,6 +1043,11 @@ export function MessageBubble({
     minute: "2-digit",
   });
 
+  // A sticker is a normal image whose file name starts with `sticker-`
+  // (see lib/stickers): it renders big and bubble-free instead of as a
+  // photo card inside the bubble.
+  const isSticker = message.kind === "image" && isStickerName(message.fileName);
+
   // Heuristic pre-filter for the long-message collapse: short messages
   // never get a max-height, so the measure pass only runs on real walls
   // of text (> ~3 lines at typical widths).
@@ -1051,7 +1057,9 @@ export function MessageBubble({
   const reminderPreview =
     bodyWithoutQuote(message.text ?? "").trim() ||
     (message.kind === "image"
-      ? "Photo"
+      ? isSticker
+        ? "Sticker"
+        : "Photo"
       : message.kind === "video"
         ? "Video"
         : message.kind === "audio"
@@ -1351,17 +1359,28 @@ export function MessageBubble({
         style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
       >
         <div
-          className={`message-bubble relative w-fit max-w-full rounded-2xl p-3 shadow-md transition-all ${
-            mine
-              ? // Column layout (mobile): the actions row below is self-end, so
-                // the bubble must be too — otherwise a narrow bubble sits LEFT
-                // of a wider actions row and the message looks misaligned.
-                accent
-                ? "self-end sm:self-auto rounded-br-xs font-medium"
-                : "self-end sm:self-auto rounded-br-xs bg-primary text-primary-foreground font-medium"
-              : "self-start sm:self-auto rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
+          className={`message-bubble relative w-fit max-w-full transition-all ${
+            isSticker
+              ? // Stickers float free: no bubble chrome, just the tile.
+                mine
+                ? "self-end sm:self-auto"
+                : "self-start sm:self-auto"
+              : `rounded-2xl p-3 shadow-md ${
+                  mine
+                    ? // Column layout (mobile): the actions row below is self-end, so
+                      // the bubble must be too — otherwise a narrow bubble sits LEFT
+                      // of a wider actions row and the message looks misaligned.
+                      accent
+                      ? "self-end sm:self-auto rounded-br-xs font-medium"
+                      : "self-end sm:self-auto rounded-br-xs bg-primary text-primary-foreground font-medium"
+                    : "self-start sm:self-auto rounded-bl-xs border border-border bg-card text-card-foreground font-medium"
+                }`
           }`}
-          style={mine && accent ? { backgroundColor: accent.bg, color: accent.fg } : undefined}
+          style={
+            !isSticker && mine && accent
+              ? { backgroundColor: accent.bg, color: accent.fg }
+              : undefined
+          }
         >
           {/* WhatsApp-style provenance tag — sits above any content kind. */}
           {message.forwarded && (
@@ -1843,14 +1862,20 @@ export function MessageBubble({
                   <button
                     type="button"
                     onClick={() => onOpenImage(message.dataUrl!)}
-                    className="overflow-hidden rounded-xl focus:outline-none"
+                    className={`block overflow-hidden focus:outline-none ${
+                      isSticker ? "rounded-2xl" : "rounded-xl"
+                    }`}
                   >
                     <SafeImg
                       src={message.dataUrl}
                       alt={message.fileName || "Shared image"}
-                      label="Photo"
+                      label={isSticker ? "Sticker" : "Photo"}
                       hint="Check your connection, then use Save Photo below."
-                      className="max-h-64 w-full object-cover transition-transform hover:scale-102"
+                      className={
+                        isSticker
+                          ? "h-40 w-40 object-contain transition-transform hover:scale-105 sm:h-44 sm:w-44"
+                          : "max-h-64 w-full object-cover transition-transform hover:scale-102"
+                      }
                     />
                   </button>
                   <button
@@ -1861,7 +1886,8 @@ export function MessageBubble({
                       mine ? "text-primary-foreground underline-offset-2" : "text-primary"
                     }`}
                   >
-                    <Download className="size-3" /> {saving ? "Saving..." : "Save Photo"}
+                    <Download className="size-3" />{" "}
+                    {saving ? "Saving..." : isSticker ? "Save Sticker" : "Save Photo"}
                   </button>
                 </>
               )}
@@ -1989,7 +2015,7 @@ export function MessageBubble({
 
           <div
             className={`mt-1.5 flex items-center justify-end gap-1 text-[0.625rem] font-medium ${
-              mine ? "text-primary-foreground/85" : "text-muted-foreground"
+              mine && !isSticker ? "text-primary-foreground/85" : "text-muted-foreground"
             }`}
           >
             {message.verified === false && (

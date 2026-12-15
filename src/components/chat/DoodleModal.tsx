@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Eraser, Paintbrush, Pencil, Send, Trash2, Undo2, X } from "lucide-react";
+import { Eraser, Paintbrush, Pencil, Send, Sticker, Trash2, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 
 /** One drawn stroke: colour, width in canvas px, and the points along it. */
@@ -246,7 +246,7 @@ export function DoodleModal({ onClose, onSend, backgroundImage }: DoodleModalPro
     redraw();
   };
 
-  const send = () => {
+  const send = (asSticker = false) => {
     const canvas = canvasRef.current;
     if (!canvas || !ready) return;
     if (strokesRef.current.length === 0) {
@@ -258,9 +258,14 @@ export function DoodleModal({ onClose, onSend, backgroundImage }: DoodleModalPro
       return;
     }
     // Photos export as JPEG (small); the blank sheet stays PNG so doodle
-    // lines keep their crisp edges.
+    // lines keep their crisp edges. A sticker must be PNG, and its name
+    // carries the `sticker-` prefix that makes it render bubble-free.
     const mime = isEdit ? "image/jpeg" : "image/png";
-    const fileName = isEdit ? `edit-${Date.now()}.jpg` : `doodle-${Date.now()}.png`;
+    const fileName = isEdit
+      ? `edit-${Date.now()}.jpg`
+      : asSticker
+        ? `sticker-doodle-${Date.now()}.png`
+        : `doodle-${Date.now()}.png`;
     canvas.toBlob(
       (blob) => {
         if (!blob) {
@@ -399,9 +404,19 @@ export function DoodleModal({ onClose, onSend, backgroundImage }: DoodleModalPro
           >
             Cancel
           </button>
+          {!isEdit && (
+            <button
+              type="button"
+              onClick={() => send(true)}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Sticker className="size-3.5" />
+              Send as sticker
+            </button>
+          )}
           <button
             type="button"
-            onClick={send}
+            onClick={() => send()}
             className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-transform hover:scale-105"
           >
             <Send className="size-3.5" />

@@ -61,6 +61,7 @@ import {
   Navigation,
   MessageSquare,
   Music,
+  Sticker,
   HardDrive,
   MoreHorizontal,
   Plus,
@@ -122,6 +123,7 @@ import {
 import { EmojiPicker } from "./EmojiPicker";
 import { QuickRepliesModal } from "./QuickRepliesModal";
 import { useQuickReplies } from "@/lib/quickReplies";
+import { stickerFile } from "@/lib/stickers";
 import {
   CHAT_TONES,
   getChatTone,
@@ -220,6 +222,7 @@ import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
+import { StickerTray } from "./StickerTray";
 import { DrawTogetherModal } from "./DrawTogetherModal";
 import { WatchTogetherModal } from "./WatchTogetherModal";
 import { DrawGuessModal } from "./DrawGuessModal";
@@ -811,6 +814,7 @@ export function ChatPanel({
 
   // Soundboard FX State
   const [showSoundboard, setShowSoundboard] = useState(false);
+  const [showStickers, setShowStickers] = useState(false);
 
   // Storage Manager State
   const [showStorageManager, setShowStorageManager] = useState(false);
@@ -1817,6 +1821,7 @@ export function ChatPanel({
         setShowBulkDeleteMenu(false);
         return;
       }
+      if (showStickers) return setShowStickers(false);
       if (showSoundboard) return setShowSoundboard(false);
       if (activeThreadMessage) return setActiveThreadMessage(null);
       if (lightbox) {
@@ -1845,6 +1850,7 @@ export function ChatPanel({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
     selectMode,
+    showStickers,
     showSoundboard,
     activeThreadMessage,
     lightbox,
@@ -2765,6 +2771,18 @@ export function ChatPanel({
       filesBusyRef.current = false;
       setAttachProgress(null);
     }
+  };
+
+  /** Pack sticker (or doodle-as-sticker) → PNG File → the exact same path
+   *  as a photo: validation, upload, progress chip and offline queue. */
+  const sendSticker = async (id: string) => {
+    const file = await stickerFile(id);
+    if (!file) {
+      toast.error("Couldn't create the sticker");
+      return;
+    }
+    setShowStickers(false);
+    void handleFiles([file]);
   };
 
   /** The upload loop itself — wrapped by handleFiles' guard and progress. */
@@ -4981,6 +4999,11 @@ export function ChatPanel({
                 icon: <ImageIcon className="size-4" />,
               },
               {
+                label: "Stickers",
+                action: () => setShowStickers(true),
+                icon: <Sticker className="size-4 text-orange-400" />,
+              },
+              {
                 label: viewOnce
                   ? "View once: ON — next photo/video"
                   : "View once: OFF — tap to arm",
@@ -5256,6 +5279,9 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Send image" onClick={() => mediaInputRef.current?.click()}>
               <ImageIcon className="size-4" />
+            </IconBtn>
+            <IconBtn label="Stickers" onClick={() => setShowStickers(true)}>
+              <Sticker className="size-4 text-orange-400" />
             </IconBtn>
             <IconBtn
               label="Send next photo or video as view-once"
@@ -6470,6 +6496,10 @@ export function ChatPanel({
             ))}
           </div>
         </div>
+      )}
+
+      {showStickers && (
+        <StickerTray onPick={(id) => void sendSticker(id)} onClose={() => setShowStickers(false)} />
       )}
 
       {activeThreadMessage && (
