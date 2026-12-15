@@ -18,6 +18,7 @@ import {
   EyeOff,
   FileText,
   Forward,
+  Globe,
   Info,
   Image as ImageIcon,
   MoreVertical,
@@ -62,6 +63,17 @@ import { useProfilePhotos } from "@/lib/profilePhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { isDataSaverOn } from "@/lib/dataSaver";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
+import {
+  LANGUAGES,
+  getTargetLang,
+  hasChosenTarget,
+  languageLabel,
+  peekTranslation,
+  rememberTranslation,
+  setTargetLang,
+  translateMessage,
+  type ShownTranslation,
+} from "@/lib/translate";
 import {
   formatClockTime,
   formatLiveCountdown,
@@ -780,6 +792,18 @@ export function MessageBubble({
   // "Remind me" time picker — a second page inside the same action menu.
   const [showRemindPicker, setShowRemindPicker] = useState(false);
   const [customAt, setCustomAt] = useState("");
+  // Translation: restored from the session cache so scrolling away and
+  // back doesn't lose it; `showOriginal` flips between the two texts.
+  const [translation, setTranslation] = useState<ShownTranslation | null>(() =>
+    peekTranslation(message.id, getTargetLang()),
+  );
+  const [translating, setTranslating] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [showLangPicker, setShowLangPicker] = useState(false);
+  // The language sub-panel resets whenever the menu closes.
+  useEffect(() => {
+    if (!showMenu) setShowLangPicker(false);
+  }, [showMenu]);
   const reminders = useReminders();
   const myReminder = reminders.find((entry) => entry.messageId === message.id) ?? null;
   const [speaking, setSpeaking] = useState(false);
@@ -825,7 +849,7 @@ export function MessageBubble({
     const el = bodyRef.current;
     if (!el || bodyExpanded) return;
     setBodyClipped(el.scrollHeight > el.clientHeight + 8);
-  }, [message.text, bodyExpanded]);
+  }, [message.text, bodyExpanded, showOriginal, translation]);
 
   // --- Touch swipe gestures ---------------------------------------------
   // Swipe right on a message → reply; swipe left → start a bulk selection.
@@ -1119,6 +1143,52 @@ export function MessageBubble({
   // View-once media renders as a sealed placeholder instead of the media:
   // one tap, one viewing, then the payload is erased (consume_view_once).
   const viewOnceMedia = message.viewOnce === true;
+
+  // Translate: only real text bodies — cards, media, locked rooms and
+  // encrypted blobs have nothing readable to translate.
+  const translatable = Boolean(
+    message.kind === "text" &&
+    message.text &&
+    !poll &&
+    !game &&
+    !wordBattle &&
+    !watch &&
+    !dng &&
+    !viewOnceMedia &&
+    !message.locked &&
+    !message.text.startsWith("__enc1__."),
+  );
+
+  // Source name for the "Translated from X" label, when we recognize it.
+  const sourceName = translation
+    ? LANGUAGES.find((l) => l.code.toLowerCase() === (translation.source || "").toLowerCase())
+        ?.label
+    : undefined;
+
+  // Menu → "Translate": fetch (or recall) this message's translation.
+  const runTranslate = async (target: string) => {
+    const bodyText = message.text;
+    if (!bodyText || !translatable) return;
+    setShowMenu(false);
+    setTranslating(true);
+    try {
+      const result = await translateMessage(bodyText, target);
+      if (!result) {
+        toast.error("Can't translate right now", { description: "Try again in a moment." });
+        return;
+      }
+      if (result.source.toLowerCase() === target.toLowerCase()) {
+        toast.info(`This message is already in ${languageLabel(target)}`);
+        return;
+      }
+      const shown: ShownTranslation = { ...result, target };
+      rememberTranslation(message.id, shown);
+      setTranslation(shown);
+      setShowOriginal(false);
+    } finally {
+      setTranslating(false);
+    }
+  };
   const iOpenedViewOnce = Boolean(currentUserId && message.viewedBy?.includes(currentUserId));
   const canOpenViewOnce =
     viewOnceMedia &&
@@ -1589,104 +1659,130 @@ export function MessageBubble({
             !dng &&
             message.kind === "text" &&
             message.text && (
-              <div
-                ref={bodyRef}
-                className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
-                  isLongText && !bodyExpanded ? "max-h-48 overflow-hidden" : ""
-                }`}
-                style={
-                  isLongText && !bodyExpanded && bodyClipped
-                    ? { maskImage: BODY_FADE, WebkitMaskImage: BODY_FADE }
-                    : {}
-                }
-              >
-                {mentionsMe && (
-                  <span
-                    className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.625rem] font-bold tracking-wide ${
-                      mine
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-primary/20 text-primary"
-                    }`}
-                  >
-                    mentioned you
-                  </span>
-                )}
-                {bigEmoji ? (
-                  <span
-                    className={`block text-center leading-tight ${
-                      bigEmoji.tokens === 1 ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl"
-                    }`}
-                  >
-                    {bigEmoji.text}
-                  </span>
-                ) : (
-                  (() => {
-                    // First-class replies carry the relation in reply_to — resolve
-                    // the parent message for author + snippet. Legacy messages
-                    // still embed a `> Replying to @...` first line (parsed below).
-                    const parent = message.replyToId
-                      ? allMessages.find((m) => m.id === message.replyToId)
-                      : undefined;
-                    const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
-                    if (!message.replyToId && !legacy) {
-                      return renderRichText(
-                        message.text ?? "",
-                        mine,
-                        "",
-                        mentionPattern,
-                        highlight,
-                      );
-                    }
-                    const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
-                    const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
-                    const body = legacy ? legacy.rest : (message.text ?? "");
-                    const parentId = parent?.id;
-                    const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[0.6875rem] leading-snug ${
-                      mine
-                        ? "border-primary-foreground/60 bg-primary-foreground/10"
-                        : "border-primary/60 bg-secondary"
-                    }`;
-                    return (
-                      <>
-                        {/* A resolvable parent makes the quote a jump link —
+              <>
+                <div
+                  ref={bodyRef}
+                  className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
+                    isLongText && !bodyExpanded ? "max-h-48 overflow-hidden" : ""
+                  } ${translation && !showOriginal ? "hidden" : ""}`}
+                  style={
+                    isLongText && !bodyExpanded && bodyClipped
+                      ? { maskImage: BODY_FADE, WebkitMaskImage: BODY_FADE }
+                      : {}
+                  }
+                >
+                  {mentionsMe && (
+                    <span
+                      className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.625rem] font-bold tracking-wide ${
+                        mine
+                          ? "bg-primary-foreground/20 text-primary-foreground"
+                          : "bg-primary/20 text-primary"
+                      }`}
+                    >
+                      mentioned you
+                    </span>
+                  )}
+                  {bigEmoji ? (
+                    <span
+                      className={`block text-center leading-tight ${
+                        bigEmoji.tokens === 1 ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl"
+                      }`}
+                    >
+                      {bigEmoji.text}
+                    </span>
+                  ) : (
+                    (() => {
+                      // First-class replies carry the relation in reply_to — resolve
+                      // the parent message for author + snippet. Legacy messages
+                      // still embed a `> Replying to @...` first line (parsed below).
+                      const parent = message.replyToId
+                        ? allMessages.find((m) => m.id === message.replyToId)
+                        : undefined;
+                      const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
+                      if (!message.replyToId && !legacy) {
+                        return renderRichText(
+                          message.text ?? "",
+                          mine,
+                          "",
+                          mentionPattern,
+                          highlight,
+                        );
+                      }
+                      const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
+                      const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
+                      const body = legacy ? legacy.rest : (message.text ?? "");
+                      const parentId = parent?.id;
+                      const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[0.6875rem] leading-snug ${
+                        mine
+                          ? "border-primary-foreground/60 bg-primary-foreground/10"
+                          : "border-primary/60 bg-secondary"
+                      }`;
+                      return (
+                        <>
+                          {/* A resolvable parent makes the quote a jump link —
                         WhatsApp-style "tap to see the original message". */}
-                        {parentId && onJumpToMessage ? (
-                          <button
-                            type="button"
-                            onClick={() => onJumpToMessage(parentId)}
-                            title="Jump to the original message"
-                            className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
-                          >
-                            <span className="block truncate font-semibold opacity-90">
-                              {author ? `↩ ${author}` : "↩ Replied message"}
-                            </span>
-                            {snippet && (
-                              <span className="block line-clamp-2 break-words opacity-75">
-                                {snippet}
+                          {parentId && onJumpToMessage ? (
+                            <button
+                              type="button"
+                              onClick={() => onJumpToMessage(parentId)}
+                              title="Jump to the original message"
+                              className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
+                            >
+                              <span className="block truncate font-semibold opacity-90">
+                                {author ? `↩ ${author}` : "↩ Replied message"}
                               </span>
-                            )}
-                          </button>
-                        ) : (
-                          <div className={quoteClass}>
-                            <p className="truncate font-semibold opacity-90">
-                              {author ? `↩ ${author}` : "↩ Replied message"}
-                            </p>
-                            {snippet && (
-                              <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
-                            )}
-                          </div>
-                        )}
-                        {body && renderRichText(body, mine, "rest-", mentionPattern, highlight)}
-                      </>
-                    );
-                  })()
+                              {snippet && (
+                                <span className="block line-clamp-2 break-words opacity-75">
+                                  {snippet}
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <div className={quoteClass}>
+                              <p className="truncate font-semibold opacity-90">
+                                {author ? `↩ ${author}` : "↩ Replied message"}
+                              </p>
+                              {snippet && (
+                                <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
+                              )}
+                            </div>
+                          )}
+                          {body && renderRichText(body, mine, "rest-", mentionPattern, highlight)}
+                        </>
+                      );
+                    })()
+                  )}
+                </div>
+                {translation && !showOriginal && (
+                  <div className="space-y-1">
+                    <p className="text-[0.625rem] font-bold uppercase tracking-wide opacity-60">
+                      🌐 Translated{sourceName ? ` from ${sourceName}` : ""}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium">
+                      {translation.text}
+                    </p>
+                  </div>
                 )}
-              </div>
+                {translation && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOriginal((value) => !value)}
+                    className={`block text-[0.6875rem] font-bold transition-opacity hover:opacity-80 ${
+                      mine ? "text-primary-foreground" : "text-primary"
+                    }`}
+                  >
+                    {showOriginal ? "🌐 Show translation" : "Show original"}
+                  </button>
+                )}
+                {translating && !translation && (
+                  <p className="text-[0.625rem] font-medium opacity-60">Translating…</p>
+                )}
+              </>
             )}
 
           {/* Long-message toggle: only exists while the body is actually
               clipped (or was expanded from a clipped state). */}
-          {isLongText && bodyClipped && (
+          {isLongText && bodyClipped && (!translation || showOriginal) && (
             <button
               type="button"
               onClick={() => setBodyExpanded((value) => !value)}
@@ -2163,6 +2259,37 @@ export function MessageBubble({
                     </button>
                   )}
                 </>
+              ) : showLangPicker ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowLangPicker(false)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <ArrowLeft className="size-4 text-primary" /> Back
+                  </button>
+                  <p className="px-2.5 pb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
+                    Translate to
+                  </p>
+                  <div className="max-h-56 overflow-y-auto">
+                    {LANGUAGES.map((lang) => (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        onClick={() => {
+                          setTargetLang(lang.code);
+                          void runTranslate(lang.code);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                      >
+                        <span>{lang.label}</span>
+                        {lang.code === getTargetLang() && (
+                          <Check className="size-3.5 text-primary" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
               ) : (
                 <>
                   {message.text && (
@@ -2173,6 +2300,31 @@ export function MessageBubble({
                     >
                       <Copy className="size-4 text-primary" /> Copy text
                     </button>
+                  )}
+                  {translatable && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (hasChosenTarget()) void runTranslate(getTargetLang());
+                          else setShowLangPicker(true);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                      >
+                        <Globe className="size-4 text-emerald-400" />{" "}
+                        {translation ? "Translate again" : "Translate"}
+                      </button>
+                      <p className="px-2.5 pb-1 text-[0.625rem] text-muted-foreground">
+                        to {languageLabel(getTargetLang())} ·{" "}
+                        <button
+                          type="button"
+                          onClick={() => setShowLangPicker(true)}
+                          className="font-semibold text-primary hover:underline"
+                        >
+                          Change
+                        </button>
+                      </p>
+                    </>
                   )}
                   <button
                     type="button"
