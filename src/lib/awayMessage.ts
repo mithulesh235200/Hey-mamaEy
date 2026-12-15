@@ -18,6 +18,7 @@ import { useSyncExternalStore } from "react";
 import type { Message } from "./heymama";
 import { POLL_VOTE_PREFIX } from "./polls";
 import { GAME_JOIN_PREFIX, GAME_MOVE_PREFIX } from "./games";
+import { isWordControl } from "./wordBattle";
 import { DRAWGUESS_PREFIX } from "./drawGuess";
 import { FUN_PREFIX } from "./funCommands";
 import { CALL_LOG_PREFIX } from "./callLog";
@@ -41,7 +42,7 @@ const MAX_REPLIED = 200;
 const DEFAULT_TEXT = "I'm away right now — I'll reply later.";
 
 /** Structured cards (poll/game/watch/draw) are actions, not conversation. */
-const CARD_MARKERS = ["📊 **POLL:", "🎮 **GAME:", "🎬 **WATCH:", "🎨 **DRAW"];
+const CARD_MARKERS = ["📊 **POLL:", "🎮 **GAME:", "🎬 **WATCH:", "🎨 **DRAW", "🔤 **WORD"];
 
 let state: AwayState = load();
 const listeners = new Set<() => void>();
@@ -197,6 +198,7 @@ function isRealChatMessage(text?: string): boolean {
     text.startsWith(POLL_VOTE_PREFIX) ||
     text.startsWith(GAME_JOIN_PREFIX) ||
     text.startsWith(GAME_MOVE_PREFIX) ||
+    isWordControl(text) ||
     text.startsWith(DRAWGUESS_PREFIX) ||
     text.startsWith(FUN_PREFIX) ||
     text.startsWith(CALL_LOG_PREFIX) ||

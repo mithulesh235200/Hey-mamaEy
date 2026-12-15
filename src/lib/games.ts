@@ -5,6 +5,12 @@
 //
 // Everything is derived on render from the message list, so state survives
 // reloads, offline queues and multi-device exactly like polls do.
+//
+// Word battle rides on the same rails: `isGameControl` and
+// `gamePreviewLabel` below also cover its hidden guesses, so every filter
+// (unread, export, search, previews) treats both games the same way.
+
+import { isWordControl, readWordBattle } from "./wordBattle";
 
 /** Join message: `__game_join__:<cardId>`. */
 export const GAME_JOIN_PREFIX = "__game_join__:";
@@ -52,16 +58,19 @@ export function readGame(text: string | null | undefined): { title: string } | n
   return { title: title || "Tic-tac-toe" };
 }
 
-/** True for the hidden join/move messages that drive a game. */
+/** True for the hidden messages that drive the in-chat games (tic-tac-toe joins/moves, Word battle guesses). */
 export function isGameControl(text: string | null | undefined): boolean {
   if (!text) return false;
-  return text.startsWith(GAME_JOIN_PREFIX) || text.startsWith(GAME_MOVE_PREFIX);
+  return (
+    text.startsWith(GAME_JOIN_PREFIX) || text.startsWith(GAME_MOVE_PREFIX) || isWordControl(text)
+  );
 }
 
 /** Chat-list preview: cards AND their hidden control messages read alike. */
 export function gamePreviewLabel(text: string | null | undefined): string | null {
   const card = readGame(text);
   if (card) return `🎮 ${card.title}`;
+  if (readWordBattle(text) || isWordControl(text)) return "🔤 Word battle";
   if (isGameControl(text)) return "🎮 Tic-tac-toe";
   return null;
 }

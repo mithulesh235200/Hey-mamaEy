@@ -43,6 +43,7 @@ import { SafeImg, MediaFallback } from "./SafeImg";
 import { formatBytes, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { deriveGame, gameScore, readGame } from "@/lib/games";
+import { readWordBattle } from "@/lib/wordBattle";
 import { readWatch, watchThumb } from "@/lib/watchTogether";
 import { deriveDrawGuess, isDrawGuessCard } from "@/lib/drawGuess";
 import { formatCallLog, parseCallLog } from "@/lib/callLog";
@@ -71,6 +72,7 @@ import { AudioMessage } from "./AudioMessage";
 import { EmojiPicker } from "./EmojiPicker";
 import { P2PFileBubble } from "./P2PFileBubble";
 import { LinkPreviewCard } from "./LinkPreviewCard";
+import { WordBattleCard } from "./WordBattleCard";
 
 const QUOTE_PREFIX = "> Replying to @";
 
@@ -654,6 +656,7 @@ export function MessageBubble({
   allMessages = [],
   onPollVote,
   onGameAction,
+  onWordGuess,
   onWatchTogether,
   onDrawGuess,
   currentUserId,
@@ -697,6 +700,11 @@ export function MessageBubble({
    * poll vote. Absent in previews that don't offer interactions.
    */
   onGameAction?: (action: "join" | "move" | "rematch", card: Message, cell?: number) => void;
+  /**
+   * Word battle card: sends the hidden guess message for this card, the
+   * same way a poll vote or a game move is sent. Absent in previews.
+   */
+  onWordGuess?: (card: Message, guess: string) => void;
   /**
    * Watch-together card: opens the shared synced player for this card's
    * video. Absent in previews that don't offer interactions.
@@ -1090,6 +1098,9 @@ export function MessageBubble({
   const game = message.kind === "text" && message.text ? readGame(message.text) : null;
   const gameView = game ? deriveGame(message, allMessages) : null;
   const gameScoreView = gameView?.joiner ? gameScore(message, allMessages) : null;
+  // Word battle card: players and tiles derive from the hidden guess
+  // messages in allMessages — the same trick polls use for their votes.
+  const wordBattle = message.kind === "text" && message.text ? readWordBattle(message.text) : null;
   // Watch-together card: the marker header carries the YouTube link, and the
   // thumbnail comes straight from YouTube — no fetch, no server round-trip.
   const watch = message.kind === "text" && message.text ? readWatch(message.text) : null;
@@ -1562,95 +1573,116 @@ export function MessageBubble({
               )}
             </div>
           )}
-          {!poll && !game && !watch && !dng && message.kind === "text" && message.text && (
-            <div
-              ref={bodyRef}
-              className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
-                isLongText && !bodyExpanded ? "max-h-48 overflow-hidden" : ""
-              }`}
-              style={
-                isLongText && !bodyExpanded && bodyClipped
-                  ? { maskImage: BODY_FADE, WebkitMaskImage: BODY_FADE }
-                  : {}
-              }
-            >
-              {mentionsMe && (
-                <span
-                  className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.625rem] font-bold tracking-wide ${
-                    mine
-                      ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-primary/20 text-primary"
-                  }`}
-                >
-                  mentioned you
-                </span>
-              )}
-              {bigEmoji ? (
-                <span
-                  className={`block text-center leading-tight ${
-                    bigEmoji.tokens === 1 ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl"
-                  }`}
-                >
-                  {bigEmoji.text}
-                </span>
-              ) : (
-                (() => {
-                  // First-class replies carry the relation in reply_to — resolve
-                  // the parent message for author + snippet. Legacy messages
-                  // still embed a `> Replying to @...` first line (parsed below).
-                  const parent = message.replyToId
-                    ? allMessages.find((m) => m.id === message.replyToId)
-                    : undefined;
-                  const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
-                  if (!message.replyToId && !legacy) {
-                    return renderRichText(message.text ?? "", mine, "", mentionPattern, highlight);
-                  }
-                  const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
-                  const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
-                  const body = legacy ? legacy.rest : (message.text ?? "");
-                  const parentId = parent?.id;
-                  const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[0.6875rem] leading-snug ${
-                    mine
-                      ? "border-primary-foreground/60 bg-primary-foreground/10"
-                      : "border-primary/60 bg-secondary"
-                  }`;
-                  return (
-                    <>
-                      {/* A resolvable parent makes the quote a jump link —
-                        WhatsApp-style "tap to see the original message". */}
-                      {parentId && onJumpToMessage ? (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToMessage(parentId)}
-                          title="Jump to the original message"
-                          className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
-                        >
-                          <span className="block truncate font-semibold opacity-90">
-                            {author ? `↩ ${author}` : "↩ Replied message"}
-                          </span>
-                          {snippet && (
-                            <span className="block line-clamp-2 break-words opacity-75">
-                              {snippet}
-                            </span>
-                          )}
-                        </button>
-                      ) : (
-                        <div className={quoteClass}>
-                          <p className="truncate font-semibold opacity-90">
-                            {author ? `↩ ${author}` : "↩ Replied message"}
-                          </p>
-                          {snippet && (
-                            <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
-                          )}
-                        </div>
-                      )}
-                      {body && renderRichText(body, mine, "rest-", mentionPattern, highlight)}
-                    </>
-                  );
-                })()
-              )}
-            </div>
+          {wordBattle && (
+            <WordBattleCard
+              card={message}
+              allMessages={allMessages}
+              currentUserId={currentUserId}
+              onGuess={onWordGuess}
+              disabled={selectMode}
+            />
           )}
+          {!poll &&
+            !game &&
+            !wordBattle &&
+            !watch &&
+            !dng &&
+            message.kind === "text" &&
+            message.text && (
+              <div
+                ref={bodyRef}
+                className={`whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-sm font-medium ${
+                  isLongText && !bodyExpanded ? "max-h-48 overflow-hidden" : ""
+                }`}
+                style={
+                  isLongText && !bodyExpanded && bodyClipped
+                    ? { maskImage: BODY_FADE, WebkitMaskImage: BODY_FADE }
+                    : {}
+                }
+              >
+                {mentionsMe && (
+                  <span
+                    className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.625rem] font-bold tracking-wide ${
+                      mine
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-primary/20 text-primary"
+                    }`}
+                  >
+                    mentioned you
+                  </span>
+                )}
+                {bigEmoji ? (
+                  <span
+                    className={`block text-center leading-tight ${
+                      bigEmoji.tokens === 1 ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl"
+                    }`}
+                  >
+                    {bigEmoji.text}
+                  </span>
+                ) : (
+                  (() => {
+                    // First-class replies carry the relation in reply_to — resolve
+                    // the parent message for author + snippet. Legacy messages
+                    // still embed a `> Replying to @...` first line (parsed below).
+                    const parent = message.replyToId
+                      ? allMessages.find((m) => m.id === message.replyToId)
+                      : undefined;
+                    const legacy = message.replyToId ? null : splitQuote(message.text ?? "");
+                    if (!message.replyToId && !legacy) {
+                      return renderRichText(
+                        message.text ?? "",
+                        mine,
+                        "",
+                        mentionPattern,
+                        highlight,
+                      );
+                    }
+                    const author = parent ? parent.authorName || "User" : (legacy?.author ?? "");
+                    const snippet = parent ? quoteSnippet(parent) : (legacy?.snippet ?? "");
+                    const body = legacy ? legacy.rest : (message.text ?? "");
+                    const parentId = parent?.id;
+                    const quoteClass = `mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[0.6875rem] leading-snug ${
+                      mine
+                        ? "border-primary-foreground/60 bg-primary-foreground/10"
+                        : "border-primary/60 bg-secondary"
+                    }`;
+                    return (
+                      <>
+                        {/* A resolvable parent makes the quote a jump link —
+                        WhatsApp-style "tap to see the original message". */}
+                        {parentId && onJumpToMessage ? (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToMessage(parentId)}
+                            title="Jump to the original message"
+                            className={`${quoteClass} block w-full text-left transition-opacity hover:opacity-80`}
+                          >
+                            <span className="block truncate font-semibold opacity-90">
+                              {author ? `↩ ${author}` : "↩ Replied message"}
+                            </span>
+                            {snippet && (
+                              <span className="block line-clamp-2 break-words opacity-75">
+                                {snippet}
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <div className={quoteClass}>
+                            <p className="truncate font-semibold opacity-90">
+                              {author ? `↩ ${author}` : "↩ Replied message"}
+                            </p>
+                            {snippet && (
+                              <p className="line-clamp-2 break-words opacity-75">{snippet}</p>
+                            )}
+                          </div>
+                        )}
+                        {body && renderRichText(body, mine, "rest-", mentionPattern, highlight)}
+                      </>
+                    );
+                  })()
+                )}
+              </div>
+            )}
 
           {/* Long-message toggle: only exists while the body is actually
               clipped (or was expanded from a clipped state). */}

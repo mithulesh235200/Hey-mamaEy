@@ -23,6 +23,7 @@ import {
   Pencil,
   PenLine,
   Gamepad2,
+  Type,
   Clapperboard,
   Phone,
   Send,
@@ -179,6 +180,7 @@ import {
   moveMessageText,
   readGame,
 } from "@/lib/games";
+import { guessMessageText, readWordBattle, wordCardText } from "@/lib/wordBattle";
 import { findWatchUrl, readWatch, watchCardText, watchPreviewLabel } from "@/lib/watchTogether";
 import {
   drawGuessCardText,
@@ -2442,6 +2444,40 @@ export function ChatPanel({
     else toast.success("Tic-tac-toe started — waiting for someone to join");
   };
 
+  /** Attach → "Word battle": drops today's word card into the chat. */
+  const handleStartWordBattle = async () => {
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    if (!space?.id) return;
+    const ok = await sendMessage({ spaceId: space.id, kind: "text", text: wordCardText() });
+    if (!ok) {
+      toast.error("Couldn't start the game. Check your connection.");
+      return;
+    }
+    if (isOffline()) toast.info("Game saved offline — will post on reconnect");
+    else toast.success("Word battle started — everyone gets today's word");
+  };
+
+  // Word battle: guesses are hidden marker messages keyed by the card's id
+  // — the same trick poll votes and game moves use, zero server changes.
+  const handleWordGuess = (card: Message, guess: string) => {
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    const word = guess.trim().toLowerCase();
+    if (!/^[a-z]{5}$/.test(word)) return;
+    void sendMessage({
+      spaceId: card.spaceId,
+      kind: "text",
+      text: guessMessageText(card.id, word),
+    }).then((sent) => {
+      if (!sent) toast.error("Your guess could not be sent. Check your connection.");
+    });
+  };
+
   /**
    * Attach → "Watch together": turns the YouTube link in the composer into
    * a card. Both sides tap ▶ on the card to open the synced player.
@@ -4652,6 +4688,7 @@ export function ChatPanel({
                 currentUserId={userId}
                 onPollVote={handlePollVote}
                 onGameAction={handleGameAction}
+                onWordGuess={handleWordGuess}
                 onWatchTogether={openWatchPlayer}
                 onDrawGuess={openDrawGuess}
                 onForward={onForward}
@@ -5001,6 +5038,11 @@ export function ChatPanel({
                 icon: <Gamepad2 className="size-4" />,
               },
               {
+                label: "Word battle",
+                action: () => void handleStartWordBattle(),
+                icon: <Type className="size-4" />,
+              },
+              {
                 label: "Watch together",
                 action: () => void handleStartWatch(),
                 icon: <Clapperboard className="size-4" />,
@@ -5255,6 +5297,9 @@ export function ChatPanel({
             <IconBtn label="Play a game" onClick={() => void handleStartGame()}>
               <Gamepad2 className="size-4" />
             </IconBtn>
+            <IconBtn label="Word battle" onClick={() => void handleStartWordBattle()}>
+              <Type className="size-4" />
+            </IconBtn>
             <IconBtn label="Watch together" onClick={() => void handleStartWatch()}>
               <Clapperboard className="size-4" />
             </IconBtn>
@@ -5372,6 +5417,7 @@ export function ChatPanel({
                       !isGameControl(m.text) &&
                       !readPoll(m.text ?? "") &&
                       !readGame(m.text ?? "") &&
+                      !readWordBattle(m.text ?? "") &&
                       !readWatch(m.text ?? "") &&
                       !isDrawGuessControl(m.text),
                   );
@@ -5821,6 +5867,7 @@ export function ChatPanel({
                     currentUserId={userId}
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
+                    onWordGuess={handleWordGuess}
                     onWatchTogether={openWatchPlayer}
                     onDrawGuess={openDrawGuess}
                     onForward={onForward}
@@ -6466,6 +6513,7 @@ export function ChatPanel({
                     currentUserId={userId}
                     onPollVote={handlePollVote}
                     onGameAction={handleGameAction}
+                    onWordGuess={handleWordGuess}
                     onWatchTogether={openWatchPlayer}
                     onDrawGuess={openDrawGuess}
                     onForward={onForward}
