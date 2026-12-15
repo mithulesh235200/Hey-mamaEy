@@ -815,6 +815,7 @@ export function ChatPanel({
   // Soundboard FX State
   const [showSoundboard, setShowSoundboard] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
+  const [showGamesPanel, setShowGamesPanel] = useState(false);
 
   // Storage Manager State
   const [showStorageManager, setShowStorageManager] = useState(false);
@@ -1822,6 +1823,7 @@ export function ChatPanel({
         return;
       }
       if (showStickers) return setShowStickers(false);
+      if (showGamesPanel) return setShowGamesPanel(false);
       if (showSoundboard) return setShowSoundboard(false);
       if (activeThreadMessage) return setActiveThreadMessage(null);
       if (lightbox) {
@@ -1851,6 +1853,7 @@ export function ChatPanel({
   }, [
     selectMode,
     showStickers,
+    showGamesPanel,
     showSoundboard,
     activeThreadMessage,
     lightbox,
@@ -2783,6 +2786,23 @@ export function ChatPanel({
     }
     setShowStickers(false);
     void handleFiles([file]);
+  };
+
+  /** Only one floating panel (stickers / games / soundboard) at a time —
+   *  they all live in the same corner and would otherwise stack. */
+  const openSidePanel = (panel: "stickers" | "games") => {
+    setShowSoundboard(false);
+    setShowStickers(panel === "stickers");
+    setShowGamesPanel(panel === "games");
+  };
+
+  const toggleSoundboard = () => {
+    const next = !showSoundboard;
+    setShowSoundboard(next);
+    if (next) {
+      setShowStickers(false);
+      setShowGamesPanel(false);
+    }
   };
 
   /** The upload loop itself — wrapped by handleFiles' guard and progress. */
@@ -4986,118 +5006,132 @@ export function ChatPanel({
           </div>
         )}
         {showMobileAttachments && (
-          <div className="mb-2 grid grid-cols-3 gap-2 md:hidden">
+          <div className="mb-2 space-y-2 md:hidden">
             {[
               {
-                label: "⚡ P2P Direct Share",
-                action: () => p2pFileInputRef.current?.click(),
-                icon: <Zap className="size-4 text-emerald-400" />,
+                label: "Send",
+                items: [
+                  {
+                    label: "Photo or video",
+                    action: () => mediaInputRef.current?.click(),
+                    icon: <ImageIcon className="size-4" />,
+                  },
+                  {
+                    label: "Stickers",
+                    action: () => openSidePanel("stickers"),
+                    icon: <Sticker className="size-4 text-orange-400" />,
+                  },
+                  {
+                    label: "Document",
+                    action: () => fileInputRef.current?.click(),
+                    icon: <Paperclip className="size-4" />,
+                  },
+                  {
+                    label: "Audio file",
+                    action: () => audioInputRef.current?.click(),
+                    icon: <AudioLines className="size-4" />,
+                  },
+                  {
+                    label: "⚡ P2P Direct Share",
+                    action: () => p2pFileInputRef.current?.click(),
+                    icon: <Zap className="size-4 text-emerald-400" />,
+                  },
+                  {
+                    label: viewOnce
+                      ? "View once: ON — next photo/video"
+                      : "View once: OFF — tap to arm",
+                    action: () =>
+                      setViewOnce((v) => {
+                        const next = !v;
+                        if (next) toast.info("Next photo or video will be view-once");
+                        return next;
+                      }),
+                    icon: <EyeOff className={`size-4 ${viewOnce ? "text-primary" : ""}`} />,
+                  },
+                ],
               },
               {
-                label: "Photo or video",
-                action: () => mediaInputRef.current?.click(),
-                icon: <ImageIcon className="size-4" />,
+                label: "Create",
+                items: [
+                  {
+                    label: "Doodle",
+                    action: () => setShowDoodle(true),
+                    icon: <Pencil className="size-4" />,
+                  },
+                  {
+                    label: "Draw together",
+                    action: () => setShowDrawTogether(true),
+                    icon: <PenLine className="size-4" />,
+                  },
+                  {
+                    label: "Edit photo",
+                    action: () => editPhotoInputRef.current?.click(),
+                    icon: <Paintbrush className="size-4" />,
+                  },
+                  {
+                    label: "Create poll",
+                    action: () => setShowPollModal(true),
+                    icon: <BarChart2 className="size-4" />,
+                  },
+                  {
+                    label: "Soundboard",
+                    action: toggleSoundboard,
+                    icon: <Music className="size-4" />,
+                  },
+                ],
               },
               {
-                label: "Stickers",
-                action: () => setShowStickers(true),
-                icon: <Sticker className="size-4 text-orange-400" />,
+                label: "Share",
+                items: [
+                  {
+                    label: "Share location",
+                    action: handleShareLocation,
+                    icon: <MapPin className="size-4" />,
+                  },
+                  {
+                    label: "Share live location",
+                    action: () => setShowLivePicker(true),
+                    icon: <Navigation className="size-4 text-red-400" />,
+                  },
+                  {
+                    label: "Share contact",
+                    action: () => setShowShareContact(true),
+                    icon: <UserPlus className="size-4" />,
+                  },
+                ],
               },
               {
-                label: viewOnce
-                  ? "View once: ON — next photo/video"
-                  : "View once: OFF — tap to arm",
-                action: () =>
-                  setViewOnce((v) => {
-                    const next = !v;
-                    if (next) toast.info("Next photo or video will be view-once");
-                    return next;
-                  }),
-                icon: <EyeOff className={`size-4 ${viewOnce ? "text-primary" : ""}`} />,
+                label: "Play",
+                items: [
+                  {
+                    label: "Games 🎮",
+                    action: () => openSidePanel("games"),
+                    icon: <Gamepad2 className="size-4 text-indigo-400" />,
+                  },
+                ],
               },
-              {
-                label: "Document",
-                action: () => fileInputRef.current?.click(),
-                icon: <Paperclip className="size-4" />,
-              },
-              {
-                label: "Audio file",
-                action: () => audioInputRef.current?.click(),
-                icon: <AudioLines className="size-4" />,
-              },
-              {
-                label: "Share location",
-                action: handleShareLocation,
-                icon: <MapPin className="size-4" />,
-              },
-              {
-                label: "Share live location",
-                action: () => setShowLivePicker(true),
-                icon: <Navigation className="size-4 text-red-400" />,
-              },
-              {
-                label: "Soundboard",
-                action: () => setShowSoundboard((value) => !value),
-                icon: <Music className="size-4" />,
-              },
-              {
-                label: "Create poll",
-                action: () => setShowPollModal(true),
-                icon: <BarChart2 className="size-4" />,
-              },
-              {
-                label: "Doodle",
-                action: () => setShowDoodle(true),
-                icon: <Pencil className="size-4" />,
-              },
-              {
-                label: "Draw together",
-                action: () => setShowDrawTogether(true),
-                icon: <PenLine className="size-4" />,
-              },
-              {
-                label: "Play a game",
-                action: () => void handleStartGame(),
-                icon: <Gamepad2 className="size-4" />,
-              },
-              {
-                label: "Word battle",
-                action: () => void handleStartWordBattle(),
-                icon: <Type className="size-4" />,
-              },
-              {
-                label: "Watch together",
-                action: () => void handleStartWatch(),
-                icon: <Clapperboard className="size-4" />,
-              },
-              {
-                label: "Draw & Guess",
-                action: () => void handleStartDrawGuess(),
-                icon: <Palette className="size-4" />,
-              },
-              {
-                label: "Edit photo",
-                action: () => editPhotoInputRef.current?.click(),
-                icon: <Paintbrush className="size-4" />,
-              },
-              {
-                label: "Share contact",
-                action: () => setShowShareContact(true),
-                icon: <UserPlus className="size-4" />,
-              },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => {
-                  setShowMobileAttachments(false);
-                  item.action();
-                }}
-                className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[0.6875rem] font-medium leading-tight break-words"
-              >
-                {item.icon}
-                <span className="min-w-0 flex-1">{item.label}</span>
-              </button>
+            ].map((section) => (
+              <div key={section.label}>
+                <p className="mb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
+                  {section.label}
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {section.items.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setShowMobileAttachments(false);
+                        item.action();
+                      }}
+                      className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[0.6875rem] font-medium leading-tight break-words"
+                    >
+                      {item.icon}
+                      <span className="min-w-0 flex-1">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -5280,7 +5314,7 @@ export function ChatPanel({
             <IconBtn label="Send image" onClick={() => mediaInputRef.current?.click()}>
               <ImageIcon className="size-4" />
             </IconBtn>
-            <IconBtn label="Stickers" onClick={() => setShowStickers(true)}>
+            <IconBtn label="Stickers" onClick={() => openSidePanel("stickers")}>
               <Sticker className="size-4 text-orange-400" />
             </IconBtn>
             <IconBtn
@@ -5308,7 +5342,7 @@ export function ChatPanel({
             <IconBtn label="Share live location" onClick={() => setShowLivePicker(true)}>
               <Navigation className="size-4 text-red-400" />
             </IconBtn>
-            <IconBtn label="Soundboard FX" onClick={() => setShowSoundboard((v) => !v)}>
+            <IconBtn label="Soundboard FX" onClick={toggleSoundboard}>
               <Music className="size-4 text-purple-400" />
             </IconBtn>
             <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
@@ -5320,17 +5354,8 @@ export function ChatPanel({
             <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
               <PenLine className="size-4" />
             </IconBtn>
-            <IconBtn label="Play a game" onClick={() => void handleStartGame()}>
-              <Gamepad2 className="size-4" />
-            </IconBtn>
-            <IconBtn label="Word battle" onClick={() => void handleStartWordBattle()}>
-              <Type className="size-4" />
-            </IconBtn>
-            <IconBtn label="Watch together" onClick={() => void handleStartWatch()}>
-              <Clapperboard className="size-4" />
-            </IconBtn>
-            <IconBtn label="Draw & Guess" onClick={() => void handleStartDrawGuess()}>
-              <Palette className="size-4" />
+            <IconBtn label="Games" onClick={() => openSidePanel("games")}>
+              <Gamepad2 className="size-4 text-indigo-400" />
             </IconBtn>
             <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
               <Paintbrush className="size-4" />
@@ -6500,6 +6525,66 @@ export function ChatPanel({
 
       {showStickers && (
         <StickerTray onPick={(id) => void sendSticker(id)} onClose={() => setShowStickers(false)} />
+      )}
+
+      {showGamesPanel && (
+        <div
+          role="dialog"
+          aria-label="Games"
+          className="fixed bottom-24 left-4 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150"
+        >
+          <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold">
+              <Gamepad2 className="size-4 text-indigo-400" />
+              <span>Games</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGamesPanel(false)}
+              aria-label="Close games"
+              className="rounded-full p-1 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+          <div className="grid gap-1.5">
+            {[
+              {
+                label: "Play a game",
+                icon: <Gamepad2 className="size-4" />,
+                run: () => void handleStartGame(),
+              },
+              {
+                label: "Word battle",
+                icon: <Type className="size-4" />,
+                run: () => void handleStartWordBattle(),
+              },
+              {
+                label: "Watch together",
+                icon: <Clapperboard className="size-4" />,
+                run: () => void handleStartWatch(),
+              },
+              {
+                label: "Draw & Guess",
+                icon: <Palette className="size-4" />,
+                run: () => void handleStartDrawGuess(),
+              },
+            ].map((game) => (
+              <button
+                key={game.label}
+                type="button"
+                onClick={() => {
+                  setShowGamesPanel(false);
+                  game.run();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+              >
+                <span className="text-indigo-400">{game.icon}</span>
+                {game.label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {activeThreadMessage && (
