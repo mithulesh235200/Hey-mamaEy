@@ -8,6 +8,7 @@
 // Server fan-out lives in supabase/functions/push-on-message.
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
+import { getMutedUntil } from "./heymama";
 
 const TOKEN_KEY = "heymamaey.pushToken";
 
@@ -42,6 +43,26 @@ function saveToken(token: string) {
   }
 }
 
+/** Mirror this device's chat-mute map onto its push token row (space code
+ *  -> expiry ms). push-on-message skips rows whose mute for the incoming
+ *  space is still active — that's what makes 🔕 mean it in the background. */
+async function syncPushMutes(userId: string, token: string): Promise<void> {
+  const active: Record<string, number> = {};
+  const now = Date.now();
+  for (const [code, until] of Object.entries(getMutedUntil())) {
+    if (until > now) active[code] = until;
+  }
+  try {
+    await supabase.rpc("set_push_mutes", {
+      p_user_id: userId,
+      p_token: token,
+      p_muted_until: active,
+    });
+  } catch {
+    /* best-effort — the next flush retries */
+  }
+}
+
 /** Uploads the stored token (FCM or web subscription) for this identity. */
 export async function flushPushToken(userId: string): Promise<boolean> {
   const token = loadToken();
@@ -52,7 +73,12 @@ export async function flushPushToken(userId: string): Promise<boolean> {
       p_token: token,
       p_platform: Capacitor.getPlatform(),
     });
-    return !error;
+    if (error) return false;
+    // A (re)registered row starts with an empty mute map — ride this
+    // device's mutes along so muted chats stay silent while the app is
+    // closed. Best-effort: the next flush repairs a missed sync.
+    await syncPushMutes(userId, token);
+    return true;
   } catch {
     return false;
   }

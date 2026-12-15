@@ -304,6 +304,10 @@ export type Database = {
         Args: { p_platform?: string; p_token: string; p_user_id: string };
         Returns: boolean;
       };
+      set_push_mutes: {
+        Args: { p_muted_until: Record<string, number>; p_token: string; p_user_id: string };
+        Returns: boolean;
+      };
       register_space_member: {
         Args: { p_code: string; p_user_id: string };
         Returns: boolean;

@@ -553,6 +553,15 @@ export function isChatMuted(mutedUntil: Record<string, number>, code: string): b
   return typeof until === "number" && until > Date.now();
 }
 
+/**
+ * Snapshot of this device's chat mutes (space code -> expiry ms). Push
+ * mirrors it onto the token row so muted chats stay silent while the app
+ * is closed — see lib/push.ts syncPushMutes.
+ */
+export function getMutedUntil(): Record<string, number> {
+  return { ...state.mutedUntil };
+}
+
 /** Mute a chat until `until` (epoch ms), or clear the mute with null. */
 export function setChatMute(code: string, until: number | null): void {
   const next = { ...state.mutedUntil };

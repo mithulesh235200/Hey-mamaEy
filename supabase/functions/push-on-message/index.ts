@@ -79,7 +79,13 @@ type NewMessage = {
   file_name: string | null;
 };
 
-type TokenRow = { user_id: string; token: string; platform: string | null };
+type TokenRow = {
+  user_id: string;
+  token: string;
+  platform: string | null;
+  /** Device-local mutes this token asked us to honour: space code -> expiry ms. */
+  muted_until?: Record<string, number> | null;
+};
 
 function snippetFor(msg: NewMessage): string {
   // Never leak E2E ciphertext into push payloads.
@@ -184,10 +190,21 @@ Deno.serve(async (req: Request) => {
     const rows = (await rpcRes.json()) as TokenRow[];
     if (!Array.isArray(rows) || rows.length === 0) return new Response("ok");
 
+    // Device-local mutes: each token row carries the mute map its device
+    // last saved (space code -> expiry ms). A muted chat must stay silent
+    // while the app is closed — drop tokens whose mute for THIS space is
+    // still active before fanning out.
+    const now = Date.now();
+    const deliverable = rows.filter((t) => {
+      const until = t.muted_until?.[space.code];
+      return !(typeof until === "number" && until > now);
+    });
+    if (deliverable.length === 0) return new Response("ok");
+
     const title = `${msg.author_name || "Someone"} in ${space.name}`;
     const body = snippetFor(msg);
     const dataPayload = { space_code: space.code, message_id: msg.id };
-    const limit = rows.slice(0, 50);
+    const limit = deliverable.slice(0, 50);
 
     // ---- FCM (android / ios native tokens) ----
     if (fcmReady) {

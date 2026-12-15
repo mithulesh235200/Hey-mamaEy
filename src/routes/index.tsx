@@ -13,6 +13,7 @@ import {
   filterRetained,
   getUnreadCount,
   hydrate,
+  isChatMuted,
   joinSpace,
   markSpaceAsRead,
   requestMessageJump,
@@ -274,14 +275,20 @@ function Index() {
         const space = current.spaces.find((s) => s.code === code);
         // Already viewing it: the in-app chime already fired.
         if (space && space.id === current.activeSpaceId) return;
+        // Muted chat — the chime and the desktop notification both honour
+        // this; the toast must not be the one that betrays the mute.
+        if (isChatMuted(current.mutedUntil, code)) return;
         toast.info(title, { description: body || code });
       },
     });
   }, [lockState]);
 
   useEffect(() => {
-    if (state.userId) void flushPushToken(state.userId);
-  }, [state.userId]);
+    // mutedUntil is a real dependency: every mute change re-flushes so the
+    // token row's server-side mute map matches this device (a fresh row
+    // starts unmuted and would buzz for muted chats otherwise).
+    if (state.userId && state.mutedUntil) void flushPushToken(state.userId);
+  }, [state.userId, state.mutedUntil]);
 
   // Stranger message requests: poll the inbox (and on reconnect) so the
   // People → Requests queue stays live, and announce genuinely new arrivals.

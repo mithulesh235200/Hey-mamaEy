@@ -1036,7 +1036,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <p className="text-xs font-semibold text-foreground">Message notifications</p>
                       <p className="text-[0.625rem] text-muted-foreground">
                         Show device notifications when new messages arrive while HeyMamaEy is in the
-                        background. You can mute each space from its chat menu.
+                        background. Muting a space from its chat menu silences it everywhere — even
+                        when the app is closed.
                       </p>
                     </div>
                     <button
