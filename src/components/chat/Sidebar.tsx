@@ -52,6 +52,7 @@ import {
 } from "@/lib/heymama";
 import { isBackupToken, validatePermanentAccessKey } from "@/lib/accessKey";
 import { splitPinnedRecent } from "@/lib/chatOrder";
+import { KeyBackupNudge } from "./KeyBackupNudge";
 import { livePreviewLabel } from "@/lib/liveLocation";
 import { gamePreviewLabel, isGameControl } from "@/lib/games";
 import { stickerPreviewLabel } from "@/lib/stickers";
@@ -807,6 +808,8 @@ export function Sidebar({
           )}
         </div>
       </div>
+
+      <KeyBackupNudge onOpenSettings={onOpenSettings} className="border-b border-border p-3" />
 
       <div className="space-y-3 border-b border-border p-3">
         <div className="side-card p-3">

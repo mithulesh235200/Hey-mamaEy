@@ -79,6 +79,7 @@ import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
 import { MeetDialog } from "./MeetDialog";
 import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { FilterChips } from "./FilterChips";
+import { KeyBackupNudge } from "./KeyBackupNudge";
 import { People } from "./People";
 
 type MobileHomeProps = {
@@ -585,6 +586,8 @@ export function MobileHome({
               </button>
             </section>
 
+            <KeyBackupNudge onOpenSettings={onOpenSettings} />
+
             <section className="mobile-action-section" aria-labelledby="mobile-start-title">
               <div className="mobile-section-heading">
                 <div className="mobile-section-icon bg-primary/12 text-primary">
@@ -868,7 +871,10 @@ export function MobileHome({
                 </div>
                 <div>
                   <h3>Your private ID</h3>
-                  <p>Use this code to restore your identity.</p>
+                  <p>
+                    Share it with friends. To restore on a new device you need your secret key from
+                    Settings.
+                  </p>
                 </div>
               </div>
               <div className="mobile-id-code">{userId}</div>

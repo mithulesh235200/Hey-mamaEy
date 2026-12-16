@@ -48,6 +48,7 @@ import {
   unblockUser,
   useChatState,
 } from "@/lib/heymama";
+import { markKeyBackupDone } from "@/lib/keyBackupNudge";
 import {
   ACCENTS,
   THEMES,
@@ -193,6 +194,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     if (!showPermanentKey) return;
     try {
       await navigator.clipboard.writeText(permanentKey);
+      markKeyBackupDone();
       toast.success("Permanent Access Key Copied!", {
         description: "Keep this key safe to access your account anywhere.",
       });
@@ -206,6 +208,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     try {
       const payload = await getBackupPayload();
       await navigator.clipboard.writeText(payload);
+      markKeyBackupDone();
       toast.success("Encrypted Backup Copied!", {
         description: "Keep it with your access key — the backup only unlocks with your key.",
       });
