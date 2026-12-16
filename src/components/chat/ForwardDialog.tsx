@@ -96,7 +96,14 @@ export function ForwardDialog({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          messages.length > 1 ? `Forward ${messages.length} messages` : "Forward to Space"
+        }
+        className="w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+      >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold">
             {messages.length > 1 ? `Forward ${messages.length} ${plural}` : "Forward to Space"}

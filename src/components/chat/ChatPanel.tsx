@@ -159,6 +159,7 @@ import {
 } from "@/lib/desktopNotifications";
 import { disableWebPush, enablePushForUser } from "@/lib/push";
 import { isQuietNow } from "@/lib/quietHours";
+import { announce } from "@/lib/a11y";
 import { createDictation, dictationSupported, type DictationSession } from "@/lib/dictation";
 import {
   ACCEPT_AUDIO,
@@ -1085,6 +1086,22 @@ export function ChatPanel({
       const customTone = lastSpace ? getChatTone(lastSpace.code) : "default";
       if (customTone !== "default") playChatTone(customTone, silenced);
       else playChime("receive", silenced);
+      // Screen readers hear the message through the polite live region —
+      // independent of sound, visibility and notification permission.
+      // Encrypted content is never spoken, same rule as the toast.
+      const spoken =
+        last.locked || last.text?.startsWith("__enc1__")
+          ? "an encrypted message"
+          : (drawGuessPreviewLabel(last.text) ??
+            watchPreviewLabel(last.text) ??
+            gamePreviewLabel(last.text) ??
+            last.text ??
+            (last.fileName ? "shared media" : "a message"));
+      const spokenWhere =
+        last.spaceId === space?.id
+          ? ""
+          : ` in ${lastSpace ? chatTitleFor(lastSpace, contacts) : "another chat"}`;
+      announce(`New message${spokenWhere} from ${last.authorName}: ${spoken}`);
       if (document.hidden && notificationsEnabled && !lastMuted && !quiet) {
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.

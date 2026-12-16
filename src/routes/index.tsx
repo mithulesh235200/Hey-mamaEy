@@ -30,6 +30,7 @@ import { isQuietNow } from "@/lib/quietHours";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
+import { useGlobalFocusTrap } from "@/lib/a11y";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -73,6 +74,9 @@ function Index() {
   // bulk select passes the whole selection.
   const [forwarding, setForwarding] = useState<Message[] | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // One trap for every modal in the app (Tab stays inside, focus returns
+  // to the opener on close) — see src/lib/a11y.ts.
+  useGlobalFocusTrap();
   const [mobileTab, setMobileTab] = useState<MobileTab>("spaces");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
