@@ -45,6 +45,8 @@ import {
   hydrate,
   isEphemeralDevice,
   setEphemeralDevice,
+  unblockUser,
+  useChatState,
 } from "@/lib/heymama";
 import {
   ACCENTS,
@@ -160,6 +162,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   // OUR profile photo — saved on the server so every friend sees it;
   // reactive, so the circle updates the moment the save lands.
   const myPhoto = useProfilePhoto(userId);
+  // Reactive blocklist backing the "Blocked people" card (Identity & Code).
+  const { blockedUsers } = useChatState();
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
 
@@ -1807,6 +1811,41 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       />
                     </button>
                   </div>
+
+                  {/* BLOCKED PEOPLE — device-local list; one tap to undo. */}
+                  {Object.keys(blockedUsers).length > 0 && (
+                    <div className="rounded-xl border border-border bg-muted/20 p-3.5">
+                      <p className="text-xs font-semibold text-foreground">
+                        🚫 Blocked people ({Object.keys(blockedUsers).length})
+                      </p>
+                      <p className="mt-0.5 text-[0.625rem] text-muted-foreground">
+                        Their messages are hidden everywhere and they can&apos;t reach you. Only on
+                        this device.
+                      </p>
+                      <ul className="mt-2 space-y-1.5">
+                        {Object.entries(blockedUsers).map(([id, entry]) => (
+                          <li
+                            key={id}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-background px-2.5 py-1.5 ring-1 ring-input"
+                          >
+                            <span className="min-w-0 truncate text-xs font-medium">
+                              {entry.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                unblockUser(id);
+                                toast.success(`Unblocked ${entry.name}`);
+                              }}
+                              className="shrink-0 rounded-lg px-2 py-1 text-[0.625rem] font-semibold text-primary hover:bg-secondary"
+                            >
+                              Unblock
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   <button
                     onClick={() => {

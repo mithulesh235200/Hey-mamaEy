@@ -287,11 +287,13 @@ function Index() {
   }, [lockState]);
 
   useEffect(() => {
-    // mutedUntil is a real dependency: every mute change re-flushes so the
-    // token row's server-side mute map matches this device (a fresh row
-    // starts unmuted and would buzz for muted chats otherwise).
-    if (state.userId && state.mutedUntil) void flushPushToken(state.userId);
-  }, [state.userId, state.mutedUntil]);
+    // Mutes, quiet hours and the blocklist all live on the token row, so
+    // every change re-flushes — a fresh row starts empty and would buzz
+    // for muted chats / blocked people otherwise.
+    if (state.userId && state.mutedUntil && state.blockedUsers) {
+      void flushPushToken(state.userId);
+    }
+  }, [state.userId, state.mutedUntil, state.blockedUsers]);
 
   // Stranger message requests: poll the inbox (and on reconnect) so the
   // People → Requests queue stays live, and announce genuinely new arrivals.

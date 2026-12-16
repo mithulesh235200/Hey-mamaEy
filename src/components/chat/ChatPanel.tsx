@@ -106,6 +106,8 @@ import {
   setSpacePassword,
   setSpaceLock,
   setSpaceReadonly,
+  isUserBlocked,
+  REPORT_PREFIX,
   kickSpaceUser,
   unbanSpaceUser,
   toggleSpaceReaction,
@@ -1060,6 +1062,8 @@ export function ChatPanel({
         !knownMessageIdsRef.current.has(message.id) &&
         message.authorId !== userId &&
         !message.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !message.text?.startsWith(REPORT_PREFIX) &&
+        !isUserBlocked(message.authorId) &&
         !isGameControl(message.text) &&
         !isDrawGuessControl(message.text),
     );
@@ -1307,6 +1311,8 @@ export function ChatPanel({
     const exportable = messages.filter(
       (m) =>
         !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !m.text?.startsWith(REPORT_PREFIX) &&
+        !isUserBlocked(m.authorId) &&
         !isGameControl(m.text) &&
         !isDrawGuessControl(m.text),
     );
@@ -2098,6 +2104,8 @@ export function ChatPanel({
           const incoming = added.filter(
             (m) =>
               !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+              !m.text?.startsWith(REPORT_PREFIX) &&
+              !isUserBlocked(m.authorId) &&
               !isGameControl(m.text) &&
               !isDrawGuessControl(m.text),
           ).length;
@@ -2153,6 +2161,8 @@ export function ChatPanel({
     () =>
       messages.filter((m) => {
         if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
+        if (m.text?.startsWith(REPORT_PREFIX)) return false;
+        if (isUserBlocked(m.authorId)) return false;
         if (isGameControl(m.text)) return false;
         if (isDrawGuessControl(m.text)) return false;
         if (!matchesSearchFilter(m, searchFilter)) return false;
@@ -2178,6 +2188,54 @@ export function ChatPanel({
   );
   const allVisibleSelected =
     selectableMessages.length > 0 && selectableMessages.every((m) => selectedIds.has(m.id));
+
+  // 🚫 Owner-only reports: hidden control messages, rendered only in the
+  // Room access panel. Grouped by target — display name resolved from the
+  // last message that person ever sent here.
+  const spaceReports = useMemo(() => {
+    if (!isOwner || !space) return [];
+    const byTarget = new Map<
+      string,
+      { targetId: string; targetName: string; reason: string; count: number; at: number }
+    >();
+    for (const m of messages) {
+      if (m.spaceId !== space.id || !m.text?.startsWith(REPORT_PREFIX)) continue;
+      const body = m.text.slice(REPORT_PREFIX.length);
+      const sep = body.indexOf(":");
+      if (sep <= 0) continue;
+      const targetId = body.slice(0, sep);
+      const reason = body.slice(sep + 1) || "other";
+      if (!targetId || targetId === userId) continue; // never about yourself
+      const prev = byTarget.get(targetId);
+      if (prev) {
+        prev.count += 1;
+        prev.reason = reason;
+        prev.at = Math.max(prev.at, m.createdAt);
+      } else {
+        byTarget.set(targetId, { targetId, targetName: "", reason, count: 1, at: m.createdAt });
+      }
+    }
+    for (const entry of byTarget.values()) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (m && m.authorId === entry.targetId && m.authorName) {
+          entry.targetName = m.authorName;
+          break;
+        }
+      }
+      if (!entry.targetName) entry.targetName = "Unknown member";
+    }
+    return [...byTarget.values()].sort((a, b) => b.at - a.at);
+  }, [messages, isOwner, space, userId]);
+
+  /** Owner acts on a report: kick = remove + ban (same path as Members). */
+  const kickReportTarget = async (targetId: string) => {
+    if (!space) return;
+    const ok = await kickSpaceUser(space.id, targetId);
+    toast[ok ? "success" : "error"](
+      ok ? "Kicked and banned — see Removed users to undo" : "Couldn't kick that member",
+    );
+  };
 
   // --- @mentions ---------------------------------------------------------
   // There is no member roster in the app — the people who have spoken here
@@ -4328,6 +4386,11 @@ export function ChatPanel({
               className="text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
             >
               {showAccessBox ? "Hide room access" : "Room access (lock / read-only / kick)"}
+              {spaceReports.length > 0 && (
+                <span className="ml-1.5 rounded-full bg-destructive/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-destructive">
+                  🚩 {spaceReports.length}
+                </span>
+              )}
             </button>
             {space.isLocked && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-600">
@@ -4342,6 +4405,37 @@ export function ChatPanel({
           </div>
           {showAccessBox && (
             <div className="mt-2 space-y-2 pb-1">
+              {spaceReports.length > 0 && (
+                <div className="rounded-lg bg-card p-2 ring-1 ring-destructive/40">
+                  <p className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-destructive">
+                    🚩 Reports ({spaceReports.length})
+                  </p>
+                  <ul className="max-h-36 space-y-1 overflow-y-auto">
+                    {spaceReports.map((r) => (
+                      <li
+                        key={r.targetId}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-background px-2 py-1 ring-1 ring-input"
+                      >
+                        <span className="min-w-0 truncate text-[0.6875rem]">
+                          <span className="font-semibold">{r.targetName}</span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            · {r.reason}
+                            {r.count > 1 ? ` · ${r.count} reports` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void kickReportTarget(r.targetId)}
+                          className="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-[0.625rem] font-bold text-destructive hover:bg-destructive/20"
+                        >
+                          Kick
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -5468,6 +5562,7 @@ export function ChatPanel({
                       Boolean(m.text?.trim()) &&
                       !m.queued &&
                       !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+                      !m.text?.startsWith(REPORT_PREFIX) &&
                       !isGameControl(m.text) &&
                       !readPoll(m.text ?? "") &&
                       !readGame(m.text ?? "") &&

@@ -38,10 +38,12 @@ import {
   Phone,
   UserPlus,
   Video,
+  Ban,
+  Flag,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SafeImg, MediaFallback } from "./SafeImg";
-import { formatBytes, type Message } from "@/lib/heymama";
+import { REPORT_PREFIX, blockUser, formatBytes, sendMessage, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
 import { deriveGame, gameScore, readGame } from "@/lib/games";
 import { readWordBattle } from "@/lib/wordBattle";
@@ -801,6 +803,13 @@ export function MessageBubble({
   const [translating, setTranslating] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
+  const [showReportPicker, setShowReportPicker] = useState(false);
+
+  // The reason picker is a sub-menu of the action menu — reset it on
+  // close so reopening always lands on the main list.
+  useEffect(() => {
+    if (!showMenu) setShowReportPicker(false);
+  }, [showMenu]);
   // The language sub-panel resets whenever the menu closes.
   useEffect(() => {
     if (!showMenu) setShowLangPicker(false);
@@ -1174,6 +1183,23 @@ export function MessageBubble({
     : undefined;
 
   // Menu → "Translate": fetch (or recall) this message's translation.
+  // Report: a hidden control message only the space owner sees (Room
+  // access panel). The menu never offers it on your own messages.
+  const sendReport = async (reason: string) => {
+    setShowMenu(false);
+    if (!message.authorId) return;
+    try {
+      await sendMessage({
+        spaceId: message.spaceId,
+        kind: "text",
+        text: `${REPORT_PREFIX}${message.authorId}:${reason}`,
+      });
+      toast.success("Report sent to the room owner");
+    } catch {
+      toast.error("Couldn't send the report");
+    }
+  };
+
   const runTranslate = async (target: string) => {
     const bodyText = message.text;
     if (!bodyText || !translatable) return;
@@ -2316,6 +2342,36 @@ export function MessageBubble({
                     ))}
                   </div>
                 </>
+              ) : showReportPicker ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowReportPicker(false)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <ArrowLeft className="size-4 text-primary" /> Back
+                  </button>
+                  <p className="px-2.5 pb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
+                    Report reason
+                  </p>
+                  {(
+                    [
+                      { id: "spam", label: "Spam or scam" },
+                      { id: "abuse", label: "Abuse or harassment" },
+                      { id: "inappropriate", label: "Inappropriate content" },
+                      { id: "other", label: "Something else" },
+                    ] as const
+                  ).map((reason) => (
+                    <button
+                      key={reason.id}
+                      type="button"
+                      onClick={() => void sendReport(reason.id)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                    >
+                      {reason.label}
+                    </button>
+                  ))}
+                </>
               ) : (
                 <>
                   {message.text && (
@@ -2455,6 +2511,33 @@ export function MessageBubble({
                     >
                       <Volume2 className="size-4 text-indigo-400" /> Read aloud
                     </button>
+                  )}
+
+                  {!mine && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const name = message.authorName || "this person";
+                          blockUser(message.authorId, name);
+                          setShowMenu(false);
+                          toast.success(`Blocked ${name}`, {
+                            description:
+                              "Their messages are hidden everywhere. Unblock in Settings → Identity & Code.",
+                          });
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
+                      >
+                        <Ban className="size-4" /> Block {message.authorName || "sender"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowReportPicker(true)}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                      >
+                        <Flag className="size-4 text-amber-400" /> Report
+                      </button>
+                    </>
                   )}
 
                   <button

@@ -37,6 +37,8 @@ import {
   setActiveSpace,
   signInWithId,
   isChatMuted,
+  isUserBlocked,
+  REPORT_PREFIX,
   pruneExpiredMutes,
   toggleArchive,
   togglePin,
@@ -299,6 +301,8 @@ export function Sidebar({
       (m) =>
         m.spaceId === spaceId &&
         !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !m.text?.startsWith(REPORT_PREFIX) &&
+        !isUserBlocked(m.authorId) &&
         !isGameControl(m.text) &&
         !isDrawGuessControl(m.text),
     );

@@ -128,6 +128,12 @@ export type State = {
    * I turn it back on". Expired entries are pruned by `pruneExpiredMutes()`.
    */
   mutedUntil: Record<string, number>;
+  /**
+   * Blocked people: user ID → { at, name } snapshot. Device-local — their
+   * messages disappear from every chat, they never notify, and the block
+   * rides the push token row so their pushes are dropped server-side too.
+   */
+  blockedUsers: Record<string, { at: number; name: string }>;
   /** Chats marked "unread" by hand — badge sticks until the chat is opened. */
   unreadMarked: string[];
   /** Recently opened spaces, newest first (codes, capped locally). */
@@ -154,6 +160,78 @@ const SPACE_PINS_KEY = "heymamaey.spacePins";
 const ARCHIVED_CHATS_KEY = "heymamaey.archivedChats.v1";
 // Chat mutes with durations (8h / 1w / 1y / until turned off).
 const MUTED_CHATS_KEY = "heymamaey.mutedChats.v1";
+const BLOCKED_USERS_KEY = "heymamaey.blockedUsers.v1";
+
+/**
+ * Hidden marker for owner-only reports: __report__:<targetId>:<reason>.
+ * Excluded from timelines, previews, unread, search, export, ↑-edit and
+ * push — only the space owner's Room access panel renders them.
+ */
+export const REPORT_PREFIX = "__report__:";
+
+/** A blocked person as stored locally: when it happened + name snapshot. */
+export type BlockedUser = { at: number; name: string };
+
+function loadBlockedUsers(): Record<string, BlockedUser> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BLOCKED_USERS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, BlockedUser> = {};
+    for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!id || typeof entry !== "object" || entry === null) continue;
+      const e = entry as { at?: unknown; name?: unknown };
+      out[id] = {
+        at: typeof e.at === "number" ? e.at : 0,
+        name: typeof e.name === "string" ? e.name.slice(0, 60) : "Someone",
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveBlockedUsers(next: Record<string, BlockedUser>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BLOCKED_USERS_KEY, JSON.stringify(next));
+  } catch {
+    /* storage full/denied — block is best-effort */
+  }
+}
+
+/** Hide this person everywhere on this device: their messages vanish from
+ *  every chat, they stop notifying, and pushes from them are dropped
+ *  server-side (the blocklist rides the push token row). */
+export function blockUser(id: string, name: string): void {
+  if (!id) return;
+  const next: Record<string, BlockedUser> = {
+    ...state.blockedUsers,
+    [id]: { at: Date.now(), name: (name || "").trim().slice(0, 60) || "Someone" },
+  };
+  set({ blockedUsers: next });
+  saveBlockedUsers(next);
+}
+
+/** Undo a block — their past and future messages come back. */
+export function unblockUser(id: string): void {
+  if (!(id in state.blockedUsers)) return;
+  const next = { ...state.blockedUsers };
+  delete next[id];
+  set({ blockedUsers: next });
+  saveBlockedUsers(next);
+}
+
+export function isUserBlocked(id: string | null | undefined): boolean {
+  return Boolean(id && state.blockedUsers[id]);
+}
+
+export function getBlockedUsers(): Record<string, BlockedUser> {
+  return { ...state.blockedUsers };
+}
 // Legacy mute list: space IDs, no expiry. Migrated into the map above once
 // the space list is known (see migrateLegacyMutes).
 const LEGACY_MUTED_SPACES_KEY = "heymamaey.notificationMutedSpaces";
@@ -774,6 +852,7 @@ const initialState: State = {
   pinnedCodes: [],
   archivedCodes: [],
   mutedUntil: {},
+  blockedUsers: {},
   unreadMarked: [],
   recents: [],
   ready: false,
@@ -1902,6 +1981,7 @@ export function hydrate() {
       pinnedCodes: loadPinnedCodes(),
       archivedCodes: loadArchivedCodes(),
       mutedUntil: loadMutedUntil(),
+      blockedUsers: loadBlockedUsers(),
       unreadMarked: loadStringList(UNREAD_MARKED_KEY),
       recents: loadRecents(),
       ready: true,
@@ -2467,9 +2547,12 @@ export async function globalSearch(query: string): Promise<Message[]> {
   // and in SQL — but decrypted copies of those messages live in state.messages.
   const matches = (t: string | undefined): t is string =>
     !!t && !t.startsWith("__enc1__.") && t.toLowerCase().includes(q);
+  // Reports are owner-only markers; blocked people are invisible to us.
+  const visible = (m: Message): boolean =>
+    !m.text?.startsWith(REPORT_PREFIX) && !isUserBlocked(m.authorId);
 
   for (const m of state.messages) {
-    if (memberIds.has(m.spaceId) && !hidden.has(m.id) && matches(m.text)) {
+    if (memberIds.has(m.spaceId) && !hidden.has(m.id) && visible(m) && matches(m.text)) {
       seen.add(m.id);
       results.push(m);
     }
@@ -2484,7 +2567,7 @@ export async function globalSearch(query: string): Promise<Message[]> {
     if (!error && Array.isArray(data)) {
       for (const row of data as MessageRow[]) {
         const m = toMessage(row);
-        if (seen.has(m.id) || hidden.has(m.id) || !matches(m.text)) continue;
+        if (seen.has(m.id) || hidden.has(m.id) || !visible(m) || !matches(m.text)) continue;
         seen.add(m.id);
         results.push(m);
       }
@@ -3193,8 +3276,11 @@ export function getUnreadCount(
       m.spaceId === spaceId &&
       m.authorId !== userId &&
       m.createdAt > lastRead &&
-      // Hidden control messages (game moves, round results) never flash
-      // the badge — poll votes are already filtered upstream.
+      // Hidden control messages (game moves, round results, reports) never
+      // flash the badge — poll votes are already filtered upstream — and
+      // blocked people never light up the badge either.
+      !m.text?.startsWith(REPORT_PREFIX) &&
+      !isUserBlocked(m.authorId) &&
       !isGameControl(m.text) &&
       !isDrawGuessControl(m.text),
   ).length;

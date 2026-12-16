@@ -313,6 +313,14 @@ export type Database = {
         };
         Returns: boolean;
       };
+      set_push_blocklist: {
+        Args: {
+          p_blocked: Record<string, { at: number; name: string }>;
+          p_token: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
       register_space_member: {
         Args: { p_code: string; p_user_id: string };
         Returns: boolean;

@@ -35,6 +35,8 @@ import {
   createSpace,
   getUnreadCount,
   isChatMuted,
+  isUserBlocked,
+  REPORT_PREFIX,
   joinSpace,
   leaveSpace,
   markAllSpacesAsRead,
@@ -310,6 +312,8 @@ export function MobileHome({
         (message) =>
           message.spaceId === spaceId &&
           !message.text?.startsWith(POLL_VOTE_PREFIX) &&
+          !message.text?.startsWith(REPORT_PREFIX) &&
+          !isUserBlocked(message.authorId) &&
           !isGameControl(message.text) &&
           !isDrawGuessControl(message.text),
       )

@@ -8,7 +8,7 @@
 // Server fan-out lives in supabase/functions/push-on-message.
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { getMutedUntil } from "./heymama";
+import { getBlockedUsers, getMutedUntil } from "./heymama";
 import { quietPayload } from "./quietHours";
 
 const TOKEN_KEY = "heymamaey.pushToken";
@@ -68,6 +68,21 @@ async function syncPushMutes(userId: string, token: string): Promise<void> {
   }
 }
 
+/** Mirror this device's BLOCKLIST onto its push token row (user ID ->
+ *  blocked-at ms). Push senders drop tokens whose owner blocked the
+ *  author/sender — a blocked person can never buzz you in the background. */
+async function syncPushBlocklist(userId: string, token: string): Promise<void> {
+  try {
+    await supabase.rpc("set_push_blocklist", {
+      p_user_id: userId,
+      p_token: token,
+      p_blocked: getBlockedUsers(),
+    });
+  } catch {
+    /* best-effort — the next flush retries */
+  }
+}
+
 /** Uploads the stored token (FCM or web subscription) for this identity. */
 export async function flushPushToken(userId: string): Promise<boolean> {
   const token = loadToken();
@@ -79,10 +94,11 @@ export async function flushPushToken(userId: string): Promise<boolean> {
       p_platform: Capacitor.getPlatform(),
     });
     if (error) return false;
-    // A (re)registered row starts with an empty mute map — ride this
-    // device's mutes along so muted chats stay silent while the app is
-    // closed. Best-effort: the next flush repairs a missed sync.
+    // A (re)registered row starts with empty preference maps — ride this
+    // device's mutes, quiet window and blocklist along so they hold while
+    // the app is closed. Best-effort: the next flush repairs a missed sync.
     await syncPushMutes(userId, token);
+    await syncPushBlocklist(userId, token);
     return true;
   } catch {
     return false;

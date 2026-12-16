@@ -77,7 +77,9 @@ export function refreshDmRequests(force = false): Promise<DmRequest[]> {
           name: String(r.from_name ?? "").slice(0, 40),
           createdAt: Date.parse(String(r.created_at ?? "")) || Date.now(),
         }))
-        .filter((r) => r.pairKey && r.requester);
+        .filter((r) => r.pairKey && r.requester)
+        // Blocked people never reach the inbox (nor the auto-accept path).
+        .filter((r) => !hm.isUserBlocked(r.requester));
 
       // Auto-accept: requests from people WE saved as contacts — we already
       // consented to them, so open the thread without making them wait.

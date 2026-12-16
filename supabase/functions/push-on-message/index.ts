@@ -110,6 +110,8 @@ type TokenRow = {
   muted_until?: Record<string, number> | null;
   /** Device-local quiet-hours window this device asked us to honour. */
   quiet_hours?: QuietCfg | null;
+  /** People this device blocked: user ID -> blocked-at ms. */
+  blocked_authors?: Record<string, number> | null;
 };
 
 function snippetFor(msg: NewMessage): string {
@@ -191,6 +193,25 @@ Deno.serve(async (req: Request) => {
     const msg = payload.record;
     if (!msg?.space_id || !msg?.author_id) return new Response("ok");
 
+    // Hidden control markers (poll votes, game moves, reports…) are not
+    // chat content — they must never reach a lock screen. Encrypted text,
+    // locations and P2P files keep their friendly snippets below.
+    if (msg.kind === "text" && msg.text) {
+      const CONTROL_PREFIXES = [
+        "__poll_vote__:",
+        "__game_join__:",
+        "__game_move__:",
+        "__word_guess__:",
+        "__dng__:",
+        "__report__:",
+        "__contact_card__:",
+        "__call_log__:",
+      ];
+      if (CONTROL_PREFIXES.some((p) => msg.text?.startsWith(p))) {
+        return new Response("ok");
+      }
+    }
+
     const headers = {
       apikey: SERVICE_KEY,
       Authorization: `Bearer ${SERVICE_KEY}`,
@@ -224,7 +245,10 @@ Deno.serve(async (req: Request) => {
     const deliverable = rows.filter((t) => {
       const until = t.muted_until?.[space.code];
       if (typeof until === "number" && until > now) return false;
-      return !quietActive(t.quiet_hours, at);
+      if (quietActive(t.quiet_hours, at)) return false;
+      // This device blocked the author — their pushes never land.
+      if (t.blocked_authors?.[msg.author_id]) return false;
+      return true;
     });
     if (deliverable.length === 0) return new Response("ok");
 

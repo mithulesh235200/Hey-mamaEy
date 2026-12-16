@@ -94,6 +94,8 @@ type TokenRow = {
   platform: string | null;
   /** Device-local quiet-hours window this device asked us to honour. */
   quiet_hours?: QuietCfg | null;
+  /** People this device blocked: user ID -> blocked-at ms. */
+  blocked_authors?: Record<string, number> | null;
 };
 
 type QuietCfg = {
@@ -181,7 +183,7 @@ Deno.serve(async (req: Request) => {
 
     // Tokens for the target identity (service role bypasses RLS).
     const tokRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(target)}&select=token,platform,quiet_hours`,
+      `${SUPABASE_URL}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(target)}&select=token,platform,quiet_hours,blocked_authors`,
       { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } },
     );
     if (!tokRes.ok) return json({ error: "Token lookup failed" }, 502);
@@ -190,8 +192,11 @@ Deno.serve(async (req: Request) => {
       return json({ sent: 0, fcm: 0, web: 0 });
     }
     // Quiet hours: drop devices whose nightly window is on right now.
+    // Blocked senders: drop devices that blocked the person inviting them.
     const at = new Date();
-    const tokens = allTokens.filter((t) => !quietActive(t.quiet_hours, at));
+    const tokens = allTokens.filter(
+      (t) => !quietActive(t.quiet_hours, at) && !t.blocked_authors?.[fromId],
+    );
     if (tokens.length === 0) return json({ sent: 0, fcm: 0, web: 0 });
 
     // Route every token to the transport that can actually deliver to it —
