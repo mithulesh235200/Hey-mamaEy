@@ -25,6 +25,7 @@ import {
   Settings,
   Sliders,
   StickyNote,
+  WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -44,6 +45,7 @@ import {
   togglePin,
   toggleUnreadMark,
   useChatState,
+  useOnline,
   getUnreadCount,
   markAllSpacesAsRead,
   markSpaceAsRead,
@@ -118,6 +120,8 @@ export function Sidebar({
 }) {
   const chatState = useChatState();
   const drafts = useDrafts();
+  // Amber "offline" strip on the chat list (mirrors the in-chat banner).
+  const online = useOnline();
   // Pointer to the Note to self space — null until the first create.
   const selfSpaceId = useSelfSpaceId();
   const contacts = useContacts();
@@ -612,6 +616,15 @@ export function Sidebar({
         </div>
 
         {/* Theme & Accent Customizer */}
+        {!online && (
+          <div
+            role="status"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[0.6875rem] font-semibold text-amber-300"
+          >
+            <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Offline — showing saved chats. Sends will queue.</span>
+          </div>
+        )}
         <div className="side-card mt-3 space-y-2 p-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">

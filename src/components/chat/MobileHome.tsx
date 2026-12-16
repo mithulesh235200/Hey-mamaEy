@@ -28,6 +28,7 @@ import {
   StickyNote,
   UserRound,
   Users,
+  WifiOff,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +49,7 @@ import {
   togglePin,
   toggleUnreadMark,
   useChatState,
+  useOnline,
   type Message,
   type Space,
 } from "@/lib/heymama";
@@ -135,6 +137,8 @@ export function MobileHome({
   // MY ROOMS parity on mobile: pinned rooms float to the top of the list
   // (stable sort keeps the normal recent order within each group).
   const { pinnedCodes, archivedCodes, mutedUntil, unreadMarked } = useChatState();
+  // Amber "offline" strip on the mobile chat list (mirrors the in-chat banner).
+  const online = useOnline();
   const drafts = useDrafts();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
   const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
@@ -561,6 +565,15 @@ export function MobileHome({
       <div className="mobile-home-scroll">
         {tab === "spaces" ? (
           <div className="mobile-home-content">
+            {!online && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[0.6875rem] font-semibold text-amber-300"
+              >
+                <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Offline — showing saved chats. Sends will queue.</span>
+              </div>
+            )}
             <section className="mobile-profile-summary" aria-label="Your identity">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="mobile-avatar overflow-hidden">
