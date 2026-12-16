@@ -32,6 +32,7 @@ import {
   MousePointerClick,
   BookOpen,
   Camera,
+  HardDrive,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
@@ -140,10 +141,84 @@ function savePreference(key: string, value: string) {
   window.dispatchEvent(new Event("heymamaey:preferences-updated"));
 }
 
+/** 1536 → "1.5 KB", 5368709120 → "5.0 GB" — human-readable storage sizes. */
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = n / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[i] ?? "KB"}`;
+}
+
 export function SettingsModal({ open, onClose, userId, displayName }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<
-    "appearance" | "audio" | "density" | "account" | "help"
+    "appearance" | "audio" | "density" | "account" | "storage" | "help"
   >("appearance");
+  // Storage tab: live origin usage (stays hidden when the browser can't
+  // measure) and a one-shot "cache cleared" confirmation.
+  const [storageInfo, setStorageInfo] = useState<{ usage: number; quota: number } | null>(null);
+  const [cacheCleared, setCacheCleared] = useState(false);
+  useEffect(() => {
+    if (activeTab !== "storage") return;
+    let cancelled = false;
+    const read = async () => {
+      try {
+        const est = await navigator.storage?.estimate?.();
+        if (!cancelled && est && typeof est.usage === "number" && typeof est.quota === "number") {
+          setStorageInfo({ usage: est.usage, quota: est.quota });
+        }
+      } catch {
+        /* measurement denied — the bar simply stays hidden */
+      }
+    };
+    void read();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
+  const storageRatio =
+    storageInfo && storageInfo.quota > 0 ? Math.min(1, storageInfo.usage / storageInfo.quota) : 0;
+  // Drop every cache we own. Messages, sent photos, drafts and settings are
+  // never touched — the offline snapshot and profile photos are data, not
+  // cache. Everything cleared here re-builds itself on demand.
+  const clearAppCache = async (): Promise<void> => {
+    let hadCache = false;
+    try {
+      if (typeof caches !== "undefined") {
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
+        hadCache = names.length > 0;
+      }
+    } catch {
+      /* cache API blocked — keep going with localStorage */
+    }
+    try {
+      // Link previews re-fetch the next time a link is sent — pure cache.
+      if (localStorage.getItem("heymamaey.linkPreviews.v1") !== null) {
+        localStorage.removeItem("heymamaey.linkPreviews.v1");
+        hadCache = true;
+      }
+    } catch {
+      /* storage blocked */
+    }
+    // Re-measure so the bar shows what actually freed up.
+    try {
+      const est = await navigator.storage?.estimate?.();
+      if (est && typeof est.usage === "number" && typeof est.quota === "number") {
+        setStorageInfo({ usage: est.usage, quota: est.quota });
+      }
+    } catch {
+      /* ignore */
+    }
+    setCacheCleared(true);
+    toast.success(
+      hadCache ? "Cache cleared — media re-downloads when opened" : "Nothing cached to clear",
+    );
+  };
   const [editingName, setEditingName] = useState(displayName);
 
   // Permanent Secret Access Key State
@@ -741,10 +816,25 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === "storage"}
+              tabIndex={activeTab === "storage" ? 0 : -1}
+              onClick={() => setActiveTab("storage")}
+              className={`flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all w-full text-left ${
+                activeTab === "storage"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <HardDrive className="size-4" /> Storage
+            </button>
+
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === "help"}
               tabIndex={activeTab === "help" ? 0 : -1}
               onClick={() => setActiveTab("help")}
-              className={`col-span-2 flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all w-full text-left md:col-span-1 ${
+              className={`flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all w-full text-left ${
                 activeTab === "help"
                   ? "bg-primary text-primary-foreground shadow-md"
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -1875,6 +1965,85 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             )}
 
             {/* TAB 5: TIPS & SHORTCUTS */}
+            {activeTab === "storage" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
+                    <HardDrive className="size-4 text-primary" /> Storage
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    What this device keeps for the app — and how to free space when it fills up.
+                  </p>
+                </div>
+
+                {storageInfo && storageInfo.quota > 0 ? (
+                  <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span className="text-foreground">App storage in use</span>
+                      <span className="text-muted-foreground">
+                        {formatBytes(storageInfo.usage)} of ~{formatBytes(storageInfo.quota)}
+                      </span>
+                    </div>
+                    <div
+                      className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                      role="progressbar"
+                      aria-valuenow={Math.round(storageRatio * 100)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="App storage used"
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          storageRatio >= 0.85 ? "bg-amber-500" : "bg-primary"
+                        }`}
+                        style={{ width: `${Math.max(2, storageRatio * 100).toFixed(1)}%` }}
+                      />
+                    </div>
+                    <p className="text-[0.6875rem] text-muted-foreground">
+                      The browser caps how much an app may use. When it&apos;s full, drafts and
+                      scheduled messages can silently stop saving.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    This browser can&apos;t measure app storage.
+                  </p>
+                )}
+
+                <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground">Clear cached files</h4>
+                    <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
+                      Removes downloaded media and cached link previews. Your messages, photos you
+                      sent, drafts and settings are never touched — media re-downloads the next time
+                      you open it.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void clearAppCache()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <Trash2 className="size-3.5" /> Clear cache
+                    </button>
+                    {cacheCleared && (
+                      <span className="text-[0.6875rem] font-semibold text-emerald-400">
+                        Done — space freed.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1 rounded-2xl border border-border bg-card p-4">
+                  <h4 className="text-xs font-bold text-foreground">Bigger files: media manager</h4>
+                  <p className="text-[0.6875rem] text-muted-foreground">
+                    Open a chat → gallery icon at the top → &quot;Space Media &amp; Storage
+                    Manager&quot; to review photos and files chat by chat.
+                  </p>
+                </div>
+              </div>
+            )}
             {activeTab === "help" && (
               <div className="space-y-4 p-1">
                 <div>
