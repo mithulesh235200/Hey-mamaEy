@@ -79,12 +79,37 @@ type NewMessage = {
   file_name: string | null;
 };
 
+type QuietCfg = {
+  enabled?: boolean;
+  start?: string;
+  end?: string;
+  offsetMin?: number;
+};
+
+/** True when this token's device is inside its quiet-hours window right
+ *  now (evaluated with the UTC offset it synced with). */
+function quietActive(q: QuietCfg | null | undefined, at: Date): boolean {
+  if (!q || q.enabled !== true) return false;
+  const s = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(q.start ?? "");
+  const e = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(q.end ?? "");
+  if (!s || !e) return false;
+  const sm = Number(s[1]) * 60 + Number(s[2]);
+  const em = Number(e[1]) * 60 + Number(e[2]);
+  if (sm === em) return false;
+  const off = typeof q.offsetMin === "number" && Number.isFinite(q.offsetMin) ? q.offsetMin : 0;
+  const utc = at.getUTCHours() * 60 + at.getUTCMinutes();
+  const local = (((utc + off) % 1440) + 1440) % 1440;
+  return sm < em ? local >= sm && local < em : local >= sm || local < em;
+}
+
 type TokenRow = {
   user_id: string;
   token: string;
   platform: string | null;
   /** Device-local mutes this token asked us to honour: space code -> expiry ms. */
   muted_until?: Record<string, number> | null;
+  /** Device-local quiet-hours window this device asked us to honour. */
+  quiet_hours?: QuietCfg | null;
 };
 
 function snippetFor(msg: NewMessage): string {
@@ -195,9 +220,11 @@ Deno.serve(async (req: Request) => {
     // while the app is closed — drop tokens whose mute for THIS space is
     // still active before fanning out.
     const now = Date.now();
+    const at = new Date(now);
     const deliverable = rows.filter((t) => {
       const until = t.muted_until?.[space.code];
-      return !(typeof until === "number" && until > now);
+      if (typeof until === "number" && until > now) return false;
+      return !quietActive(t.quiet_hours, at);
     });
     if (deliverable.length === 0) return new Response("ok");
 

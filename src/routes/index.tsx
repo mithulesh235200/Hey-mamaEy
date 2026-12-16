@@ -26,6 +26,7 @@ import { needsAppLock } from "@/lib/appLock";
 import { isHiddenByLock, pendingLocks, useChatLock } from "@/lib/chatLock";
 import { orderChatList } from "@/lib/chatOrder";
 import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
+import { isQuietNow } from "@/lib/quietHours";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
@@ -278,6 +279,8 @@ function Index() {
         // Muted chat — the chime and the desktop notification both honour
         // this; the toast must not be the one that betrays the mute.
         if (isChatMuted(current.mutedUntil, code)) return;
+        // Night window: quiet hours silence every alert, toast included.
+        if (isQuietNow()) return;
         toast.info(title, { description: body || code });
       },
     });

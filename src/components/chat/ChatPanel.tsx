@@ -156,6 +156,7 @@ import {
   showDesktopNotification,
 } from "@/lib/desktopNotifications";
 import { disableWebPush, enablePushForUser } from "@/lib/push";
+import { isQuietNow } from "@/lib/quietHours";
 import { createDictation, dictationSupported, type DictationSession } from "@/lib/dictation";
 import {
   ACCEPT_AUDIO,
@@ -1072,13 +1073,15 @@ export function ChatPanel({
       const lastSpace =
         last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
       const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
-      const silenced = mutedSound || !soundEffectsEnabled || lastMuted;
+      // Quiet hours: the nightly window silences this device entirely.
+      const quiet = isQuietNow();
+      const silenced = mutedSound || !soundEffectsEnabled || lastMuted || quiet;
       // A chat with a custom tone plays it; everything else keeps the
       // classic receive chime. Muted chats stay silent either way.
       const customTone = lastSpace ? getChatTone(lastSpace.code) : "default";
       if (customTone !== "default") playChatTone(customTone, silenced);
       else playChime("receive", silenced);
-      if (document.hidden && notificationsEnabled && !lastMuted) {
+      if (document.hidden && notificationsEnabled && !lastMuted && !quiet) {
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.
         const lastTitle = lastSpace ? chatTitleFor(lastSpace, contacts) : chatTitle || "Space";

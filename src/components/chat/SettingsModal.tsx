@@ -56,7 +56,8 @@ import {
   type Accent,
   type Theme,
 } from "@/lib/theme";
-import { enablePushForUser, disableWebPush } from "@/lib/push";
+import { enablePushForUser, disableWebPush, flushPushToken } from "@/lib/push";
+import { getQuietHours, isQuietNow, setQuietHours, type QuietHours } from "@/lib/quietHours";
 import {
   awayStatus,
   awayUntilLabel,
@@ -429,6 +430,18 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     if (typeof window === "undefined") return false;
     return localStorage.getItem("heymamaey.notifications") === "true";
   });
+
+  // Quiet hours: one daily window (device-local) where every notification
+  // is silenced. Saved to storage and shipped to the push server, so it
+  // holds even while the app is closed.
+  const [quiet, setQuiet] = useState<QuietHours>(() => getQuietHours());
+
+  const saveQuiet = (next: QuietHours) => {
+    setQuiet(next);
+    setQuietHours(next);
+    // Push the window to the server immediately — senders filter on it.
+    if (userId) void flushPushToken(userId);
+  };
 
   const [mobileBottomBar, setMobileBottomBar] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
@@ -1052,6 +1065,62 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${messageNotifications ? "translate-x-5" : "translate-x-0"}`}
                       />
                     </button>
+                  </div>
+
+                  {/* QUIET HOURS — one daily window where every notification
+                      is silenced, push included (the schedule rides the
+                      token row to the server, so it holds while closed). */}
+                  <div className="rounded-xl border border-border bg-muted/20 p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="pr-3">
+                        <p className="text-xs font-semibold text-foreground">🌙 Quiet hours</p>
+                        <p className="text-[0.625rem] text-muted-foreground">
+                          Silence every notification in this window — even pushes while the app is
+                          closed. Uses this device's time.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={quiet.enabled}
+                        aria-label="Enable quiet hours"
+                        onClick={() => saveQuiet({ ...quiet, enabled: !quiet.enabled })}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${quiet.enabled ? "bg-primary" : "bg-muted"}`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${quiet.enabled ? "translate-x-5" : "translate-x-0"}`}
+                        />
+                      </button>
+                    </div>
+                    {quiet.enabled && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <label className="flex items-center gap-1.5 text-[0.625rem] font-medium text-muted-foreground">
+                          From
+                          <input
+                            type="time"
+                            value={quiet.start}
+                            onChange={(e) => saveQuiet({ ...quiet, start: e.target.value })}
+                            aria-label="Quiet hours start"
+                            className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[0.625rem] font-medium text-muted-foreground">
+                          To
+                          <input
+                            type="time"
+                            value={quiet.end}
+                            onChange={(e) => saveQuiet({ ...quiet, end: e.target.value })}
+                            aria-label="Quiet hours end"
+                            className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        {isQuietNow(quiet) && (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[0.625rem] font-semibold">
+                            🔕 Quiet right now
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* AWAY MESSAGE — one message, written once; while it's

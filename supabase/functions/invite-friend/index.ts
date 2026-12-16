@@ -89,7 +89,35 @@ const cleanId = (v: unknown): string => {
   return s;
 };
 
-type TokenRow = { token: string; platform: string | null };
+type TokenRow = {
+  token: string;
+  platform: string | null;
+  /** Device-local quiet-hours window this device asked us to honour. */
+  quiet_hours?: QuietCfg | null;
+};
+
+type QuietCfg = {
+  enabled?: boolean;
+  start?: string;
+  end?: string;
+  offsetMin?: number;
+};
+
+/** True when this token's device is inside its quiet-hours window right
+ *  now (evaluated with the UTC offset it synced with). */
+function quietActive(q: QuietCfg | null | undefined, at: Date): boolean {
+  if (!q || q.enabled !== true) return false;
+  const s = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(q.start ?? "");
+  const e = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(q.end ?? "");
+  if (!s || !e) return false;
+  const sm = Number(s[1]) * 60 + Number(s[2]);
+  const em = Number(e[1]) * 60 + Number(e[2]);
+  if (sm === em) return false;
+  const off = typeof q.offsetMin === "number" && Number.isFinite(q.offsetMin) ? q.offsetMin : 0;
+  const utc = at.getUTCHours() * 60 + at.getUTCMinutes();
+  const local = (((utc + off) % 1440) + 1440) % 1440;
+  return sm < em ? local >= sm && local < em : local >= sm || local < em;
+}
 
 /** Deletes a push token row whose endpoint is dead (404/410). Best-effort. */
 async function dropStaleToken(
@@ -153,14 +181,18 @@ Deno.serve(async (req: Request) => {
 
     // Tokens for the target identity (service role bypasses RLS).
     const tokRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(target)}&select=token,platform`,
+      `${SUPABASE_URL}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(target)}&select=token,platform,quiet_hours`,
       { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } },
     );
     if (!tokRes.ok) return json({ error: "Token lookup failed" }, 502);
-    const tokens = (await tokRes.json()) as TokenRow[];
-    if (!Array.isArray(tokens) || tokens.length === 0) {
+    const allTokens = (await tokRes.json()) as TokenRow[];
+    if (!Array.isArray(allTokens) || allTokens.length === 0) {
       return json({ sent: 0, fcm: 0, web: 0 });
     }
+    // Quiet hours: drop devices whose nightly window is on right now.
+    const at = new Date();
+    const tokens = allTokens.filter((t) => !quietActive(t.quiet_hours, at));
+    if (tokens.length === 0) return json({ sent: 0, fcm: 0, web: 0 });
 
     // Route every token to the transport that can actually deliver to it —
     // web subscriptions are JSON endpoint objects and must never hit FCM.

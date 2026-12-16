@@ -9,6 +9,7 @@
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
 import { getMutedUntil } from "./heymama";
+import { quietPayload } from "./quietHours";
 
 const TOKEN_KEY = "heymamaey.pushToken";
 
@@ -43,9 +44,10 @@ function saveToken(token: string) {
   }
 }
 
-/** Mirror this device's chat-mute map onto its push token row (space code
- *  -> expiry ms). push-on-message skips rows whose mute for the incoming
- *  space is still active — that's what makes 🔕 mean it in the background. */
+/** Mirror this device's chat-mute map AND quiet-hours window onto its
+ *  push token row. Push senders skip rows whose mute for the incoming
+ *  space is still active, and skip rows whose quiet window is on right
+ *  now — that's what makes 🔕 and 🌙 mean it in the background. */
 async function syncPushMutes(userId: string, token: string): Promise<void> {
   const active: Record<string, number> = {};
   const now = Date.now();
@@ -57,6 +59,9 @@ async function syncPushMutes(userId: string, token: string): Promise<void> {
       p_user_id: userId,
       p_token: token,
       p_muted_until: active,
+      // Quiet hours ride along with a fresh UTC offset, so the server
+      // evaluates this device's nightly window in ITS local time.
+      p_quiet_hours: quietPayload(),
     });
   } catch {
     /* best-effort — the next flush retries */

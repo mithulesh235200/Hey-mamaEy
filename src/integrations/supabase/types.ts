@@ -305,7 +305,12 @@ export type Database = {
         Returns: boolean;
       };
       set_push_mutes: {
-        Args: { p_muted_until: Record<string, number>; p_token: string; p_user_id: string };
+        Args: {
+          p_muted_until: Record<string, number>;
+          p_quiet_hours: { enabled: boolean; end: string; offsetMin: number; start: string } | null;
+          p_token: string;
+          p_user_id: string;
+        };
         Returns: boolean;
       };
       register_space_member: {
