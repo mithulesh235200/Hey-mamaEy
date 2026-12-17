@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
+import { usePendingJoins, removePendingJoin, requestApproval } from "@/lib/joinApproval";
 import {
   createSpace,
   joinSpace,
@@ -292,6 +293,31 @@ export function Sidebar({
         });
         return;
       }
+      if (msg.includes("SPACE_JOIN_PENDING")) {
+        const outcome = await requestApproval(cleanCode, displayName, joinPassword.trim());
+        if (outcome === "approved") {
+          // Approval wasn't needed after all (host just said yes / switch off).
+          const sp = await joinSpace(cleanCode, joinPassword.trim()).catch(() => null);
+          if (sp?.id) {
+            setJoinCode("");
+            setJoinPassword("");
+            markSpaceAsRead(sp.id);
+            toast.success(`Joined ${chatTitleFor(sp, contacts)}`);
+            onNavigate?.();
+          } else {
+            toast.error(t("ap.requestFailed"));
+          }
+          return;
+        }
+        if (outcome === "failed") {
+          toast.error(t("ap.requestFailed"));
+          return;
+        }
+        setJoinCode("");
+        setJoinPassword("");
+        toast.info(t("ap.sent"), { description: cleanCode });
+        return;
+      }
       toast.error("Invalid Space Code", {
         description: "No Space exists with that code. Please check the code and try again.",
       });
@@ -336,6 +362,7 @@ export function Sidebar({
   // Chat Lock: rooms still awaiting a passcode this session are hidden from
   // every group below and offered only through the "Locked chats" row.
   const chatLockState = useChatLock();
+  const pendingJoins = usePendingJoins();
   const pendingCodes = pendingLocks(chatLockState);
   const hiddenCodes = new Set(pendingCodes);
   // Chat list filter (All / Unread / Photos / Links) — persists across reloads.
@@ -976,6 +1003,32 @@ export function Sidebar({
               </span>
             </span>
           </button>
+        )}
+        {/* Approval-to-join: rooms I asked the host about (auto-join lands
+            here the moment they approve). */}
+        {pendingJoins.length > 0 && (
+          <div className="mb-1">
+            {pendingJoins.map((p) => (
+              <div key={p.code} className="side-chat-card mb-1.5 flex w-full items-center gap-2.5">
+                <span className="side-chat-avatar">⏳</span>
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-xs font-semibold text-foreground">
+                    {p.name}
+                  </span>
+                  <span className="block truncate text-[0.625rem] text-muted-foreground">
+                    {p.state === "pending" ? t("ap.waiting") : t("ap.declined")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removePendingJoin(p.code)}
+                  className="shrink-0 rounded-full bg-secondary px-2 py-1 text-[0.625rem] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {p.state === "pending" ? t("ap.cancel") : t("ap.dismiss")}
+                </button>
+              </div>
+            ))}
+          </div>
         )}
         {spaces.length === 0 && (
           <div className="side-empty">

@@ -141,6 +141,7 @@ export type Database = {
           last_activity_at: string;
           name: string;
           owner_id: string | null;
+          require_approval: boolean;
         }[];
       };
       get_space_messages_since: {
@@ -279,6 +280,7 @@ export type Database = {
           name: string;
           owner_id: string | null;
           pinned_message_id: string | null;
+          require_approval: boolean;
           retention: string;
         };
         SetofOptions: {
@@ -474,6 +476,37 @@ export type Database = {
       };
       set_space_readonly: {
         Args: { p_code: string; p_owner_id: string; p_readonly?: boolean; p_ticket?: string };
+        Returns: boolean;
+      };
+      set_space_join_approval: {
+        Args: { p_code: string; p_owner_id: string; p_require?: boolean; p_ticket?: string };
+        Returns: boolean;
+      };
+      request_join: {
+        Args: {
+          p_code: string;
+          p_user_id: string;
+          p_display_name?: string;
+          p_password_hash?: string;
+        };
+        Returns: { join_status: string; space_name: string }[];
+      };
+      get_join_status: {
+        Args: { p_code: string; p_user_id: string };
+        Returns: string;
+      };
+      list_join_requests: {
+        Args: { p_code: string; p_owner_id: string };
+        Returns: { user_id: string; display_name: string; requested_at: string }[];
+      };
+      respond_join_request: {
+        Args: {
+          p_code: string;
+          p_owner_id: string;
+          p_target_user_id: string;
+          p_accept?: boolean;
+          p_ticket?: string;
+        };
         Returns: boolean;
       };
       set_space_retention: {

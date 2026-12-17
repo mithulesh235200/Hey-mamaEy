@@ -32,6 +32,7 @@ import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
 import { useGlobalFocusTrap } from "@/lib/a11y";
+import { startJoinApprovalPoll, requestApproval } from "@/lib/joinApproval";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -78,6 +79,9 @@ function Index() {
   // One trap for every modal in the app (Tab stays inside, focus returns
   // to the opener on close) — see src/lib/a11y.ts.
   useGlobalFocusTrap();
+  // Auto-join the moment a host approves my pending join request (gap #9);
+  // also flips local cards to "declined" while we're waiting.
+  useEffect(() => startJoinApprovalPoll(), []);
   const [mobileTab, setMobileTab] = useState<MobileTab>("spaces");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -264,11 +268,29 @@ function Index() {
       getUserId: () => userIdRef.current,
       onOpenSpace: (code) => {
         void (async () => {
-          const joined = await joinSpace(code);
+          let joined: Awaited<ReturnType<typeof joinSpace>> = null;
+          let approvalNoted = false;
+          try {
+            joined = await joinSpace(code);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : "";
+            if (msg.includes("SPACE_JOIN_PENDING")) {
+              // Host gates this room: send a request instead of failing.
+              const outcome = await requestApproval(code, userIdRef.current || "You");
+              approvalNoted = true; // requestApproval path already toasted
+              if (outcome === "pending") toast.info(t("ap.sent"), { description: code });
+              else if (outcome === "approved") joined = await joinSpace(code).catch(() => null);
+              else toast.error(t("ap.requestFailed"));
+            }
+          }
           if (!joined) {
-            toast.error("Invite expired", {
-              description: "No Space exists with that code anymore.",
-            });
+            // requestApproval already toasted for the pending case; only
+            // plain "no such space" needs the expired message.
+            if (!approvalNoted) {
+              toast.error("Invite expired", {
+                description: "No Space exists with that code anymore.",
+              });
+            }
             return;
           }
           markSpaceAsRead(joined.id);

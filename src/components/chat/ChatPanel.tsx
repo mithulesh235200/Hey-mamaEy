@@ -78,6 +78,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
+import { listJoinRequests, respondJoinRequest, type JoinRequestRow } from "@/lib/joinApproval";
 import { supabase } from "@/integrations/supabase/client";
 import {
   formatBytes,
@@ -105,6 +106,7 @@ import {
   getSpaceBans,
   unlockSpaceMessages,
   setSpacePassword,
+  setSpaceJoinApproval,
   setSpaceLock,
   setSpaceReadonly,
   isUserBlocked,
@@ -852,7 +854,26 @@ export function ChatPanel({
   const [showAccessBox, setShowAccessBox] = useState(false);
   const [bans, setBans] = useState<{ userId: string; bannedAt: number }[]>([]);
   const [bansLoading, setBansLoading] = useState(false);
+  const [joinRequests, setJoinRequests] = useState<JoinRequestRow[]>([]);
   const isOwner = space?.ownerId === userId;
+  const ownerCode = isOwner && space ? space.code : null;
+  // Owner: keep pending join requests live for the header badge and the
+  // Room access box (faster tick while the box is open). All hooks must sit
+  // above the `if (!space)` return below.
+  useEffect(() => {
+    if (!ownerCode || !userId) return;
+    let cancelled = false;
+    const load = async () => {
+      const rows = await listJoinRequests(ownerCode, userId);
+      if (!cancelled) setJoinRequests(rows);
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), showAccessBox ? 4000 : 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [ownerCode, userId, showAccessBox]);
   const readOnlyForMe = Boolean(space?.isReadonly && !isOwner);
   const lockedCount = messages.filter((m) => m.locked).length;
   // True when the last sync failed: shows a retry banner instead of letting a
@@ -4407,6 +4428,11 @@ export function ChatPanel({
                   🚩 {spaceReports.length}
                 </span>
               )}
+              {joinRequests.length > 0 && (
+                <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary">
+                  ✋ {joinRequests.length}
+                </span>
+              )}
             </button>
             {space.isLocked && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-600">
@@ -4416,6 +4442,11 @@ export function ChatPanel({
             {space.isReadonly && (
               <span className="rounded-full bg-blue-500/15 px-2 py-0.5 font-semibold text-blue-600">
                 📖 Read-only
+              </span>
+            )}
+            {space.requireApproval && (
+              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 font-semibold text-violet-600">
+                ✋ Approval
               </span>
             )}
           </div>
@@ -4491,6 +4522,99 @@ export function ChatPanel({
                 >
                   {space.isReadonly ? "Allow everyone to post" : "Make read-only"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void (async () => {
+                      const next = !space.requireApproval;
+                      const ok = await setSpaceJoinApproval(space.id, next);
+                      toast[ok ? "success" : "error"](
+                        ok
+                          ? next
+                            ? "Approval on — new members wait for your OK"
+                            : "Approval off — anyone with the code can join"
+                          : "Couldn't change approval",
+                      );
+                    })();
+                  }}
+                  className="rounded-lg bg-card px-2 py-1 font-semibold ring-1 ring-input hover:ring-primary"
+                >
+                  {space.requireApproval ? "Turn off approval" : "Require approval"}
+                </button>
+              </div>
+              <div className="rounded-lg bg-card p-2 ring-1 ring-input">
+                <p className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Join requests ({joinRequests.length})
+                </p>
+                {joinRequests.length === 0 ? (
+                  <p className="text-[0.6875rem] text-muted-foreground">
+                    No one is waiting right now.
+                  </p>
+                ) : (
+                  <ul className="max-h-36 space-y-1 overflow-y-auto">
+                    {joinRequests.map((r) => (
+                      <li
+                        key={r.userId}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-background px-2 py-1 ring-1 ring-input"
+                      >
+                        <span className="min-w-0 truncate text-[0.6875rem]">
+                          <span className="font-semibold">{r.displayName || "New member"}</span>
+                          <span className="text-muted-foreground"> · {r.userId.slice(0, 10)}…</span>
+                        </span>
+                        <span className="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void (async () => {
+                                const ok = await respondJoinRequest(
+                                  space.code,
+                                  userId,
+                                  r.userId,
+                                  true,
+                                );
+                                if (ok) {
+                                  setJoinRequests((prev) =>
+                                    prev.filter((x) => x.userId !== r.userId),
+                                  );
+                                  toast.success("Approved — they can join now");
+                                } else {
+                                  toast.error("Couldn't approve — try again");
+                                }
+                              })();
+                            }}
+                            className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-emerald-600 hover:bg-emerald-500/25"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void (async () => {
+                                const ok = await respondJoinRequest(
+                                  space.code,
+                                  userId,
+                                  r.userId,
+                                  false,
+                                );
+                                if (ok) {
+                                  setJoinRequests((prev) =>
+                                    prev.filter((x) => x.userId !== r.userId),
+                                  );
+                                  toast.success("Request declined");
+                                } else {
+                                  toast.error("Couldn't decline — try again");
+                                }
+                              })();
+                            }}
+                            className="rounded bg-destructive/10 px-1.5 py-0.5 text-[0.625rem] font-bold text-destructive hover:bg-destructive/20"
+                          >
+                            Decline
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <div className="rounded-lg bg-card p-2 ring-1 ring-input">
                 <p className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">

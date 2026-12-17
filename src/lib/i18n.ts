@@ -176,6 +176,17 @@ const EN: Dict = {
     "Share it with friends. To restore on a new device you need your secret key from Settings.",
   "mob.copyId": "Copy ID",
   "mob.appearanceSub": "Theme, sound, privacy, and more",
+
+  // approval to join (requester side)
+  "ap.sent": "Request sent — the host must approve you.",
+  "ap.waiting": "Waiting for approval",
+  "ap.declined": "Request declined",
+  "ap.cancel": "Cancel",
+  "ap.dismiss": "Dismiss",
+  "ap.tapWaiting": "The host hasn't approved you yet — you'll auto-join once they do.",
+  "ap.joinedToast": "You're approved — joined {name}! 🎉",
+  "ap.gone": "That space no longer exists.",
+  "ap.requestFailed": "Couldn't send your request — try again.",
 };
 
 /* -------------------------------- Hindi -------------------------------- */
@@ -317,6 +328,16 @@ const HI: Dict = {
     "दोस्तों के साथ साझा करें। नए डिवाइस पर बहाल करने के लिए सेटिंग्स से अपनी सीक्रेट कुंजी चाहिए।",
   "mob.copyId": "ID कॉपी करें",
   "mob.appearanceSub": "थीम, साउंड, प्राइवेसी और बहुत कुछ",
+
+  "ap.sent": "अनुरोध भेज दिया — होस्ट को आपको मंज़ूर करना होगा।",
+  "ap.waiting": "मंज़ूरी का इंतज़ार है",
+  "ap.declined": "अनुरोध अस्वीकार",
+  "ap.cancel": "रद्द करें",
+  "ap.dismiss": "हटाएँ",
+  "ap.tapWaiting": "होस्ट ने अभी आपको मंज़ूर नहीं किया — मंज़ूरी मिलते ही आप अपने आप जुड़जाएँगे।",
+  "ap.joinedToast": "आपको मंज़ूर मिल गई — {name} में शामिल हो गए! 🎉",
+  "ap.gone": "वह स्पेस अब मौजूद नहीं है।",
+  "ap.requestFailed": "अनुरोध नहीं भेजा जा सका — फिर कोशिश करें।",
 };
 
 /* -------------------------------- Tamil -------------------------------- */
@@ -461,6 +482,17 @@ const TA: Dict = {
     "நண்பர்களுடன் பகிருங்கள். புதிய சாதனத்தில் மீட்டெடுக்க அமைப்புகளிலிருந்து உங்கள் ரகசிய விசை தேவை.",
   "mob.copyId": "ID-ஐ நகலெடு",
   "mob.appearanceSub": "தீம், ஒலி, தனியுரிமை மற்றும் பல",
+
+  "ap.sent": "கோரிக்கை அனுப்பப்பட்டது — ஹோஸ்ட் உங்களை அனுமதிக்க வேண்டும்.",
+  "ap.waiting": "அனுமதிக்காக காத்திருக்கிறது",
+  "ap.declined": "கோரிக்கை நிராகரிக்கப்பட்டது",
+  "ap.cancel": "ரத்து",
+  "ap.dismiss": "நீக்கு",
+  "ap.tapWaiting":
+    "ஹோஸ்ட் இன்னும் உங்களை அனுமதிக்கவில்லை — அனுமதி கிடைத்ததும் நீங்கள் தானாக இணையுவீர்கள்.",
+  "ap.joinedToast": "நீங்கள் அனுமதிக்கப்பட்டீர்கள் — {name} இல் இணைந்தீர்கள்! 🎉",
+  "ap.gone": "அந்த ஸ்பேஸ் இப்போது இல்லை.",
+  "ap.requestFailed": "கோரிக்கையை அனுப்ப முடியவில்லை — மீண்டும் முயற்சிக்கவும்.",
 };
 
 /* -------------------------------- store -------------------------------- */

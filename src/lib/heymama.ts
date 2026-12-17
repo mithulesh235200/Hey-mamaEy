@@ -95,6 +95,8 @@ export type Space = {
   hasPassword?: boolean;
   isLocked?: boolean;
   isReadonly?: boolean;
+  /** Host must approve new joiners before they can enter (gap #9). */
+  requireApproval?: boolean;
   expiresAt?: number | null;
   /** Server-backed pin: message id pinned for the whole Space (null = none). */
   pinnedMessageId?: string | null;
@@ -1096,6 +1098,7 @@ export type SpaceRow = {
   has_password?: boolean | null;
   is_locked?: boolean | null;
   is_readonly?: boolean | null;
+  require_approval?: boolean | null;
   expires_at?: string | null;
   pinned_message_id?: string | null;
   retention?: string | null;
@@ -1130,6 +1133,9 @@ const toSpace = (r: SpaceRow): Space => ({
   ...(r.has_password !== undefined && { hasPassword: Boolean(r.has_password) }),
   ...(r.is_locked !== undefined && { isLocked: Boolean(r.is_locked) }),
   ...(r.is_readonly !== undefined && { isReadonly: Boolean(r.is_readonly) }),
+  ...(r.require_approval !== undefined && {
+    requireApproval: Boolean(r.require_approval),
+  }),
   ...(r.expires_at !== undefined && {
     expiresAt: r.expires_at ? new Date(r.expires_at).getTime() : null,
   }),
@@ -1316,14 +1322,20 @@ async function passwordHashFor(code: string, password: string): Promise<string |
   return hashRoomPassword(pw);
 }
 
-const ACCESS_ERRORS = ["SPACE_PASSWORD_", "SPACE_LOCKED", "SPACE_USER_BANNED"] as const;
+const ACCESS_ERRORS = [
+  "SPACE_PASSWORD_",
+  "SPACE_LOCKED",
+  "SPACE_USER_BANNED",
+  "SPACE_JOIN_PENDING",
+] as const;
 
 function isAccessError(e: unknown): boolean {
   return (
     e instanceof Error &&
     (e.message.startsWith("SPACE_PASSWORD_") ||
       e.message.includes("SPACE_LOCKED") ||
-      e.message.includes("SPACE_USER_BANNED"))
+      e.message.includes("SPACE_USER_BANNED") ||
+      e.message.includes("SPACE_JOIN_PENDING"))
   );
 }
 
@@ -1343,13 +1355,15 @@ async function fetchSpace(
     if (error) {
       const msg = error.message ?? "";
       if (ACCESS_ERRORS.some((k) => msg.includes(k))) {
-        const key = msg.includes("SPACE_LOCKED")
-          ? "SPACE_LOCKED"
-          : msg.includes("SPACE_USER_BANNED")
-            ? "SPACE_USER_BANNED"
-            : msg.includes("SPACE_PASSWORD_REQUIRED")
-              ? "SPACE_PASSWORD_REQUIRED"
-              : "SPACE_PASSWORD_INVALID";
+        const key = msg.includes("SPACE_JOIN_PENDING")
+          ? "SPACE_JOIN_PENDING"
+          : msg.includes("SPACE_LOCKED")
+            ? "SPACE_LOCKED"
+            : msg.includes("SPACE_USER_BANNED")
+              ? "SPACE_USER_BANNED"
+              : msg.includes("SPACE_PASSWORD_REQUIRED")
+                ? "SPACE_PASSWORD_REQUIRED"
+                : "SPACE_PASSWORD_INVALID";
         throw new Error(key);
       }
       return null;
@@ -2331,7 +2345,15 @@ function ownerSpace(spaceId: string): Space | null {
   return space;
 }
 
-type AdminAction = "set_password" | "set_lock" | "set_readonly" | "kick" | "unban" | "delete_space";
+type AdminAction =
+  | "set_password"
+  | "set_lock"
+  | "set_readonly"
+  | "kick"
+  | "unban"
+  | "delete_space"
+  | "set_approval"
+  | "respond_join";
 
 /** Mint a signed admin ticket (null when identity is unavailable). */
 async function ownerTicket(action: AdminAction, space: Space): Promise<string | null> {
@@ -2356,6 +2378,30 @@ export async function setSpaceLock(spaceId: string, locked: boolean): Promise<bo
   if (error || data !== true) return false;
   set({
     spaces: state.spaces.map((s) => (s.id === spaceId ? { ...s, isLocked: locked } : s)),
+  });
+  persistOfflineSnapshot();
+  return true;
+}
+
+/** Owner-only: require host approval before new members can join. */
+export async function setSpaceJoinApproval(
+  spaceId: string,
+  requireApproval: boolean,
+): Promise<boolean> {
+  const space = ownerSpace(spaceId);
+  if (!space) return false;
+  const p_ticket = await ownerTicket("set_approval", space);
+  const { data, error } = await supabase.rpc("set_space_join_approval", {
+    p_code: space.code,
+    p_owner_id: state.userId,
+    p_require: requireApproval,
+    ...(p_ticket !== null && { p_ticket }),
+  });
+  if (error || data !== true) return false;
+  set({
+    spaces: state.spaces.map((s) =>
+      s.id === spaceId ? { ...s, requireApproval: requireApproval } : s,
+    ),
   });
   persistOfflineSnapshot();
   return true;

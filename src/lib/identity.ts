@@ -412,7 +412,15 @@ export async function fetchAuthorKeys(
 
 /** Mint a one-time admin ticket via the edge verifier. Throws on failure. */
 export async function requestAdminTicket(
-  action: "set_password" | "set_lock" | "set_readonly" | "kick" | "unban" | "delete_space",
+  action:
+    | "set_password"
+    | "set_lock"
+    | "set_readonly"
+    | "kick"
+    | "unban"
+    | "delete_space"
+    | "set_approval"
+    | "respond_join",
   code: string,
   userId: string,
 ): Promise<string> {

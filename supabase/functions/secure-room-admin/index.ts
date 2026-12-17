@@ -34,6 +34,8 @@ const ACTIONS = new Set([
   "kick",
   "unban",
   "delete_space",
+  "set_approval",
+  "respond_join",
 ]);
 
 Deno.serve(async (req: Request) => {

@@ -348,7 +348,23 @@ export async function openDirectChat(contactId: string): Promise<OpenDirectResul
     try {
       const joined = await hm.joinSpace(contact.spaceCode);
       if (joined) return { status: "open", space: joined };
-    } catch {
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("SPACE_JOIN_PENDING")) {
+        // Host gates this room: ask instead of silently creating a new one
+        // (which would relink the contact to the wrong space).
+        const { requestApproval } = await import("./joinApproval");
+        const { t } = await import("./i18n");
+        const outcome = await requestApproval(contact.spaceCode, contact.nickname);
+        if (outcome === "approved") {
+          const retry = await hm.joinSpace(contact.spaceCode).catch(() => null);
+          if (retry) return { status: "open", space: retry };
+        } else if (outcome === "pending") {
+          const { toast } = await import("sonner");
+          toast.info(t("ap.sent"), { description: contact.nickname });
+        }
+        return null;
+      }
       /* linked code dead (locked/banned/deleted) — create a fresh one below */
     }
   }

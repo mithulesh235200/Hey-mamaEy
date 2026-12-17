@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { t } from "@/lib/i18n";
+import { usePendingJoins, removePendingJoin, requestApproval } from "@/lib/joinApproval";
 import {
   createSpace,
   getUnreadCount,
@@ -171,6 +172,7 @@ export function MobileHome({
   // Chat Lock: rooms still awaiting a passcode this session never appear in
   // search or the list — only behind the "Locked chats" row.
   const chatLockState = useChatLock();
+  const pendingJoins = usePendingJoins();
   const hiddenCodes = useMemo(() => new Set(pendingLocks(chatLockState)), [chatLockState]);
   const pendingHere = useMemo(
     () => spaces.filter((space) => hiddenCodes.has(space.code)).map((space) => space.code),
@@ -300,6 +302,27 @@ export function MobileHome({
         toast.error("You were removed", {
           description: "The host removed this ID from the Space.",
         });
+      } else if (msg.includes("SPACE_JOIN_PENDING")) {
+        const outcome = await requestApproval(cleanCode, displayName, joinPassword.trim());
+        if (outcome === "approved") {
+          // Approval wasn't needed after all (host just said yes / switch off).
+          const sp = await joinSpace(cleanCode, joinPassword.trim()).catch(() => null);
+          if (sp?.id) {
+            setJoinCode("");
+            setJoinPassword("");
+            markSpaceAsRead(sp.id);
+            toast.success(`Joined ${chatTitleFor(sp, contacts)}`);
+            onClose?.();
+          } else {
+            toast.error(t("ap.requestFailed"));
+          }
+        } else if (outcome === "failed") {
+          toast.error(t("ap.requestFailed"));
+        } else {
+          setJoinCode("");
+          setJoinPassword("");
+          toast.info(t("ap.sent"), { description: cleanCode });
+        }
       } else {
         toast.error("Couldn’t join the Space", {
           description: "Check your connection and try again.",
@@ -805,6 +828,29 @@ export function MobileHome({
                 </div>
               )}
 
+              {/* Approval-to-join: rooms I asked the host about. */}
+              {pendingJoins.length > 0 && (
+                <div className="mobile-space-list mb-3">
+                  {pendingJoins.map((p) => (
+                    <div key={p.code} className="mobile-space-card">
+                      <span className="mobile-space-avatar">⏳</span>
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate text-sm font-semibold">{p.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {p.state === "pending" ? t("ap.waiting") : t("ap.declined")}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removePendingJoin(p.code)}
+                        className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[0.625rem] font-semibold text-muted-foreground"
+                      >
+                        {p.state === "pending" ? t("ap.cancel") : t("ap.dismiss")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {filteredSpaces.length || pendingHere.length ? (
                 <div className="mobile-space-list">
                   {pendingHere.length > 0 && (
