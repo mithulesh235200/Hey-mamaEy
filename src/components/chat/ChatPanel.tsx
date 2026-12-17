@@ -77,6 +77,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import {
   formatBytes,
@@ -4216,7 +4217,7 @@ export function ChatPanel({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search in this space..."
+              placeholder={t("chat.searchSpace")}
               className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             />
             {searchQuery && (
@@ -4225,7 +4226,7 @@ export function ChatPanel({
                 onClick={() => setSearchQuery("")}
                 className="text-xs text-muted-foreground hover:text-foreground"
               >
-                Clear
+                {t("common.clear")}
               </button>
             )}
           </div>
@@ -4244,7 +4245,7 @@ export function ChatPanel({
                     : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
                 }`}
               >
-                {filter.label}
+                {t(`f.${filter.id}`)}
               </button>
             ))}
           </div>
@@ -4257,9 +4258,7 @@ export function ChatPanel({
           className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-[0.6875rem] font-semibold text-amber-300"
         >
           <WifiOff className="size-3.5" />
-          <span>
-            You&apos;re offline — showing saved chats. Text will queue and send on reconnect.
-          </span>
+          <span>{t("chat.offline")}</span>
         </div>
       )}
 
@@ -5597,18 +5596,18 @@ export function ChatPanel({
             disabled={readOnlyForMe}
             placeholder={
               readOnlyForMe
-                ? "Read-only — only the host can post"
+                ? t("chat.readonly")
                 : editing
-                  ? "Edit message..."
+                  ? t("chat.editMsg")
                   : replyTo
-                    ? `Replying to ${replyTo.authorName || "User"}...`
-                    : "Message..."
+                    ? t("chat.replying").replace("{name}", replyTo.authorName || "User")
+                    : t("chat.message")
             }
-            aria-label={editing ? "Edit message" : "Message"}
+            aria-label={editing ? t("chat.editMsg") : t("chat.message")}
             className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
           />
           <IconBtn
-            label={dictating ? "Stop voice typing" : "Voice typing — speak to write"}
+            label={dictating ? t("chat.voiceStop") : t("chat.voiceType")}
             onClick={toggleDictation}
             disabled={readOnlyForMe}
             className={dictating ? "bg-primary/15 !text-primary animate-pulse" : ""}

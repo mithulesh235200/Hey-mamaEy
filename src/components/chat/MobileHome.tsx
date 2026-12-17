@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 import {
   createSpace,
   getUnreadCount,
@@ -503,7 +504,11 @@ export function MobileHome({
               HeyMamaEy
             </p>
             <h1 className="truncate text-lg font-bold leading-tight">
-              {tab === "spaces" ? "Your spaces" : tab === "people" ? "People" : "Your profile"}
+              {tab === "spaces"
+                ? t("mob.yourSpaces")
+                : tab === "people"
+                  ? t("mob.people")
+                  : t("mob.yourProfile")}
             </h1>
           </div>
         </div>
@@ -571,7 +576,7 @@ export function MobileHome({
                 className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[0.6875rem] font-semibold text-amber-300"
               >
                 <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>Offline — showing saved chats. Sends will queue.</span>
+                <span>{t("common.offline")}</span>
               </div>
             )}
             <section className="mobile-profile-summary" aria-label="Your identity">
@@ -585,9 +590,9 @@ export function MobileHome({
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">
-                    {displayName === "You" ? "Set your display name" : displayName}
+                    {displayName === "You" ? t("mob.setName") : displayName}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Your private identity</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{t("mob.identity")}</p>
                 </div>
               </div>
               <button
@@ -595,7 +600,7 @@ export function MobileHome({
                 onClick={() => onTabChange("profile")}
                 className="mobile-subtle-button"
               >
-                Profile <ChevronRight className="size-4" aria-hidden="true" />
+                {t("mob.profile")} <ChevronRight className="size-4" aria-hidden="true" />
               </button>
             </section>
 
@@ -607,14 +612,14 @@ export function MobileHome({
                   <Plus className="size-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 id="mobile-start-title">Start a conversation</h2>
-                  <p>Create a private space or join with a code.</p>
+                  <h2 id="mobile-start-title">{t("mob.start")}</h2>
+                  <p>{t("mob.startSub")}</p>
                 </div>
               </div>
 
               <div className="mobile-form-card">
                 <label htmlFor="mobile-space-name" className="mobile-field-label">
-                  Create a space
+                  {t("mob.createSpaceLabel")}
                 </label>
                 <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
                   <button
@@ -622,14 +627,14 @@ export function MobileHome({
                     onClick={() => setSpaceMode("quick")}
                     className={`rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold ${spaceMode === "quick" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
                   >
-                    ⚡ Quick 8-digit
+                    {t("mob.quickFull")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSpaceMode("private")}
                     className={`rounded-md px-2 py-1.5 text-[0.6875rem] font-semibold ${spaceMode === "private" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
                   >
-                    🔒 Private secure
+                    {t("mob.privateFull")}
                   </button>
                 </div>
                 <div className="mobile-field-row">
@@ -638,7 +643,7 @@ export function MobileHome({
                     value={spaceName}
                     onChange={(event) => setSpaceName(event.target.value)}
                     onKeyDown={(event) => event.key === "Enter" && void handleCreate()}
-                    placeholder="Space name (optional)"
+                    placeholder={t("form.spaceName")}
                     maxLength={40}
                     className="mobile-input"
                   />
@@ -648,13 +653,13 @@ export function MobileHome({
                     disabled={busy !== null}
                     className="mobile-primary-button"
                   >
-                    {busy === "create" ? "Creating…" : "Create"}
+                    {busy === "create" ? t("mob.creating") : t("mob.create")}
                   </button>
                 </div>
                 <input
                   value={spacePassword}
                   onChange={(event) => setSpacePassword(event.target.value)}
-                  placeholder="Room password (optional, 4+ chars)"
+                  placeholder={t("form.roomPw")}
                   type="password"
                   autoComplete="new-password"
                   maxLength={64}
@@ -664,7 +669,7 @@ export function MobileHome({
 
               <div className="mobile-form-card">
                 <label htmlFor="mobile-join-code" className="mobile-field-label">
-                  Join a space
+                  {t("mob.joinSpaceLabel")}
                 </label>
                 <div className="mobile-field-row">
                   <input
@@ -672,7 +677,7 @@ export function MobileHome({
                     value={joinCode}
                     onChange={(event) => setJoinCode(event.target.value)}
                     onKeyDown={(event) => event.key === "Enter" && void handleJoin()}
-                    placeholder="XXXX-XXXX-XXXX"
+                    placeholder={t("mob.joinCodePh")}
                     autoComplete="off"
                     className="mobile-input font-mono tracking-wider"
                   />
@@ -682,13 +687,13 @@ export function MobileHome({
                     disabled={busy !== null}
                     className="mobile-secondary-button"
                   >
-                    {busy === "join" ? "Joining…" : "Join"}
+                    {busy === "join" ? t("mob.joining") : t("mob.join")}
                   </button>
                 </div>
                 <input
                   value={joinPassword}
                   onChange={(event) => setJoinPassword(event.target.value)}
-                  placeholder="Room password (if protected)"
+                  placeholder={t("form.roomPwIf")}
                   type="password"
                   autoComplete="off"
                   maxLength={64}
@@ -701,9 +706,13 @@ export function MobileHome({
               <div className="mobile-spaces-heading">
                 <div className="min-w-0 flex-1">
                   <h2 id="mobile-spaces-title" className="truncate">
-                    Recent spaces
+                    {t("mob.recentSpaces")}
                   </h2>
-                  <p>{spaces.length === 1 ? "1 space" : `${spaces.length} spaces`}</p>
+                  <p>
+                    {spaces.length === 1
+                      ? t("mob.spaceOne")
+                      : t("mob.spacesMany").replace("{n}", String(spaces.length))}
+                  </p>
                 </div>
                 {spaces.length > 0 && (
                   <label className="mobile-search">
@@ -712,7 +721,7 @@ export function MobileHome({
                       aria-label="Search spaces"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search"
+                      placeholder={t("common.search")}
                     />
                     {query && (
                       <button
@@ -748,7 +757,9 @@ export function MobileHome({
                     <span className="mobile-space-avatar">
                       <Archive className="size-5" aria-hidden="true" />
                     </span>
-                    <span className="min-w-0 flex-1 text-left text-sm font-semibold">Archived</span>
+                    <span className="min-w-0 flex-1 text-left text-sm font-semibold">
+                      {t("side.archived")}
+                    </span>
                     <span className="text-[0.6875rem] font-mono text-muted-foreground">
                       {archivedSpaces.length}
                     </span>
@@ -783,9 +794,11 @@ export function MobileHome({
                       <StickyNote className="size-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-sm font-semibold">Note to self</span>
+                      <span className="block truncate text-sm font-semibold">
+                        {t("common.noteSelf")}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        Your private chat — links, lists, reminders
+                        {t("common.noteSelfSub")}
                       </span>
                     </span>
                   </button>
@@ -804,7 +817,7 @@ export function MobileHome({
                         <LockKeyhole className="size-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1 text-left text-sm font-semibold">
-                        Locked chats
+                        {t("side.lockedChats")}
                       </span>
                       <span className="mobile-unread-badge">{pendingHere.length}</span>
                     </button>
@@ -818,17 +831,17 @@ export function MobileHome({
                   </div>
                   <h3>
                     {query
-                      ? "No matching spaces"
+                      ? t("mob.emptyNoMatch")
                       : chatFilter !== "all"
-                        ? `No “${chatFilterLabel(chatFilter)}” chats`
-                        : "Your spaces will appear here"}
+                        ? t("mob.noFilterChats").replace("{filter}", chatFilterLabel(chatFilter))
+                        : t("mob.emptySpaces")}
                   </h3>
                   <p>
                     {query
-                      ? "Try another name or code."
+                      ? t("mob.emptyTry")
                       : chatFilter !== "all"
-                        ? "Pick another filter to see more chats."
-                        : "Create a space and share its code, or join someone with their code."}
+                        ? t("mob.emptyFilter")
+                        : t("mob.emptyCreate")}
                   </p>
                 </div>
               )}
@@ -854,13 +867,13 @@ export function MobileHome({
                   <UserRound className="size-7" aria-hidden="true" />
                 )}
               </div>
-              <h2>{displayName === "You" ? "Your profile" : displayName}</h2>
-              <p>Only your chosen display name is shown in spaces.</p>
+              <h2>{displayName === "You" ? t("mob.yourProfile") : displayName}</h2>
+              <p>{t("mob.profileNote")}</p>
             </div>
 
             <section className="mobile-profile-card">
               <label htmlFor="mobile-profile-name" className="mobile-field-label">
-                Display name
+                {t("mob.displayName")}
               </label>
               <div className="mobile-field-row">
                 <input
@@ -868,11 +881,11 @@ export function MobileHome({
                   value={editingName}
                   onChange={(event) => setEditingName(event.target.value)}
                   maxLength={40}
-                  placeholder="Enter your name"
+                  placeholder={t("mob.enterName")}
                   className="mobile-input"
                 />
                 <button type="button" onClick={saveName} className="mobile-primary-button">
-                  <Check className="size-4" aria-hidden="true" /> Save
+                  <Check className="size-4" aria-hidden="true" /> {t("mob.save")}
                 </button>
               </div>
             </section>
@@ -883,25 +896,22 @@ export function MobileHome({
                   <ShieldCheck className="size-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3>Your private ID</h3>
-                  <p>
-                    Share it with friends. To restore on a new device you need your secret key from
-                    Settings.
-                  </p>
+                  <h3>{t("mob.privateId")}</h3>
+                  <p>{t("mob.idShare")}</p>
                 </div>
               </div>
               <div className="mobile-id-code">{userId}</div>
               <button type="button" onClick={() => void copyId()} className="mobile-copy-button">
-                <Copy className="size-4" aria-hidden="true" /> Copy ID
+                <Copy className="size-4" aria-hidden="true" /> {t("mob.copyId")}
               </button>
             </section>
 
             <button type="button" onClick={onOpenSettings} className="mobile-settings-link">
               <Settings className="size-5 text-primary" aria-hidden="true" />
               <span className="flex-1 text-left">
-                <span className="block text-sm font-semibold">Appearance & preferences</span>
+                <span className="block text-sm font-semibold">{t("mob.appearance")}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  Theme, sound, privacy, and more
+                  {t("mob.appearanceSub")}
                 </span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -921,7 +931,7 @@ export function MobileHome({
           className={`mobile-nav-item ${tab === "spaces" ? "is-active" : ""}`}
         >
           <Hash className="size-5" aria-hidden="true" />
-          <span>Spaces</span>
+          <span>{t("mob.spaces")}</span>
         </button>
         <button
           type="button"
@@ -930,7 +940,7 @@ export function MobileHome({
           className={`mobile-nav-item ${tab === "people" ? "is-active" : ""}`}
         >
           <Users className="size-5" aria-hidden="true" />
-          <span>People</span>
+          <span>{t("mob.people")}</span>
         </button>
         <button
           type="button"
@@ -939,11 +949,11 @@ export function MobileHome({
           className={`mobile-nav-item ${tab === "profile" ? "is-active" : ""}`}
         >
           <UserRound className="size-5" aria-hidden="true" />
-          <span>Profile</span>
+          <span>{t("mob.profile")}</span>
         </button>
         <button type="button" onClick={onOpenSettings} className="mobile-nav-item">
           <Settings className="size-5" aria-hidden="true" />
-          <span>Settings</span>
+          <span>{t("common.settings")}</span>
         </button>
       </nav>
 

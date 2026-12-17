@@ -33,6 +33,7 @@ import {
   BookOpen,
   Camera,
   HardDrive,
+  Languages,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
@@ -50,6 +51,7 @@ import {
   useChatState,
 } from "@/lib/heymama";
 import { markKeyBackupDone } from "@/lib/keyBackupNudge";
+import { t, setAppLang, APP_LANGUAGES, getAppLang } from "@/lib/i18n";
 import {
   ACCENTS,
   THEMES,
@@ -156,7 +158,7 @@ function formatBytes(n: number): string {
 
 export function SettingsModal({ open, onClose, userId, displayName }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<
-    "appearance" | "audio" | "density" | "account" | "storage" | "help"
+    "appearance" | "audio" | "density" | "account" | "storage" | "language" | "help"
   >("appearance");
   // Storage tab: live origin usage (stays hidden when the browser can't
   // measure) and a one-shot "cache cleared" confirmation.
@@ -719,11 +721,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 id="settings-dialog-title"
                 className="text-lg font-bold tracking-tight text-foreground"
               >
-                Interactive Settings
+                {t("set.header")}
               </h2>
-              <p className="text-xs text-muted-foreground">
-                Customize your theme, layout, sound, and mobile controls
-              </p>
+              <p className="text-xs text-muted-foreground">{t("set.headerSub")}</p>
             </div>
           </div>
           <button
@@ -765,7 +765,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <Palette className="size-4" /> Theme & Colors
+              <Palette className="size-4" /> {t("set.theme")}
             </button>
 
             <button
@@ -780,7 +780,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <Radio className="size-4" /> Radio Layout
+              <Radio className="size-4" /> {t("set.density")}
             </button>
 
             <button
@@ -795,7 +795,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <Volume2 className="size-4" /> Audio & Effects
+              <Volume2 className="size-4" /> {t("set.audio")}
             </button>
 
             <button
@@ -810,7 +810,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <Shield className="size-4" /> Identity & Code
+              <Shield className="size-4" /> {t("set.identity")}
             </button>
 
             <button
@@ -825,7 +825,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <HardDrive className="size-4" /> Storage
+              <HardDrive className="size-4" /> {t("set.storage")}
             </button>
 
             <button
@@ -840,7 +840,22 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              <Lightbulb className="size-4" /> Tips &amp; Shortcuts
+              <Lightbulb className="size-4" /> {t("set.tips")}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "language"}
+              tabIndex={activeTab === "language" ? 0 : -1}
+              onClick={() => setActiveTab("language")}
+              className={`flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all w-full text-left ${
+                activeTab === "language"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Languages className="size-4" /> {t("set.language")}
             </button>
           </div>
 
@@ -2041,6 +2056,47 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     Open a chat → gallery icon at the top → &quot;Space Media &amp; Storage
                     Manager&quot; to review photos and files chat by chat.
                   </p>
+                </div>
+              </div>
+            )}
+            {activeTab === "language" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
+                    <Languages className="size-4 text-primary" /> {t("set.langTitle")}
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.langDesc")}</p>
+                  <div role="radiogroup" aria-label={t("set.langTitle")} className="space-y-2">
+                    {APP_LANGUAGES.map((lang) => {
+                      const active = getAppLang() === lang.code;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setAppLang(lang.code)}
+                          className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left text-sm font-semibold transition-all ${
+                            active
+                              ? "border-primary bg-primary/10 text-foreground"
+                              : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                          }`}
+                        >
+                          <span
+                            className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                              active
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border"
+                            }`}
+                          >
+                            {active && <Check className="size-3" />}
+                          </span>
+                          {lang.native}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-3 text-[0.6875rem] text-muted-foreground">{t("set.langNote")}</p>
                 </div>
               </div>
             )}

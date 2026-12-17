@@ -28,6 +28,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 import {
   createSpace,
   joinSpace,
@@ -568,17 +569,15 @@ export function Sidebar({
               <h1 className="text-lg font-bold tracking-tight leading-tight">
                 Hey<span className="text-primary">Mama</span>Ey
               </h1>
-              <p className="text-[0.625rem] text-muted-foreground">
-                Codes only. No phone, no email.
-              </p>
+              <p className="text-[0.625rem] text-muted-foreground">{t("side.tagline")}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onOpenSearch}
-              aria-label="Search all chats"
-              title="Search all chats (Ctrl+K)"
+              aria-label={t("side.searchChats")}
+              title={`${t("side.searchChats")} (Ctrl+K)`}
               className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Search className="size-4" />
@@ -586,8 +585,8 @@ export function Sidebar({
             <button
               type="button"
               onClick={() => setShowBroadcast(true)}
-              aria-label="New broadcast"
-              title="New broadcast"
+              aria-label={t("side.newBroadcast")}
+              title={t("side.newBroadcast")}
               className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Megaphone className="size-4" />
@@ -596,8 +595,8 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                aria-label="Mark all chats as read"
-                title="Mark all chats as read"
+                aria-label={t("side.markAllRead")}
+                title={t("side.markAllRead")}
                 className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <CheckCheck className="size-4" />
@@ -606,8 +605,8 @@ export function Sidebar({
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label="Open settings"
-              title="Settings"
+              aria-label={t("common.settings")}
+              title={t("common.settings")}
               className="icon-button flex size-9 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Settings className="size-4" />
@@ -622,14 +621,14 @@ export function Sidebar({
             className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[0.6875rem] font-semibold text-amber-300"
           >
             <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Offline — showing saved chats. Sends will queue.</span>
+            <span>{t("common.offline")}</span>
           </div>
         )}
         <div className="side-card mt-3 space-y-2 p-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               <Palette className="size-3" />
-              <span>Theme & Accent</span>
+              <span>{t("side.themeAccent")}</span>
             </div>
             <div className="flex items-center gap-1">
               {ACCENTS.map((a) => (
@@ -678,7 +677,7 @@ export function Sidebar({
               htmlFor="display-name"
               className="text-[0.625rem] uppercase tracking-wider text-muted-foreground"
             >
-              Your name
+              {t("side.yourName")}
             </label>
             <div className="relative">
               <button
@@ -709,12 +708,12 @@ export function Sidebar({
             id="display-name"
             value={displayName === "You" ? "" : displayName}
             onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="Name shown in Spaces"
+            placeholder={t("side.namePh")}
             maxLength={40}
             className="mt-1 w-full rounded-lg bg-background px-2.5 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
           />
           <p className="mt-2 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Your ID
+            {t("side.yourId")}
           </p>
           <p
             className="mt-0.5 truncate font-mono text-sm font-semibold text-primary"
@@ -728,7 +727,7 @@ export function Sidebar({
               onClick={copyId}
               className="btn-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
-              <Copy className="size-3.5" /> Copy My ID
+              <Copy className="size-3.5" /> {t("side.copyId")}
             </button>
             <button
               type="button"
@@ -747,14 +746,14 @@ export function Sidebar({
             onClick={() => setShowRestore((v) => !v)}
             className="mt-2 text-[0.6875rem] text-muted-foreground underline-offset-2 hover:text-accent hover:underline"
           >
-            Restore an existing ID
+            {t("side.restore")}
           </button>
           {showRestore && (
             <div className="mt-2 space-y-1.5">
               <input
                 value={restoreId}
                 onChange={(e) => setRestoreId(e.target.value)}
-                placeholder="Access key or ID (XXXXX-… / MAMA-…)"
+                placeholder={t("side.restorePh")}
                 aria-label="Permanent access key or identity code"
                 autoComplete="off"
                 spellCheck={false}
@@ -764,7 +763,7 @@ export function Sidebar({
                 <input
                   value={restoreToken}
                   onChange={(e) => setRestoreToken(e.target.value)}
-                  placeholder="Backup token (optional)"
+                  placeholder={t("side.backupToken")}
                   aria-label="Backup token"
                   autoComplete="off"
                   spellCheck={false}
@@ -800,13 +799,13 @@ export function Sidebar({
                   }}
                   className="btn-press rounded-lg bg-accent px-2.5 text-xs font-semibold text-accent-foreground"
                 >
-                  Use
+                  {t("common.use")}
                 </button>
               </div>
 
               <div className="flex items-center gap-2 pt-1">
                 <span className="h-px flex-1 bg-border" />
-                <span className="text-[0.625rem] text-muted-foreground">or</span>
+                <span className="text-[0.625rem] text-muted-foreground">{t("common.or")}</span>
                 <span className="h-px flex-1 bg-border" />
               </div>
               <button
@@ -815,7 +814,7 @@ export function Sidebar({
                 className="btn-press flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary"
               >
                 <QrCode className="size-3.5" />
-                Show QR Code — scan with your phone
+                {t("side.showQr")}
               </button>
             </div>
           )}
@@ -827,7 +826,7 @@ export function Sidebar({
       <div className="space-y-3 border-b border-border p-3">
         <div className="side-card p-3">
           <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Create a Space
+            {t("side.createSpace")}
           </p>
           <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
             <button
@@ -841,7 +840,8 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              ⚡ Quick <span className="font-normal opacity-75">8-digit</span>
+              ⚡ {t("side.quick")}{" "}
+              <span className="font-normal opacity-75">{t("side.quickSub")}</span>
             </button>
             <button
               type="button"
@@ -854,14 +854,15 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              🔒 Private <span className="font-normal opacity-75">secure</span>
+              🔒 {t("side.private")}{" "}
+              <span className="font-normal opacity-75">{t("side.privateSub")}</span>
             </button>
           </div>
           <div className="mt-1.5 flex gap-2">
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Space name (optional)"
+              placeholder={t("form.spaceName")}
               aria-label="New space name"
               className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
             />
@@ -870,14 +871,14 @@ export function Sidebar({
               onClick={handleCreate}
               className="btn-press inline-flex items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
-              <Plus className="size-3.5" /> New
+              <Plus className="size-3.5" /> {t("common.new")}
             </button>
           </div>
           <input
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-            placeholder="Room password (optional, 4+ chars)"
+            placeholder={t("form.roomPw")}
             aria-label="New space password"
             type="password"
             autoComplete="new-password"
@@ -887,7 +888,7 @@ export function Sidebar({
         </div>
         <div className="side-card p-3">
           <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            Join Existing Space
+            {t("side.joinExisting")}
           </p>
           <div className="mt-1.5 flex gap-2">
             <input
@@ -895,7 +896,7 @@ export function Sidebar({
               onChange={(e) => setJoinCode(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleJoin()}
               aria-label="Code of the space to join"
-              placeholder="8-digit or XXXX-XXXX-XXXX"
+              placeholder={t("form.joinCode")}
               autoComplete="off"
               className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs tracking-widest outline-none ring-1 ring-input focus:ring-accent"
             />
@@ -904,14 +905,14 @@ export function Sidebar({
               onClick={handleJoin}
               className="btn-press inline-flex items-center gap-1 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-foreground hover:opacity-90"
             >
-              <Users className="size-3.5" /> Join
+              <Users className="size-3.5" /> {t("common.join")}
             </button>
           </div>
           <input
             value={joinPassword}
             onChange={(e) => setJoinPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-            placeholder="Room password (if protected)"
+            placeholder={t("form.roomPwIf")}
             type="password"
             autoComplete="off"
             maxLength={64}
@@ -927,10 +928,10 @@ export function Sidebar({
             🤝
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-foreground">Meet someone</span>
-            <span className="block text-[0.625rem] text-muted-foreground">
-              Chat with a stranger on a topic
+            <span className="block text-xs font-semibold text-foreground">
+              {t("side.meetSomeone")}
             </span>
+            <span className="block text-[0.625rem] text-muted-foreground">{t("side.meetSub")}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </button>
@@ -968,10 +969,10 @@ export function Sidebar({
             </span>
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-xs font-semibold text-foreground">
-                Note to self
+                {t("common.noteSelf")}
               </span>
               <span className="block truncate text-[0.625rem] text-muted-foreground">
-                Your private chat — links, lists, reminders
+                {t("common.noteSelfSub")}
               </span>
             </span>
           </button>
@@ -981,14 +982,14 @@ export function Sidebar({
             <span className="side-empty-icon">
               <MessageCircle className="size-6" />
             </span>
-            <strong>No chats yet</strong>
-            <p>Create a Space, or join one with a Space Number.</p>
+            <strong>{t("side.noChats")}</strong>
+            <p>{t("side.emptyBody")}</p>
             <button
               type="button"
               onClick={() => setShowMeet(true)}
               className="btn-press mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
-              🤝 Meet someone
+              🤝 {t("side.meetSomeone")}
             </button>
           </div>
         )}
@@ -1000,8 +1001,8 @@ export function Sidebar({
               <span className="side-empty-icon">
                 <Hash className="size-6" />
               </span>
-              <strong>No chats match</strong>
-              <p>Nothing in the “{chatFilterLabel(chatFilter)}” filter right now.</p>
+              <strong>{t("side.noChatsMatch")}</strong>
+              <p>{t("side.noMatchFilter").replace("{filter}", chatFilterLabel(chatFilter))}</p>
             </div>
           )}
         {spaces.length > 0 &&
@@ -1012,8 +1013,8 @@ export function Sidebar({
               <span className="side-empty-icon">
                 <Archive className="size-6" />
               </span>
-              <strong>Everything is archived</strong>
-              <p>Expand “Archived” above to open your hidden chats.</p>
+              <strong>{t("side.everyArchived")}</strong>
+              <p>{t("side.archivedHint")}</p>
             </div>
           )}
         {pendingHere.length > 0 && (
@@ -1023,7 +1024,7 @@ export function Sidebar({
                 <LockKeyhole className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2>Locked chats</h2>
+                <h2>{t("side.lockedChats")}</h2>
                 <p>{pendingHere.length} waiting for your passcode</p>
               </div>
             </div>
@@ -1036,7 +1037,7 @@ export function Sidebar({
                 <LockKeyhole className="size-5" />
               </span>
               <span className="min-w-0 flex-1 text-left text-xs font-semibold text-foreground">
-                Unlock locked chats
+                {t("side.unlock")}
               </span>
               <span className="side-badge">{pendingHere.length}</span>
             </button>
@@ -1055,7 +1056,7 @@ export function Sidebar({
                 <Archive className="size-5" />
               </span>
               <span className="min-w-0 flex-1 text-left text-xs font-semibold text-foreground">
-                Archived
+                {t("side.archived")}
               </span>
               <span className="shrink-0 font-mono text-[0.625rem] text-muted-foreground">
                 {archivedSpaces.length}
@@ -1080,8 +1081,8 @@ export function Sidebar({
                 <Pin className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2>My Rooms</h2>
-                <p>Pinned &amp; recently opened</p>
+                <h2>{t("side.myRooms")}</h2>
+                <p>{t("side.myRoomsSub")}</p>
               </div>
             </div>
             {[...pinnedSpaces, ...recentSpaces].map(renderSpaceRow)}
@@ -1094,9 +1095,9 @@ export function Sidebar({
                 <Hash className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2>All chats</h2>
+                <h2>{t("side.allChats")}</h2>
                 <p>
-                  {otherSpaces.length} {otherSpaces.length === 1 ? "chat" : "chats"}
+                  {otherSpaces.length} {otherSpaces.length === 1 ? t("side.chat") : t("side.chats")}
                 </p>
               </div>
             </div>

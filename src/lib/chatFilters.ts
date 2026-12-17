@@ -7,6 +7,7 @@
 // duress vault sweeps it with everything else).
 
 import type { Message, Space } from "./heymama";
+import { t } from "./i18n";
 import { isGameControl } from "./games";
 import { isDrawGuessControl } from "./drawGuess";
 
@@ -40,7 +41,9 @@ export function saveChatFilter(filter: ChatFilterId): void {
 }
 
 export function chatFilterLabel(filter: ChatFilterId): string {
-  return CHAT_FILTERS.find((f) => f.id === filter)?.label ?? "All";
+  // Resolved at call time so the active app language applies (main screens
+  // are re-rendered after the language switch reloads the page).
+  return t(`f.${filter}`);
 }
 
 export type FilterIndex = {

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Menu, MessageCircle, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { MobileHome, type MobileTab } from "@/components/chat/MobileHome";
@@ -547,7 +548,7 @@ function SettingsLoading() {
         className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-sm font-medium shadow-xl"
       >
         <span className="size-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
-        Opening settings…
+        {t("common.openingSettings")}
       </div>
     </div>
   );
@@ -567,7 +568,7 @@ function WelcomePanel({
       <button
         type="button"
         onClick={onOpenSidebar}
-        aria-label="Open Spaces menu"
+        aria-label={t("welcome.openMenu")}
         className="absolute left-4 top-4 flex size-10 items-center justify-center rounded-xl bg-card text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
       >
         <Menu className="size-5" aria-hidden="true" />
@@ -581,19 +582,16 @@ function WelcomePanel({
           same border/radius/tint language as the sidebar cards, with a
           gentle lift on hover so the desktop surface feels alive. */}
       <div className="glass-card mt-5 w-full max-w-md rounded-3xl px-8 py-7 shadow-xl transition-transform duration-300 hover:-translate-y-1">
-        <h2 className="text-base font-bold">No Space selected</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Create a Space to get a random Space Number, or type a friend’s number to join their room
-          instantly.
-        </p>
+        <h2 className="text-base font-bold">{t("welcome.title")}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("welcome.body")}</p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[0.6875rem] font-medium text-muted-foreground">
             <MessageCircle className="size-3.5 text-primary" aria-hidden="true" />
-            Pick a chat to start
+            {t("welcome.pick")}
           </span>
           <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1 text-[0.6875rem] font-medium text-muted-foreground sm:inline-flex">
             <Search className="size-3.5 text-primary" aria-hidden="true" />
-            Ctrl + K to search
+            {t("welcome.kSearch")}
           </span>
         </div>
       </div>

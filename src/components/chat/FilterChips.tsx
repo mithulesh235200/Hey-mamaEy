@@ -1,6 +1,7 @@
 // WhatsApp-style filter chips for the chat list (All / Unread / Photos /
 // Links), shared by the desktop Sidebar and the mobile home.
 import { CHAT_FILTERS, type ChatFilterId } from "@/lib/chatFilters";
+import { t } from "@/lib/i18n";
 
 type FilterChipsProps = {
   value: ChatFilterId;
@@ -32,7 +33,7 @@ export function FilterChips({ value, onChange, counts, className = "" }: FilterC
                 : "border-border bg-card text-muted-foreground hover:text-foreground"
             }`}
           >
-            {filter.label}
+            {t(`f.${filter.id}`)}
             {count > 0 && (
               <span
                 className={`rounded-full px-1.5 py-px text-[0.5625rem] font-bold tabular-nums ${
