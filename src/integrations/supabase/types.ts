@@ -323,6 +323,15 @@ export type Database = {
         };
         Returns: boolean;
       };
+      set_push_mention_only: {
+        Args: {
+          p_codes: string[];
+          p_name?: string;
+          p_token: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
       register_space_member: {
         Args: { p_code: string; p_user_id: string };
         Returns: boolean;

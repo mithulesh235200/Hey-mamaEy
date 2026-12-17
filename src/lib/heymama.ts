@@ -7,6 +7,7 @@ import { clearQuickReplies } from "./quickReplies";
 import { clearReminders } from "./reminders";
 import { clearChatTones } from "./chatTones";
 import { clearChatColors } from "./chatColors";
+import { clearMentionOnly, forgetMentionOnly } from "./mentionOnly";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
 import { clearProfilePhotos } from "./profilePhotos";
@@ -492,6 +493,8 @@ function forgetSpaceCode(code: string) {
     set({ unreadMarked: remaining });
     saveStringList(UNREAD_MARKED_KEY, remaining);
   }
+  // A room I left is no longer a room I want held back for mentions.
+  forgetMentionOnly(code);
   if (state.recents.some((r) => r.code === code)) {
     const recents = state.recents.filter((r) => r.code !== code);
     set({ recents });
@@ -3385,6 +3388,7 @@ function wipeStoredIdentity() {
     clearReminders();
     clearChatTones();
     clearChatColors();
+    clearMentionOnly();
     clearScheduled();
     // Contact photos are real pictures of people — they die with the
     // identity too (contacts themselves stay, per the list above).

@@ -43,6 +43,7 @@ import {
   QrCode,
   Copy,
   Check,
+  AtSign,
   Palette,
   Volume2,
   VolumeX,
@@ -137,6 +138,7 @@ import {
   useChatTones,
   type ChatTone,
 } from "@/lib/chatTones";
+import { isMentionOnly, messagePingsMe, setMentionOnly, useMentionOnly } from "@/lib/mentionOnly";
 import {
   CHAT_COLORS,
   resolveChatColor,
@@ -747,6 +749,9 @@ export function ChatPanel({
   // store so menu, bell state, chime and notifications never drift apart.
   const { mutedUntil, spaces: allSpaces, readTimestamps } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
+  // Mention-only rooms (gap #10): codes held back for everything but an
+  // @mention — drives the checkmark in the bell menu.
+  const mentionOnlyCodes = useMentionOnly();
   // Per-chat notification tone: the 🔊 menu next to mute.
   const [showToneMenu, setShowToneMenu] = useState(false);
   const chatTones = useChatTones();
@@ -1100,9 +1105,14 @@ export function ChatPanel({
       const lastSpace =
         last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
       const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
+      // Mention-only room: everything except a message that pings ME
+      // (@YourName / @everyone) is held back — same spots as mute.
+      const lastMentionOnly = lastSpace ? isMentionOnly(lastSpace.code) : false;
+      const pingsMe = lastMentionOnly ? messagePingsMe(last.text, displayName) : false;
+      const heldBack = lastMentionOnly && !pingsMe;
       // Quiet hours: the nightly window silences this device entirely.
       const quiet = isQuietNow();
-      const silenced = mutedSound || !soundEffectsEnabled || lastMuted || quiet;
+      const silenced = mutedSound || !soundEffectsEnabled || lastMuted || quiet || heldBack;
       // A chat with a custom tone plays it; everything else keeps the
       // classic receive chime. Muted chats stay silent either way.
       const customTone = lastSpace ? getChatTone(lastSpace.code) : "default";
@@ -1124,7 +1134,7 @@ export function ChatPanel({
           ? ""
           : ` in ${lastSpace ? chatTitleFor(lastSpace, contacts) : "another chat"}`;
       announce(`New message${spokenWhere} from ${last.authorName}: ${spoken}`);
-      if (document.hidden && notificationsEnabled && !lastMuted && !quiet) {
+      if (document.hidden && notificationsEnabled && !lastMuted && !quiet && !heldBack) {
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.
         const lastTitle = lastSpace ? chatTitleFor(lastSpace, contacts) : chatTitle || "Space";
@@ -1151,6 +1161,7 @@ export function ChatPanel({
   }, [
     messages,
     userId,
+    displayName,
     mutedSound,
     soundEffectsEnabled,
     notificationsEnabled,
@@ -4056,6 +4067,30 @@ export function ChatPanel({
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
                 >
                   <span>Until I turn it back on</span>
+                </button>
+                <div className="mx-2 my-1 h-px bg-border" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !mentionOnlyCodes.includes(space.code);
+                    setMentionOnly(space.code, next);
+                    toast.success(
+                      next
+                        ? "Mention only on — only @mentions will alert you"
+                        : "Mention only off — every message alerts you again",
+                    );
+                  }}
+                  aria-pressed={mentionOnlyCodes.includes(space.code)}
+                  title="Only alert me when someone @mentions me"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <AtSign className="size-3.5" />
+                    Mention only
+                  </span>
+                  {mentionOnlyCodes.includes(space.code) && (
+                    <Check className="size-3.5 text-primary" />
+                  )}
                 </button>
                 {spaceMuted && (
                   <>

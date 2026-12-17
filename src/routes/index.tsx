@@ -33,6 +33,7 @@ import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
 import { useGlobalFocusTrap } from "@/lib/a11y";
 import { startJoinApprovalPoll, requestApproval } from "@/lib/joinApproval";
+import { isMentionOnly, messagePingsMe } from "@/lib/mentionOnly";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -306,6 +307,9 @@ function Index() {
         // Muted chat — the chime and the desktop notification both honour
         // this; the toast must not be the one that betrays the mute.
         if (isChatMuted(current.mutedUntil, code)) return;
+        // Mention-only room: the body is the message snippet, so a message
+        // that doesn't ping me stays as quiet as the chime keeps it.
+        if (isMentionOnly(code) && !messagePingsMe(body, current.displayName)) return;
         // Night window: quiet hours silence every alert, toast included.
         if (isQuietNow()) return;
         toast.info(title, { description: body || code });

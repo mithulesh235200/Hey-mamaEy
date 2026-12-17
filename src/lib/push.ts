@@ -8,7 +8,8 @@
 // Server fan-out lives in supabase/functions/push-on-message.
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { getBlockedUsers, getMutedUntil } from "./heymama";
+import { getBlockedUsers, getMutedUntil, store } from "./heymama";
+import { getMentionOnlyCodes } from "./mentionOnly";
 import { quietPayload } from "./quietHours";
 
 const TOKEN_KEY = "heymamaey.pushToken";
@@ -83,8 +84,26 @@ async function syncPushBlocklist(userId: string, token: string): Promise<void> {
   }
 }
 
-/** Uploads the stored token (FCM or web subscription) for this identity. */
-export async function flushPushToken(userId: string): Promise<boolean> {
+/** Mirror this device's MENTION-ONLY rooms (and my display name, which the
+ *  edge function needs to spot "@Name") onto its push token row. A room on
+ *  this list only ever buzzes for a message that pings the owner. */
+async function syncPushMentionOnly(userId: string, token: string): Promise<void> {
+  try {
+    const name = (store.get().displayName ?? "").slice(0, 40);
+    await supabase.rpc("set_push_mention_only", {
+      p_user_id: userId,
+      p_token: token,
+      p_codes: getMentionOnlyCodes(),
+      p_name: name,
+    });
+  } catch {
+    /* best-effort — the next flush retries */
+  }
+}
+
+/** Uploads the stored token (FCM or web subscription) for this identity. */ export async function flushPushToken(
+  userId: string,
+): Promise<boolean> {
   const token = loadToken();
   if (!token || !userId) return false;
   try {
@@ -99,6 +118,7 @@ export async function flushPushToken(userId: string): Promise<boolean> {
     // the app is closed. Best-effort: the next flush repairs a missed sync.
     await syncPushMutes(userId, token);
     await syncPushBlocklist(userId, token);
+    await syncPushMentionOnly(userId, token);
     return true;
   } catch {
     return false;

@@ -112,6 +112,10 @@ type TokenRow = {
   quiet_hours?: QuietCfg | null;
   /** People this device blocked: user ID -> blocked-at ms. */
   blocked_authors?: Record<string, number> | null;
+  /** Rooms this device wants held back for @mentions only (space codes). */
+  mention_only?: string[] | null;
+  /** Owner's display name, so the mention test can match "@Name". */
+  display_name?: string | null;
 };
 
 function snippetFor(msg: NewMessage): string {
@@ -248,6 +252,18 @@ Deno.serve(async (req: Request) => {
       if (quietActive(t.quiet_hours, at)) return false;
       // This device blocked the author — their pushes never land.
       if (t.blocked_authors?.[msg.author_id]) return false;
+      // Mention-only room: this device asked to hear ONLY messages that
+      // ping it — "@Name" (its saved display name) or "@everyone"/"@all".
+      // Media, encrypted and plain chatter from that room stay silent.
+      if (Array.isArray(t.mention_only) && t.mention_only.includes(space.code)) {
+        const text = msg.kind === "text" ? (msg.text ?? "") : "";
+        const name = (t.display_name ?? "").trim();
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const pingsMe =
+          (name !== "" && new RegExp(`@${escaped}(?=\\s|[.,!?;:)]|$)`, "i").test(text)) ||
+          /@(everyone|all)(?=\s|[.,!?;:)]|$)/i.test(text);
+        if (!pingsMe) return false;
+      }
       return true;
     });
     if (deliverable.length === 0) return new Response("ok");
