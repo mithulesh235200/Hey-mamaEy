@@ -759,6 +759,15 @@ export function Sidebar({
             <button
               type="button"
               onClick={() => {
+                // Gap A: one stray tap used to replace the identity (and the
+                // backup key) instantly — confirm first, like Settings does.
+                if (
+                  !window.confirm(
+                    "Generate a new identity? Your current identity code and backup key will no longer match this account.",
+                  )
+                ) {
+                  return;
+                }
                 regenerateId();
                 toast.success("New identity generated");
               }}

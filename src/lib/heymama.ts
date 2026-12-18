@@ -3463,6 +3463,12 @@ export function setEphemeralDevice(on: boolean) {
 }
 
 function wipeStoredIdentity() {
+  // Gap A: dynamic sweep FIRST. The fixed list below predates later keys
+  // (offline cache, outbox, block list, room passwords, linked-device flag,
+  // star list, per-chat wallpapers…), and EVERY wipe path — erase identity,
+  // shared-device close, linked-device logout, delete account — must drop
+  // them all. The allowlist inside keeps device prefs (theme, language…).
+  sweepIdentityStorage();
   try {
     window.localStorage.removeItem(PREFS_KEY);
     window.localStorage.removeItem(READ_KEY);
@@ -3546,6 +3552,10 @@ export function forgetIdentity() {
     mutedUntil: {},
     unreadMarked: [],
     recents: [],
+    // Gap A: the block list is identity-scoped — a fresh identity must not
+    // inherit the previous account's blocks (hydrate reloads from the now
+    // swept key, but this resets the in-memory copy immediately).
+    blockedUsers: {},
   });
 }
 
@@ -3647,10 +3657,9 @@ export async function deleteAccount(): Promise<{ ok: boolean; error?: string }> 
       error: err instanceof Error ? friendlyDeleteError(err.message) : "Couldn't reach the server.",
     };
   }
-  // Server side is gone — now this device. Sweep first so forgetIdentity's
-  // targeted wipe and the dynamic sweep cover each other's gaps, then a
-  // fresh identity exactly like "Erase identity from this device".
-  sweepIdentityStorage();
+  // Server side is gone — now this device: forgetIdentity's wipe runs the
+  // dynamic sweep internally, leaving only device preferences behind, then
+  // hydrate() installs a fresh identity.
   forgetIdentity();
   void hydrate();
   return { ok: true };

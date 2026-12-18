@@ -692,7 +692,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   };
 
   const handleRegenerateId = () => {
-    if (window.confirm("Are you sure? This will give you a fresh random identity code.")) {
+    if (
+      window.confirm(
+        "Generate a new identity? Your current identity code and backup key will no longer match this account.",
+      )
+    ) {
       regenerateId();
       toast.success("Identity Regenerated");
     }
