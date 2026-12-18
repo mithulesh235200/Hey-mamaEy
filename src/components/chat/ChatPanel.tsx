@@ -52,6 +52,7 @@ import {
   FolderOpen,
   FileText,
   FileDown,
+  FileUp,
   Clock,
   Zap,
   Lock,
@@ -96,6 +97,7 @@ import {
   leaveSpace,
   markSpaceMessagesRead,
   markSpaceAsRead,
+  importChatMessages,
   isChatMuted,
   isOffline,
   useOnline,
@@ -139,6 +141,7 @@ import {
   type ChatTone,
 } from "@/lib/chatTones";
 import { isMentionOnly, messagePingsMe, setMentionOnly, useMentionOnly } from "@/lib/mentionOnly";
+import { buildChatExport, parseChatExport } from "@/lib/chatExport";
 import {
   CHAT_COLORS,
   resolveChatColor,
@@ -1370,7 +1373,14 @@ export function ChatPanel({
       toast.error("No chat history to export");
       return;
     }
-    let content = `=========================================\nHEY MAMAEY - CHAT EXPORT BACKUP\nSpace: ${chatTitle || "Space"} (Code: ${space?.code})\nExported: ${new Date().toLocaleString()}\n=========================================\n\n`;
+    const lines: string[] = [
+      "=========================================",
+      "HEY MAMAEY - CHAT EXPORT BACKUP",
+      `Space: ${chatTitle || "Space"} (Code: ${space?.code})`,
+      `Exported: ${new Date().toLocaleString()}`,
+      "=========================================",
+      "",
+    ];
 
     exportable.forEach((m) => {
       const dateStr = new Date(m.createdAt).toLocaleString();
@@ -1413,21 +1423,71 @@ export function ChatPanel({
         .filter(([, value]) => value.count > 0)
         .map(([emoji]) => emoji);
       if (emojis.length > 0) body += `  ${emojis.join("")}`;
-      content += `[${dateStr}] ${author}: ${body}\n`;
+      lines.push(`[${dateStr}] ${author}: ${body}`);
     });
 
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    // One file, two halves: pretty `lines` for reading, raw `messages` so
+    // the Import button can put this chat back (gap #11).
+    const content = buildChatExport(
+      { code: space?.code ?? "", name: chatTitle || "Space" },
+      lines,
+      exportable,
+    );
+    const blob = new Blob([content], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `heymamaey-chat-${space?.code}-${Date.now()}.txt`;
+    a.download = `heymamaey-chat-${space?.code}-${Date.now()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     // Revoking immediately can cancel the download in some browsers — give
     // it a moment to pick up the blob, matching triggerBlobDownload.
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    toast.success("Chat history exported!");
+    toast.success("Chat backup exported!", {
+      description: "Keep the file — the ↥ Import button reads it back.",
+    });
+  };
+
+  // Gap #11: hidden file picker beside Export — reads an exported .json
+  // back into THIS chat (deduped, remapped, kept alive across refreshes).
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportFile = async (file: File | null | undefined) => {
+    if (!file || !space) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("That file is too big", { description: "Chat exports are a few MB at most." });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseChatExport(text);
+      if (!parsed.ok) {
+        toast.error("Not a HeyMamaEy chat file", { description: parsed.error });
+        return;
+      }
+      if (parsed.spaceCode && parsed.spaceCode !== space.code) {
+        toast.error("This file is for another chat", {
+          description: `File: ${parsed.spaceCode} · This chat: ${space.code}`,
+        });
+        return;
+      }
+      const added = importChatMessages(space.id, parsed.messages);
+      // Everything imported is on screen right now — don't let it pile up
+      // as unread on the badge.
+      markSpaceAsRead(space.id);
+      if (added === 0) {
+        toast.info("Nothing new to import", { description: "These messages are already here." });
+      } else {
+        toast.success(`Imported ${added} message${added === 1 ? "" : "s"}`, {
+          description: `${space.name} — saved on this device.`,
+        });
+      }
+    } catch {
+      toast.error("Couldn't read that file", { description: "It may be damaged or empty." });
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
   };
 
   // Saves any Supabase-hosted attachment to phone/desktop local storage.
@@ -3870,11 +3930,28 @@ export function ChatPanel({
           <button
             type="button"
             onClick={exportChatHistory}
-            title="Export Chat Backup"
+            title="Export Chat Backup (.json)"
             className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
           >
             <FileDown className="size-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => importInputRef.current?.click()}
+            title="Import Chat Backup"
+            aria-label="Import chat backup"
+            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+          >
+            <FileUp className="size-4" />
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => void handleImportFile(e.target.files?.[0])}
+          />
 
           <button
             type="button"

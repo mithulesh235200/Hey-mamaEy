@@ -82,6 +82,11 @@ export type Message = {
    * another member's copy.
    */
   viewedBy?: string[];
+  /**
+   * Local-only copy restored from an export file (gap #11): it does not
+   * exist on the server, so periodic full refreshes must never drop it.
+   */
+  imported?: boolean;
 };
 
 /** Per-Space auto-destruct (disappearing messages) policy. */
@@ -1934,11 +1939,14 @@ async function refreshActiveSpace() {
     // can't be checked for deletion — keep them so scroll-up history survives
     // refreshes. Rows inside the window that vanished were deleted: drop them.
     // A short window covers everything, so only `fresh` survives.
-    const keptOlder =
-      fresh.length >= 100
-        ? held.filter((m) => !freshIds.has(m.id) && m.createdAt < freshOldest)
-        : [];
-    spaceMessages = [...keptOlder, ...fresh].sort((a, b) => a.createdAt - b.createdAt);
+    // Imported history (gap #11) is NOT on the server, so it survives every
+    // window — otherwise a short full refresh would wipe a restored chat
+    // moments after the import.
+    const keptExtra = held.filter(
+      (m) =>
+        !freshIds.has(m.id) && (m.imported || (fresh.length >= 100 && m.createdAt < freshOldest)),
+    );
+    spaceMessages = [...keptExtra, ...fresh].sort((a, b) => a.createdAt - b.createdAt);
   } else {
     spaceMessages = [...held.filter((m) => !freshIds.has(m.id)), ...fresh].sort(
       (a, b) => a.createdAt - b.createdAt,
@@ -1953,6 +1961,33 @@ async function refreshActiveSpace() {
     ],
   });
   persistOfflineSnapshot();
+}
+
+/**
+ * Merge messages from an exported chat file (gap #11) into a space.
+ * Local-only: the server has no such rows and RLS blocks direct inserts,
+ * so the copies are tagged `imported` (kept alive by refreshActiveSpace)
+ * and persisted through the offline snapshot. Returns how many NEW rows
+ * were added (duplicates — ids already held — are skipped).
+ */
+export function importChatMessages(spaceId: string, incoming: Message[]): number {
+  if (!spaceId || incoming.length === 0) return 0;
+  const held = new Set(state.messages.filter((m) => m.spaceId === spaceId).map((m) => m.id));
+  const fresh: Message[] = [];
+  for (const m of incoming) {
+    if (held.has(m.id)) continue;
+    held.add(m.id);
+    // Remap to the open chat (the file may come from a copy made before a
+    // room rename/migration) and never mark them queued — queued means
+    // "waiting to send", and these must not go to the wire.
+    fresh.push({ ...m, spaceId, queued: false, imported: true });
+  }
+  if (fresh.length === 0) return 0;
+  set({
+    messages: [...state.messages, ...fresh].sort((a, b) => a.createdAt - b.createdAt),
+  });
+  persistOfflineSnapshot();
+  return fresh.length;
 }
 
 export function hydrate() {
