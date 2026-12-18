@@ -929,6 +929,7 @@ import {
   requestAdminTicket,
   signWireMessage,
   importIdentityJwk,
+  registrationHash,
 } from "./identity";
 
 /* ---------- persistence of local prefs ---------- */
@@ -3490,6 +3491,108 @@ export function getPermanentKey(): string {
   return prefs.permanentKey || "";
 }
 
+/* ---------- Gap #12: delete account (device + server) ---------- */
+
+/**
+ * Device preferences that survive an account deletion — they belong to the
+ * PHONE, not to the identity (theme, language, lock…). Everything else
+ * starting with `heymamaey.` is identity-scoped and gets swept: offline
+ * cache, outbox, block list, room passwords/PINs, contacts, drafts, the
+ * push token, linked-device flag…
+ */
+const DEVICE_PREF_PREFIXES = [
+  "heymamaey.theme",
+  "heymamaey.accent",
+  "heymamaey.appLang",
+  "heymamaey.density",
+  "heymamaey.textSize",
+  "heymamaey.sounds",
+  "heymamaey.typing",
+  "heymamaey.readReceipts",
+  "heymamaey.notifications",
+  "heymamaey.mobileBar",
+  "heymamaey.dataSaver",
+  "heymamaey.ephemeral",
+  "heymamaey.translateTarget",
+  "heymamaey.wallpaper",
+  "heymamaey.lock", // lock.v1 / lock.state / lock.vault (app lock family)
+];
+
+/**
+ * Remove every local key the old identity owned. Dynamic sweep (not a
+ * hard-coded list) so keys added by future features are covered too —
+ * the allowlist above is what keeps device preferences alive.
+ */
+function sweepIdentityStorage(): void {
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith("heymamaey.")) continue;
+      if (DEVICE_PREF_PREFIXES.some((p) => key.startsWith(p))) continue;
+      doomed.push(key);
+    }
+    for (const key of doomed) localStorage.removeItem(key);
+    const sessionDoomed: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith("heymamaey.")) sessionDoomed.push(key);
+    }
+    for (const key of sessionDoomed) sessionStorage.removeItem(key);
+  } catch {
+    /* storage may be unavailable — forgetIdentity still runs */
+  }
+}
+
+function friendlyDeleteError(message: string): string {
+  if (/deleted/i.test(message)) return "This account was already deleted.";
+  if (/Wrong key/i.test(message)) return "This device no longer matches that account.";
+  if (/Missing identity/i.test(message)) return "No account found on this device.";
+  return "Couldn't delete the account. Check your connection and try again.";
+}
+
+/**
+ * Gap #12: destroy this identity EVERYWHERE — server rows first (rooms I
+ * own, messages, memberships, reactions, push tokens, key, profile…), then
+ * every local key it owned, then a fresh identity, like the erase flow.
+ * Device preferences (theme/language/lock) survive. Returns ok:false with
+ * a message when the server refuses; nothing is wiped locally in that case.
+ */
+export async function deleteAccount(): Promise<{ ok: boolean; error?: string }> {
+  loadPrefs();
+  const uid = prefs.userId || state.userId;
+  const key = prefs.permanentKey;
+  if (!uid || !key) return { ok: false, error: "No account found on this device." };
+  try {
+    // Best-effort: make sure our public-key row exists so the server can
+    // verify the registration hash (a pre-existing row with a different
+    // device key is fine — ownership is proven by the hash, not the jwk).
+    try {
+      await registerIdentityKey(uid, key);
+    } catch {
+      /* the RPC below verifies ownership anyway */
+    }
+    const regHash = await registrationHash(key);
+    const { error } = await supabase.rpc("delete_my_account", {
+      p_user_id: uid,
+      p_reg_hash: regHash,
+    });
+    if (error) return { ok: false, error: friendlyDeleteError(error.message) };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? friendlyDeleteError(err.message) : "Couldn't reach the server.",
+    };
+  }
+  // Server side is gone — now this device. Sweep first so forgetIdentity's
+  // targeted wipe and the dynamic sweep cover each other's gaps, then a
+  // fresh identity exactly like "Erase identity from this device".
+  sweepIdentityStorage();
+  forgetIdentity();
+  void hydrate();
+  return { ok: true };
+}
+
 export async function getBackupPayload(): Promise<string> {
   loadPrefs();
   const key = prefs.permanentKey || "";
@@ -3549,6 +3652,16 @@ export async function restoreFromPermanentKey(
     const validation = validatePermanentAccessKey(parsed.key);
     if (!validation.valid) {
       return { success: false, message: validation.error || "Invalid permanent access key" };
+    }
+
+    // Gap #12: a deleted identity stays dead. The server tombstone raises
+    // from get_member_space_codes — surface that instead of restoring an
+    // empty shell. Any other error (offline) keeps the old best-effort path.
+    const { error: tombError } = await supabase.rpc("get_member_space_codes", {
+      p_user_id: parsed.userId,
+    });
+    if (tombError && /deleted/i.test(tombError.message)) {
+      return { success: false, message: "This account was deleted." };
     }
 
     prefs.permanentKey = validation.cleanKey;

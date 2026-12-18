@@ -199,7 +199,7 @@ export function shortFingerprint(full: string): string {
   return full.length >= 9 ? full.slice(0, 9) : full;
 }
 
-async function registrationHash(permanentKey: string): Promise<string> {
+export async function registrationHash(permanentKey: string): Promise<string> {
   return sha256Hex(`heymamaey-reg-v1:${permanentKey.trim()}`);
 }
 

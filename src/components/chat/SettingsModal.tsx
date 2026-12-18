@@ -44,6 +44,7 @@ import {
   getBackupPayload,
   restoreFromPermanentKey,
   forgetIdentity,
+  deleteAccount,
   hydrate,
   isEphemeralDevice,
   setEphemeralDevice,
@@ -309,6 +310,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   const [linkedFlag, setLinkedFlag] = useState<LinkedDeviceFlag | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   const [confirmSelfLogout, setConfirmSelfLogout] = useState(false);
+  const [confirmDeleteAcct, setConfirmDeleteAcct] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   // Linked-devices list (the phone's view): refresh whenever settings opens.
   useEffect(() => {
@@ -361,6 +364,34 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
       description: "This device no longer has access to your chats.",
     });
     onClose();
+  };
+
+  /**
+   * Gap #12 — two-step confirm like Log out: one tap arms it, the second
+   * tap destroys the account on the server AND on this device.
+   */
+  const handleDeleteAccount = async () => {
+    if (deleteBusy) return;
+    if (!confirmDeleteAcct) {
+      setConfirmDeleteAcct(true);
+      return;
+    }
+    setConfirmDeleteAcct(false);
+    setDeleteBusy(true);
+    try {
+      const res = await deleteAccount();
+      if (res.ok) {
+        toast.success("Account deleted", {
+          description:
+            "This identity is gone from the device and the server. A fresh one was created.",
+        });
+        onClose();
+      } else {
+        toast.error("Couldn't delete the account", { description: res.error });
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
   };
 
   /**
@@ -1975,6 +2006,31 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   >
                     <Trash2 className="size-4" /> Erase identity from this device
                   </button>
+
+                  {/* Gap #12: permanent — this device AND the server.
+                      Two-step confirm, same pattern as Log out above. */}
+                  <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
+                    <p className="text-xs font-semibold text-destructive">Delete account</p>
+                    <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
+                      Erases this identity on this device{" "}
+                      <span className="font-semibold text-foreground">and on the server</span>: the
+                      rooms you own, your messages, your memberships and your secret key are deleted
+                      forever. Your old backup key stops working. This cannot be undone.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAccount()}
+                      disabled={deleteBusy}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive px-4 py-2.5 text-xs font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-60"
+                    >
+                      <Trash2 className="size-4" />
+                      {deleteBusy
+                        ? "Deleting account…"
+                        : confirmDeleteAcct
+                          ? "Tap again to delete forever"
+                          : "Delete account"}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

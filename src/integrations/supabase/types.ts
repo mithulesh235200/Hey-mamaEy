@@ -294,6 +294,10 @@ export type Database = {
         Args: { p_code: string; p_owner_id: string; p_ticket?: string };
         Returns: boolean;
       };
+      delete_my_account: {
+        Args: { p_reg_hash: string; p_user_id: string };
+        Returns: boolean;
+      };
       mark_space_messages_read: {
         Args: { p_code: string; p_reader_id: string; p_password_hash?: string };
         Returns: number;
