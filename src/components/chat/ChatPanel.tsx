@@ -112,6 +112,8 @@ import {
   setSpaceJoinApproval,
   setSpaceLock,
   setSpaceReadonly,
+  setSpaceSlowMode,
+  getLastSendSlowWait,
   isUserBlocked,
   REPORT_PREFIX,
   kickSpaceUser,
@@ -721,6 +723,18 @@ export function ChatPanel({
   // drives the spinner on the send button.
   const sendBusyRef = useRef(false);
   const [sending, setSending] = useState(false);
+  // Gap #13: slow mode — when MY next send unlocks in the open room (a
+  // per-space epoch, seeded after each accepted send and on SLOW_MODE
+  // rejects). nowTick exists only to re-render while a countdown runs.
+  const [slowUntil, setSlowUntil] = useState<{ spaceId: string; until: number } | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!slowUntil || slowUntil.spaceId !== space?.id || slowUntil.until <= Date.now()) {
+      return;
+    }
+    const id = window.setInterval(() => setNowTick(Date.now()), 400);
+    return () => window.clearInterval(id);
+  }, [slowUntil, space, nowTick]);
   // While a batch of attachments uploads: which file is going out now, and
   // (once bytes start moving) how much of THAT file has gone up.
   const [attachProgress, setAttachProgress] = useState<{
@@ -883,6 +897,16 @@ export function ChatPanel({
     };
   }, [ownerCode, userId, showAccessBox]);
   const readOnlyForMe = Boolean(space?.isReadonly && !isOwner);
+  // Gap #13: seconds left before I may send again (the owner never waits).
+  const slowRemaining =
+    !isOwner && space && slowUntil && slowUntil.spaceId === space.id && slowUntil.until > Date.now()
+      ? Math.ceil((slowUntil.until - Date.now()) / 1000)
+      : 0;
+  const slowModeSeconds = space?.slowModeSeconds ?? 0;
+  const slowModeLabel =
+    slowModeSeconds >= 60 ? `${Math.round(slowModeSeconds / 60)}m` : `${slowModeSeconds}s`;
+  // Owner picker values (0 = off). Seconds, not minutes, for the short end.
+  const slowModeOptions = [0, 5, 10, 30, 60];
   const lockedCount = messages.filter((m) => m.locked).length;
   // True when the last sync failed: shows a retry banner instead of letting a
   // network failure masquerade as an empty chat.
@@ -2755,6 +2779,15 @@ export function ChatPanel({
       return;
     }
     const reason = getLastSendError();
+    if (reason === "SLOW_MODE") {
+      // Gap #13: seed the countdown from the server's remaining seconds.
+      const wait = Math.max(1, getLastSendSlowWait() || 1);
+      setSlowUntil({ spaceId: space.id, until: Date.now() + wait * 1000 });
+      toast.error("Slow mode", {
+        description: `Wait ${wait}s before sending the next message.`,
+      });
+      return;
+    }
     if (reason === "SPACE_READ_ONLY") {
       toast.error("Read-only room", {
         description: "Only the host can post here.",
@@ -2799,6 +2832,14 @@ export function ChatPanel({
     if (!value) return;
     if (readOnlyForMe) {
       toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
+    // Gap #13: countdown still running — the button is disabled too, but
+    // Enter can land in the same tick the window closes.
+    if (slowRemaining > 0) {
+      toast.error("Slow mode", {
+        description: `Wait ${slowRemaining}s before sending the next message.`,
+      });
       return;
     }
     // Single-flight: a second Enter (or send click) while the first send is
@@ -2857,6 +2898,12 @@ export function ChatPanel({
       });
       if (ok) {
         const queued = isOffline();
+        // Gap #13: the server accepted this send — start my window locally
+        // so the countdown matches what the next attempt will hit.
+        const slowSec = space.slowModeSeconds ?? 0;
+        if (!queued && !isOwner && slowSec > 0) {
+          setSlowUntil({ spaceId: space.id, until: Date.now() + slowSec * 1000 });
+        }
         setText("");
         setReplyTo(null);
         if (queued) {
@@ -4561,6 +4608,11 @@ export function ChatPanel({
                 ✋ Approval
               </span>
             )}
+            {slowModeSeconds > 0 && (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-600">
+                ⏳ Slow · {slowModeLabel}
+              </span>
+            )}
           </div>
           {showAccessBox && (
             <div className="mt-2 space-y-2 pb-1">
@@ -4653,6 +4705,43 @@ export function ChatPanel({
                 >
                   {space.requireApproval ? "Turn off approval" : "Require approval"}
                 </button>
+              </div>
+              {/* Gap #13: slow mode — members wait N seconds between sends. */}
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-card px-2 py-1.5 ring-1 ring-input">
+                <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                  ⏳ Slow mode
+                </span>
+                {slowModeOptions.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      void (async () => {
+                        const ok = await setSpaceSlowMode(space.id, opt);
+                        toast[ok ? "success" : "error"](
+                          ok
+                            ? opt === 0
+                              ? "Slow mode off — everyone can post freely"
+                              : `Slow mode on — members wait ${
+                                  opt >= 60 ? `${opt / 60} minute` : `${opt} seconds`
+                                } between messages`
+                            : "Couldn't change slow mode",
+                        );
+                      })();
+                    }}
+                    className={
+                      "rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold ring-1 ring-input transition-colors " +
+                      (slowModeSeconds === opt
+                        ? "bg-primary text-primary-foreground ring-primary"
+                        : "bg-background text-muted-foreground hover:text-primary")
+                    }
+                  >
+                    {opt === 0 ? "Off" : opt >= 60 ? `${opt / 60}m` : `${opt}s`}
+                  </button>
+                ))}
+                <span className="ml-auto text-[0.625rem] text-muted-foreground">
+                  members wait between messages · you never do
+                </span>
               </div>
               <div className="rounded-lg bg-card p-2 ring-1 ring-input">
                 <p className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -5833,11 +5922,13 @@ export function ChatPanel({
             placeholder={
               readOnlyForMe
                 ? t("chat.readonly")
-                : editing
-                  ? t("chat.editMsg")
-                  : replyTo
-                    ? t("chat.replying").replace("{name}", replyTo.authorName || "User")
-                    : t("chat.message")
+                : slowRemaining > 0
+                  ? t("chat.slowMode").replace("{n}", String(slowRemaining))
+                  : editing
+                    ? t("chat.editMsg")
+                    : replyTo
+                      ? t("chat.replying").replace("{name}", replyTo.authorName || "User")
+                      : t("chat.message")
             }
             aria-label={editing ? t("chat.editMsg") : t("chat.message")}
             className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
@@ -5929,7 +6020,7 @@ export function ChatPanel({
             type="button"
             onClick={() => void submitText()}
             aria-label="Send message"
-            disabled={readOnlyForMe || sending}
+            disabled={readOnlyForMe || sending || slowRemaining > 0}
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40 md:size-11"
           >
             {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}

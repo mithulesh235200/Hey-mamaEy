@@ -282,6 +282,7 @@ export type Database = {
           pinned_message_id: string | null;
           require_approval: boolean;
           retention: string;
+          slow_mode_seconds: number;
         };
         SetofOptions: {
           from: "*";
@@ -493,6 +494,10 @@ export type Database = {
       };
       set_space_join_approval: {
         Args: { p_code: string; p_owner_id: string; p_require?: boolean; p_ticket?: string };
+        Returns: boolean;
+      };
+      set_space_slow_mode: {
+        Args: { p_code: string; p_owner_id: string; p_seconds?: number; p_ticket?: string };
         Returns: boolean;
       };
       request_join: {

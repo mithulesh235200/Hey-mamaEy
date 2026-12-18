@@ -108,6 +108,8 @@ export type Space = {
   pinnedMessageId?: string | null;
   /** Server-backed auto-destruct: messages older than this are deleted. */
   retention?: SpaceRetention;
+  /** Gap #13: members must wait this many seconds between sends (0 = off). */
+  slowModeSeconds?: number;
 };
 
 /** A locally remembered room entry (MY ROOMS recents — codes, not ids). */
@@ -1111,6 +1113,7 @@ export type SpaceRow = {
   expires_at?: string | null;
   pinned_message_id?: string | null;
   retention?: string | null;
+  slow_mode_seconds?: number | null;
 };
 type MessageRow = {
   id: string;
@@ -1150,6 +1153,9 @@ const toSpace = (r: SpaceRow): Space => ({
   }),
   ...(r.pinned_message_id !== undefined && { pinnedMessageId: r.pinned_message_id }),
   ...(r.retention != null && { retention: r.retention as SpaceRetention }),
+  ...(r.slow_mode_seconds !== undefined && {
+    slowModeSeconds: Number(r.slow_mode_seconds) || 0,
+  }),
 });
 
 const toMessage = (r: MessageRow): Message => {
@@ -2392,7 +2398,8 @@ type AdminAction =
   | "unban"
   | "delete_space"
   | "set_approval"
-  | "respond_join";
+  | "respond_join"
+  | "set_slow_mode";
 
 /** Mint a signed admin ticket (null when identity is unavailable). */
 async function ownerTicket(action: AdminAction, space: Space): Promise<string | null> {
@@ -2460,6 +2467,25 @@ export async function setSpaceReadonly(spaceId: string, readonly: boolean): Prom
   if (error || data !== true) return false;
   set({
     spaces: state.spaces.map((s) => (s.id === spaceId ? { ...s, isReadonly: readonly } : s)),
+  });
+  persistOfflineSnapshot();
+  return true;
+}
+
+/** Owner-only: slow mode — members wait N seconds between sends (gap #13). */
+export async function setSpaceSlowMode(spaceId: string, seconds: number): Promise<boolean> {
+  const space = ownerSpace(spaceId);
+  if (!space) return false;
+  const p_ticket = await ownerTicket("set_slow_mode", space);
+  const { data, error } = await supabase.rpc("set_space_slow_mode", {
+    p_code: space.code,
+    p_owner_id: state.userId,
+    p_seconds: seconds,
+    ...(p_ticket !== null && { p_ticket }),
+  });
+  if (error || data !== true) return false;
+  set({
+    spaces: state.spaces.map((s) => (s.id === spaceId ? { ...s, slowModeSeconds: seconds } : s)),
   });
   persistOfflineSnapshot();
   return true;
@@ -2669,6 +2695,20 @@ async function insertMessage(msg: Omit<Message, "id" | "createdAt" | "authorId" 
   const space = state.spaces.find((s) => s.id === msg.spaceId);
   if (!space) return false;
 
+  // Gap #13: local slow-mode gate — mirrors the server's SLOW_MODE rule so
+  // nothing slips in while the countdown runs, INCLUDING the offline queue
+  // (a rejected flush would stall every later send). Server stays the
+  // authority; this only saves the round trip.
+  const slowMs = (space.slowModeSeconds ?? 0) * 1000;
+  if (slowMs > 0 && space.ownerId !== state.userId) {
+    const since = Date.now() - (lastOwnSendAt[`${msg.spaceId}:${state.userId}`] ?? 0);
+    if (since < slowMs) {
+      lastSendError = "SLOW_MODE";
+      lastSendSlowWait = Math.max(1, Math.ceil((slowMs - since) / 1000));
+      return false;
+    }
+  }
+
   // Offline: queue plain text (chat, polls, votes, thread replies) locally
   // and report success — flushOutbox sends them on reconnect. Attachments
   // (dataUrl blobs) need the network and correctly report failure.
@@ -2782,6 +2822,17 @@ async function insertMessage(msg: Omit<Message, "id" | "createdAt" | "authorId" 
           ? "VIEW_ONCE_UNAVAILABLE"
           : (classifySendError(errMsg) ?? "SEND_FAILED")
         : null;
+      // Gap #13: the server says how long is left — remember it so the
+      // local gate mirrors the real window (e.g. after switching devices).
+      if (errMsg.includes("SLOW_MODE")) {
+        const secs = parseInt(errMsg.split("SLOW_MODE")[1] ?? "", 10);
+        lastSendSlowWait = Number.isFinite(secs) && secs > 0 ? secs : 1;
+        const winMs = (space.slowModeSeconds ?? 0) * 1000;
+        if (winMs > 0) {
+          lastOwnSendAt[`${msg.spaceId}:${state.userId}`] =
+            Date.now() - Math.max(0, winMs - lastSendSlowWait * 1000);
+        }
+      }
       return false;
     }
 
@@ -2792,6 +2843,8 @@ async function insertMessage(msg: Omit<Message, "id" | "createdAt" | "authorId" 
       set({ messages: [...state.messages, saved] });
     }
     persistOfflineSnapshot();
+    // Gap #13: the server accepted this send — start my slow-mode window.
+    lastOwnSendAt[`${msg.spaceId}:${state.userId}`] = Date.now();
     // Hand the created row back: callers only truth-test it, and the send
     // toast needs the id to offer an "Undo" (unsend) window.
     return saved;
@@ -2814,7 +2867,16 @@ export function getLastSendError(): string | null {
   return lastSendError;
 }
 
+/** Gap #13: my last server-accepted send per space+identity (local gate). */
+const lastOwnSendAt: Record<string, number> = {};
+/** Gap #13: seconds the server told us to wait on the last SLOW_MODE reject. */
+let lastSendSlowWait = 0;
+export function getLastSendSlowWait(): number {
+  return lastSendSlowWait;
+}
+
 function classifySendError(msg: string): string | null {
+  if (msg.includes("SLOW_MODE")) return "SLOW_MODE";
   if (msg.includes("SPACE_READ_ONLY")) return "SPACE_READ_ONLY";
   if (msg.includes("SPACE_USER_BANNED")) return "SPACE_USER_BANNED";
   if (msg.includes("SPACE_LOCKED")) return "SPACE_LOCKED";
@@ -2827,6 +2889,7 @@ export async function sendMessage(
   msg: Omit<Message, "id" | "createdAt" | "authorId" | "authorName">,
 ) {
   lastSendError = null;
+  lastSendSlowWait = 0;
   return insertMessage(msg);
 }
 

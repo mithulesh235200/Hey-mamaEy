@@ -97,6 +97,7 @@ const EN: Dict = {
   "chat.message": "Message...",
   "chat.editMsg": "Edit message...",
   "chat.readonly": "Read-only — only the host can post",
+  "chat.slowMode": "Slow mode — wait {n}s",
   "chat.replying": "Replying to {name}...",
   "chat.offline": "You're offline — showing saved chats. Text will queue and send on reconnect.",
   "chat.voiceType": "Voice typing — speak to write",
@@ -252,6 +253,7 @@ const HI: Dict = {
   "chat.message": "मैसेज...",
   "chat.editMsg": "मैसेज संपादित करें...",
   "chat.readonly": "केवल पढ़ने के लिए — सिर्फ़ होस्ट लिख सकता है",
+  "chat.slowMode": "स्लो मोड — {n}s प्रतीक्षा करें",
   "chat.replying": "{name} को जवाब दे रहे हैं...",
   "chat.offline": "आप ऑफ़लाइन हैं — सहेजी गई चैट दिख रही हैं। टेक्स्ट कनेक्ट होने पर भेजा जाएगा।",
   "chat.voiceType": "वॉइस टाइपिंग — बोलकर लिखें",
@@ -404,6 +406,7 @@ const TA: Dict = {
   "chat.message": "செய்தி...",
   "chat.editMsg": "செய்தியைத் திருத்து...",
   "chat.readonly": "படிக்க மட்டும் — ஹோஸ்ட் மட்டுமே இடம்போட முடியும்",
+  "chat.slowMode": "மெதுவான பயன்முறை — {n}s காத்திருங்கள்",
   "chat.replying": "{name} க்கு பதில் அளிக்கிறீர்கள்...",
   "chat.offline":
     "நீங்கள் ஆஃப்லைனில் உள்ளீர்கள் — சேமித்த அரட்டைகள் காட்டப்படுகின்றன. இணைப்பு வந்ததும் உரை அனுப்பப்படும்.",

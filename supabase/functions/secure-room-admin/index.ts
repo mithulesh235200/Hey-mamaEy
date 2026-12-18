@@ -36,6 +36,7 @@ const ACTIONS = new Set([
   "delete_space",
   "set_approval",
   "respond_join",
+  "set_slow_mode",
 ]);
 
 Deno.serve(async (req: Request) => {

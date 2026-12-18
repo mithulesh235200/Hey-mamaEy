@@ -420,7 +420,8 @@ export async function requestAdminTicket(
     | "unban"
     | "delete_space"
     | "set_approval"
-    | "respond_join",
+    | "respond_join"
+    | "set_slow_mode",
   code: string,
   userId: string,
 ): Promise<string> {
