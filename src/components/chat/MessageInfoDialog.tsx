@@ -48,12 +48,25 @@ export function MessageInfoDialog({
   onClose,
 }: MessageInfoDialogProps) {
   const [readers, setReaders] = useState<Reader[]>([]);
+  // Gap B: distinguish "the load failed" from a real "no readers yet".
+  const [failed, setFailed] = useState(false);
+  // Bumping this re-runs the load effect (and its poll timer).
+  const [reloadKey, setReloadKey] = useState(0);
+  const retry = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
     let alive = true;
     const load = () => {
       void fetchMessageReadBy(spaceCode, message.id).then((rows) => {
-        if (alive) setReaders(rows);
+        if (!alive) return;
+        if (rows === null) {
+          // Keep any readers an earlier poll did load; only flag the error
+          // when we have nothing real to show.
+          setFailed(true);
+          return;
+        }
+        setFailed(false);
+        setReaders(rows);
       });
     };
     load();
@@ -62,7 +75,7 @@ export function MessageInfoDialog({
       alive = false;
       window.clearInterval(id);
     };
-  }, [spaceCode, message.id]);
+  }, [spaceCode, message.id, reloadKey]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -112,46 +125,81 @@ export function MessageInfoDialog({
         </div>
 
         <div className="thin-scroll overflow-y-auto px-4 py-3">
-          <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
-            {readers.length === 0 ? "Not read yet" : `Read by ${readers.length}`}
-          </p>
-          {readers.length === 0 && (
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              No one has read this message yet — this list updates on its own.
-            </p>
-          )}
-          <ul className="mt-2 space-y-0.5">
-            {readers.map((reader) => {
-              const name = namesById.get(reader.readerId) || "Member";
-              return (
-                <li
-                  key={reader.readerId}
-                  className="flex items-center gap-3 rounded-xl px-1 py-1.5"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary"
+          {failed && readers.length === 0 ? (
+            /* Gap B: an outage must say so — never "Not read yet". */
+            <>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-destructive">
+                Couldn't load readers
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                The connection dropped, so we don't know who has read this message yet.
+              </p>
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-3 w-full rounded-xl bg-secondary px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary/70"
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                {readers.length === 0 ? "Not read yet" : `Read by ${readers.length}`}
+              </p>
+              {readers.length === 0 && (
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  No one has read this message yet — this list updates on its own.
+                </p>
+              )}
+              <ul className="mt-2 space-y-0.5">
+                {readers.map((reader) => {
+                  const name = namesById.get(reader.readerId) || "Member";
+                  return (
+                    <li
+                      key={reader.readerId}
+                      className="flex items-center gap-3 rounded-xl px-1 py-1.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary"
+                      >
+                        {name.trim().charAt(0).toUpperCase() || "?"}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                        {name}
+                      </span>
+                      <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
+                        {formatStamp(reader.readAt)}
+                      </span>
+                      <CheckCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                    </li>
+                  );
+                })}
+              </ul>
+              {failed && (
+                /* A mid-session blip: the old names stay (they were real),
+                   but we admit they may be stale and offer a refresh. */
+                <p className="mt-2 text-center text-[0.6875rem] text-muted-foreground">
+                  Couldn't refresh —{" "}
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="font-semibold text-primary underline-offset-2 hover:underline"
                   >
-                    {name.trim().charAt(0).toUpperCase() || "?"}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
-                    {name}
-                  </span>
-                  <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
-                    {formatStamp(reader.readAt)}
-                  </span>
-                  <CheckCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                </li>
-              );
-            })}
-          </ul>
-          {readers.length === 0 && (
-            <p
-              aria-hidden="true"
-              className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-3 text-[0.6875rem] text-muted-foreground"
-            >
-              <FileText className="size-3.5" /> Waiting for readers…
-            </p>
+                    try again
+                  </button>
+                </p>
+              )}
+              {readers.length === 0 && !failed && (
+                <p
+                  aria-hidden="true"
+                  className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-3 text-[0.6875rem] text-muted-foreground"
+                >
+                  <FileText className="size-3.5" /> Waiting for readers…
+                </p>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -80,8 +80,9 @@ export function BroadcastInfoDialog({ record, spaces, onClose }: Props) {
       if (!alive) return pending.length;
       setReads((prev) => {
         const next = { ...prev };
+        // null = that load failed — leave it pending so the loop retries.
         for (const [spaceId, rows] of got) {
-          if (rows.length > 0) next[spaceId] = rows;
+          if (rows && rows.length > 0) next[spaceId] = rows;
         }
         return next;
       });

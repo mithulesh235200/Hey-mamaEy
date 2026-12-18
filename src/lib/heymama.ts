@@ -3387,10 +3387,14 @@ export async function markSpaceMessagesRead(spaceCode: string, readerId: string)
  * Sorted oldest-first; empty on any error (the dialog then shows
  * "Not read yet" rather than failing loudly).
  */
+/**
+ * Gap B: `null` means the load FAILED — callers must not render it as
+ * "nobody has read it" (an empty array genuinely means no readers yet).
+ */
 export async function fetchMessageReadBy(
   spaceCode: string,
   messageId: string,
-): Promise<Array<{ readerId: string; readAt: number }>> {
+): Promise<Array<{ readerId: string; readAt: number }> | null> {
   try {
     const { getRoomPassword, hashRoomPassword } = await import("./roomCrypto");
     const pw = getRoomPassword(spaceCode).trim();
@@ -3400,14 +3404,14 @@ export async function fetchMessageReadBy(
       p_message_id: messageId,
       ...(pwHash !== null && { p_password_hash: pwHash }),
     });
-    if (error) return [];
+    if (error) return null;
     const rows = (data ?? []) as Array<{ reader_id: string; read_at: string }>;
     return rows
       .map((row) => ({ readerId: row.reader_id, readAt: new Date(row.read_at).getTime() }))
       .filter((row) => Boolean(row.readerId) && Number.isFinite(row.readAt))
       .sort((a, b) => a.readAt - b.readAt);
   } catch {
-    return [];
+    return null;
   }
 }
 
