@@ -252,6 +252,7 @@ import { DrawGuessModal } from "./DrawGuessModal";
 import { ShareContactModal } from "./ShareContactModal";
 import { useContactPhotos } from "@/lib/contactPhotos";
 import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
+import { fetchLastSeen, lastSeenLabel, touchLastSeen } from "@/lib/lastSeen";
 
 const InAppCall = lazy(() =>
   import("./InAppCall").then((module) => ({ default: module.InAppCall })),
@@ -1936,6 +1937,57 @@ export function ChatPanel({
       name: displayName.trim() || "Anonymous",
     });
   }, [displayName, userId]);
+
+  // Gap L: "last seen". (a) our heartbeat — one throttled upsert per minute
+  // while visible, a forced one when the tab hides, so friends see when we
+  // left; (b) a throttled read of everyone else's stamp for the header and
+  // the chat info screen (live "online" still comes from presence above).
+  const [lastSeenMap, setLastSeenMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!userId) return;
+    void touchLastSeen(userId, true);
+    const heartbeat = window.setInterval(() => {
+      if (!document.hidden) void touchLastSeen(userId);
+    }, 60_000);
+    const onVisibility = () => {
+      if (document.hidden) void touchLastSeen(userId, true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const run = () => {
+      const ids = new Set<string>();
+      for (const m of messages) {
+        if (m.authorId && m.authorId !== userId) ids.add(m.authorId);
+      }
+      for (const a of activeMembers) {
+        if (a.userId && a.userId !== userId) ids.add(a.userId);
+      }
+      const list = [...ids];
+      if (list.length === 0) return;
+      void fetchLastSeen(list).then((map) => {
+        if (cancelled || Object.keys(map).length === 0) return;
+        setLastSeenMap((prev) => ({ ...prev, ...map }));
+      });
+    };
+    run();
+    // Re-fetch on a slow tick so an offline friend's stamp keeps advancing
+    // while the chat stays open; new messages/ presence joins re-run `run`
+    // through the deps below (the lib throttles the actual RPC).
+    const poll = window.setInterval(run, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [messages, activeMembers, userId]);
 
   // Mirror of the composer text for the draft flush below — a ref keeps the
   // switch effect off the `text` dependency, so it never re-runs per key.
@@ -3787,6 +3839,13 @@ export function ChatPanel({
   const partnerBlocked = Boolean(directPartner && blockedUsers[directPartner.userId]);
   const mediaCount = messages.filter((m) => m.kind === "image" || m.kind === "video").length;
 
+  // Gap L: live "online" comes from the presence channel; the fallback is
+  // the server stamp fetched by the heartbeat readers above.
+  const partnerOnline = Boolean(
+    directPartner && otherMembers.some((m) => m.userId === directPartner.userId),
+  );
+  const partnerSeenAt = directPartner ? lastSeenMap[directPartner.userId] : undefined;
+
   // Abandonment guard: alone in a room nobody else has joined yet.
   const aloneInSpace = Boolean(spaceCode) && membersReady && otherMemberNames.length === 0;
   const showSoloTip = aloneInSpace && !searchQuery && !soloTipDismissed.includes(spaceCode ?? "");
@@ -3977,12 +4036,33 @@ export function ChatPanel({
                     </span>
                   </span>
                 )}
-                <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
-                  <span className="size-1.5 rounded-full bg-emerald-400" />
-                  <span className="truncate">
-                    {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
+                {directPartner &&
+                membersReady &&
+                (partnerOnline || typeof partnerSeenAt === "number") ? (
+                  <span className="flex min-w-0 items-center gap-1 truncate">
+                    <span
+                      className={`size-1.5 shrink-0 rounded-full ${
+                        partnerOnline ? "bg-emerald-400" : "bg-muted-foreground/60"
+                      }`}
+                    />
+                    <span
+                      className={`truncate ${partnerOnline ? "font-semibold text-emerald-400" : ""}`}
+                    >
+                      {partnerOnline
+                        ? "online"
+                        : typeof partnerSeenAt === "number"
+                          ? lastSeenLabel(partnerSeenAt)
+                          : ""}
+                    </span>
                   </span>
-                </span>
+                ) : (
+                  <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
+                    <span className="size-1.5 rounded-full bg-emerald-400" />
+                    <span className="truncate">
+                      {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
+                    </span>
+                  </span>
+                )}
               </div>
             </div>
           </button>
@@ -6959,7 +7039,14 @@ export function ChatPanel({
         code={space.code}
         hasPassword={Boolean(space.hasPassword)}
         photo={headerPhoto}
-        members={memberList}
+        members={memberList.map((m) => {
+          const seenAt = lastSeenMap[m.userId];
+          return {
+            ...m,
+            online: membersReady && otherMembers.some((o) => o.userId === m.userId),
+            ...(typeof seenAt === "number" ? { lastSeenAt: seenAt } : {}),
+          };
+        })}
         mediaCount={mediaCount}
         muted={spaceMuted}
         directPartner={directPartner}

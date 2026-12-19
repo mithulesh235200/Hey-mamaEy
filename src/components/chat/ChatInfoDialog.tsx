@@ -14,6 +14,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { lastSeenLabel } from "@/lib/lastSeen";
 
 export function ChatInfoDialog({
   open,
@@ -41,7 +42,7 @@ export function ChatInfoDialog({
   hasPassword: boolean;
   photo: string | null;
   /** Other people who have spoken or are present — never includes me. */
-  members: Array<{ userId: string; name: string }>;
+  members: Array<{ userId: string; name: string; online?: boolean; lastSeenAt?: number }>;
   /** Photos + videos already in this chat (drives the media row). */
   mediaCount: number;
   muted: boolean;
@@ -169,7 +170,22 @@ export function ChatInfoDialog({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-foreground">
                   {m.name.charAt(0).toUpperCase() || "?"}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{m.name}</span>
+                  {(m.online || typeof m.lastSeenAt === "number") && (
+                    <span
+                      className={`block text-[0.625rem] font-normal ${
+                        m.online ? "text-emerald-400" : "text-muted-foreground"
+                      }`}
+                    >
+                      {m.online
+                        ? "online"
+                        : typeof m.lastSeenAt === "number"
+                          ? lastSeenLabel(m.lastSeenAt)
+                          : ""}
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
             {members.length === 0 && (

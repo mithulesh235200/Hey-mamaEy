@@ -569,6 +569,17 @@ export type Database = {
         Args: { p_photo: string | null; p_user_id: string };
         Returns: boolean;
       };
+      touch_last_seen: {
+        Args: { p_user_id: string };
+        Returns: boolean;
+      };
+      get_last_seen: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          last_seen_at: string;
+          user_id: string;
+        }[];
+      };
       get_space_bans: {
         Args: { p_code: string; p_owner_id: string };
         Returns: {
