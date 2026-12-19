@@ -1,0 +1,224 @@
+// WhatsApp-style chat info screen: identity + encryption details, shared
+// media, the member roster and the chat-level actions (mute, share,
+// export, clear, block) in ONE place instead of scattered header menus.
+import { useEffect } from "react";
+import { toast } from "sonner";
+import {
+  Ban,
+  Eraser,
+  FileDown,
+  Hash,
+  Image as ImageIcon,
+  Share2,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+
+export function ChatInfoDialog({
+  open,
+  onClose,
+  title,
+  code,
+  hasPassword,
+  photo,
+  members,
+  mediaCount,
+  muted,
+  directPartner,
+  blocked,
+  onViewMedia,
+  onMuteToggle,
+  onExport,
+  onShare,
+  onClearChat,
+  onBlockToggle,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  code: string;
+  hasPassword: boolean;
+  photo: string | null;
+  /** Other people who have spoken or are present — never includes me. */
+  members: Array<{ userId: string; name: string }>;
+  /** Photos + videos already in this chat (drives the media row). */
+  mediaCount: number;
+  muted: boolean;
+  /** The single other person in a 1:1-style room — powers Block/Unblock. */
+  directPartner: { userId: string; name: string } | null;
+  blocked: boolean;
+  onViewMedia: () => void;
+  onMuteToggle: () => void;
+  onExport: () => void;
+  onShare: () => void;
+  onClearChat: () => void;
+  onBlockToggle: () => void;
+}) {
+  // Escape closes the dialog (the app's global Escape chain only touches
+  // ChatPanel-owned overlays, so this modal handles its own).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("Chat code copied");
+    } catch {
+      toast.error("Couldn't copy the chat code");
+    }
+  };
+
+  const row =
+    "flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary";
+  const dangerRow = `${row} text-destructive hover:bg-destructive/10`;
+
+  return (
+    <div
+      role="presentation"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chat info"
+        className="thin-scroll max-h-[85vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl"
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-4 py-3">
+          <h2 className="text-sm font-semibold">Chat info</h2>
+          <button type="button" onClick={onClose} aria-label="Close chat info">
+            <X className="size-4 text-muted-foreground" />
+          </button>
+        </div>
+
+        {/* Identity + encryption details */}
+        <div className="flex flex-col items-center gap-1.5 px-4 pt-5 pb-4 text-center">
+          <span className="flex size-20 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary">
+            {photo ? (
+              <img src={photo} alt="" className="size-full object-cover" />
+            ) : (
+              <Hash className="size-8 text-primary" aria-hidden="true" />
+            )}
+          </span>
+          <p className="text-base font-bold text-foreground">{title}</p>
+          <button
+            type="button"
+            onClick={() => void copyCode()}
+            title="Copy chat code"
+            className="rounded-full bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+          >
+            {code}
+          </button>
+          <div className="flex flex-wrap justify-center gap-1.5 pt-0.5">
+            <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-400">
+              🔒 E2E encrypted
+            </span>
+            {hasPassword && (
+              <span className="whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-400">
+                🔑 Password protected
+              </span>
+            )}
+          </div>
+          <p className="max-w-[36ch] pt-1 text-[0.6875rem] leading-snug text-muted-foreground">
+            Messages are encrypted in your browser — the database only stores ciphertext.
+          </p>
+        </div>
+
+        {/* Shared media */}
+        <div className="border-t border-border px-3 py-3">
+          <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+            Media
+          </p>
+          <button type="button" onClick={onViewMedia} className={row}>
+            <ImageIcon className="size-4 shrink-0 text-sky-400" aria-hidden="true" />
+            <span className="flex-1 text-left">Shared media</span>
+            <span className="text-xs text-muted-foreground">{mediaCount}</span>
+          </button>
+        </div>
+
+        {/* Members: me + everyone who has spoken or is present */}
+        <div className="border-t border-border px-3 py-3">
+          <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+            Members ({members.length + 1})
+          </p>
+          <div className="space-y-1">
+            <div className={row}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                Y
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                You
+                <span className="ml-1.5 text-[0.625rem] font-normal text-muted-foreground">
+                  this device
+                </span>
+              </span>
+            </div>
+            {members.map((m) => (
+              <div key={m.userId} className={row}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-foreground">
+                  {m.name.charAt(0).toUpperCase() || "?"}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{m.name}</span>
+              </div>
+            ))}
+            {members.length === 0 && (
+              <p className="px-1 pt-1 text-xs text-muted-foreground">
+                Only you here — share the code or invite link to bring people in.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="border-t border-border px-3 py-3">
+          <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+            Actions
+          </p>
+          <div className="space-y-1">
+            <button type="button" onClick={onMuteToggle} className={row}>
+              {muted ? (
+                <VolumeX className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+              ) : (
+                <Volume2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className="flex-1 text-left">
+                {muted ? "Unmute notifications" : "Mute notifications"}
+              </span>
+            </button>
+            <button type="button" onClick={onShare} className={row}>
+              <Share2 className="size-4 shrink-0 text-emerald-400" aria-hidden="true" />
+              <span className="flex-1 text-left">Share chat (QR &amp; invite link)</span>
+            </button>
+            <button type="button" onClick={onExport} className={row}>
+              <FileDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="flex-1 text-left">Export chat backup (.json)</span>
+            </button>
+            <button type="button" onClick={onClearChat} className={dangerRow}>
+              <Eraser className="size-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1 text-left">Clear chat for me</span>
+            </button>
+            {directPartner && (
+              <button type="button" onClick={onBlockToggle} className={blocked ? row : dangerRow}>
+                <Ban className="size-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-left">
+                  {blocked ? `Unblock ${directPartner.name}` : `Block ${directPartner.name}`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -120,6 +120,8 @@ import {
   setSpaceSlowMode,
   getLastSendSlowWait,
   isUserBlocked,
+  blockUser,
+  unblockUser,
   REPORT_PREFIX,
   kickSpaceUser,
   unbanSpaceUser,
@@ -240,6 +242,7 @@ import { getDraft, setDraft } from "@/lib/drafts";
 import { buildAwaySummary, type AwaySummary } from "@/lib/awaySummary";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
+import { ChatInfoDialog } from "./ChatInfoDialog";
 import { PollVotesDialog } from "./PollVotesDialog";
 import { DoodleModal } from "./DoodleModal";
 import { StickerTray } from "./StickerTray";
@@ -782,7 +785,13 @@ export function ChatPanel({
   );
   // Chat mute (8h / 1w / 1y / until turned off) — read straight from the
   // store so menu, bell state, chime and notifications never drift apart.
-  const { mutedUntil, spaces: allSpaces, readTimestamps, archivedCodes } = useChatState();
+  const {
+    mutedUntil,
+    spaces: allSpaces,
+    readTimestamps,
+    archivedCodes,
+    blockedUsers,
+  } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   // Mention-only rooms (gap #10): codes held back for everything but an
   // @mention — drives the checkmark in the bell menu.
@@ -853,6 +862,7 @@ export function ChatPanel({
   const [showSnippetsMenu, setShowSnippetsMenu] = useState(false);
   const [showGifsMenu, setShowGifsMenu] = useState(false);
   const [showGalleryModal, setShowGalleryModal] = useState(false);
+  const [showChatInfo, setShowChatInfo] = useState(false);
   const [activeMediaTab, setActiveMediaTab] = useState<MediaTab>("all");
 
   // Thread Drawer State
@@ -3770,6 +3780,13 @@ export function ChatPanel({
     .filter(([id]) => !bans.some((b) => b.userId === id))
     .map(([id, name]) => ({ userId: id, name }));
 
+  // Chat info (gap K): exactly one other person → a 1:1-style room, so
+  // the info screen can offer Block/Unblock for them. blockedUsers is read
+  // here so flipping a block re-renders the dialog row immediately.
+  const directPartner = memberList.length === 1 && memberList[0] ? memberList[0] : null;
+  const partnerBlocked = Boolean(directPartner && blockedUsers[directPartner.userId]);
+  const mediaCount = messages.filter((m) => m.kind === "image" || m.kind === "video").length;
+
   // Abandonment guard: alone in a room nobody else has joined yet.
   const aloneInSpace = Boolean(spaceCode) && membersReady && otherMemberNames.length === 0;
   const showSoloTip = aloneInSpace && !searchQuery && !soloTipDismissed.includes(spaceCode ?? "");
@@ -3918,49 +3935,57 @@ export function ChatPanel({
           >
             <ChevronLeft className="size-4" />
           </button>
-          {headerContact && (
-            <div className="size-10 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
-              {headerPhoto ? (
-                <img src={headerPhoto} alt="" className="size-full object-cover" />
-              ) : (
-                <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
-                  {headerContact.nickname.charAt(0).toUpperCase()}
+          <button
+            type="button"
+            onClick={() => setShowChatInfo(true)}
+            aria-label="Chat info"
+            title="Chat info"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left transition-colors hover:bg-secondary/60 sm:gap-3"
+          >
+            {headerContact && (
+              <div className="size-10 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
+                {headerPhoto ? (
+                  <img src={headerPhoto} alt="" className="size-full object-cover" />
+                ) : (
+                  <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
+                    {headerContact.nickname.charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-bold text-foreground">{chatTitle}</h2>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
+                <span className="whitespace-nowrap font-mono font-semibold text-primary">
+                  <span className="hidden min-[400px]:inline">Code: </span>
+                  {space.code}
                 </span>
-              )}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-bold text-foreground">{chatTitle}</h2>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
-              <span className="whitespace-nowrap font-mono font-semibold text-primary">
-                <span className="hidden min-[400px]:inline">Code: </span>
-                {space.code}
-              </span>
-              <span
-                title="Text messages are encrypted in your browser (AES-GCM) before upload; the database only stores ciphertext."
-                className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
-              >
-                🔒 E2E
-              </span>
-              {space.hasPassword && (
                 <span
-                  title="This room is password-protected."
-                  className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-400"
+                  title="Text messages are encrypted in your browser (AES-GCM) before upload; the database only stores ciphertext."
+                  className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
                 >
-                  <span className="hidden min-[400px]:inline">🔑 Protected</span>
-                  <span className="min-[400px]:hidden" aria-label="Protected">
-                    🔑
+                  🔒 E2E
+                </span>
+                {space.hasPassword && (
+                  <span
+                    title="This room is password-protected."
+                    className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-400"
+                  >
+                    <span className="hidden min-[400px]:inline">🔑 Protected</span>
+                    <span className="min-[400px]:hidden" aria-label="Protected">
+                      🔑
+                    </span>
+                  </span>
+                )}
+                <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
+                  <span className="size-1.5 rounded-full bg-emerald-400" />
+                  <span className="truncate">
+                    {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
                   </span>
                 </span>
-              )}
-              <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
-                <span className="size-1.5 rounded-full bg-emerald-400" />
-                <span className="truncate">
-                  {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
-                </span>
-              </span>
+              </div>
             </div>
-          </div>
+          </button>
 
           <div className="flex shrink-0 items-center gap-1 md:hidden">
             <button
@@ -6926,6 +6951,55 @@ export function ChatPanel({
           }}
         />
       )}
+
+      <ChatInfoDialog
+        open={showChatInfo}
+        onClose={() => setShowChatInfo(false)}
+        title={chatTitle}
+        code={space.code}
+        hasPassword={Boolean(space.hasPassword)}
+        photo={headerPhoto}
+        members={memberList}
+        mediaCount={mediaCount}
+        muted={spaceMuted}
+        directPartner={directPartner}
+        blocked={partnerBlocked}
+        onViewMedia={() => {
+          setShowChatInfo(false);
+          setShowGalleryModal(true);
+        }}
+        onMuteToggle={() =>
+          muteChatFor(
+            spaceMuted ? null : MUTE_FOREVER,
+            spaceMuted ? "Chat unmuted" : "Muted until you turn it back off",
+          )
+        }
+        onExport={() => {
+          setShowChatInfo(false);
+          exportChatHistory();
+        }}
+        onShare={() => {
+          setShowChatInfo(false);
+          shareSpace();
+        }}
+        onClearChat={() => {
+          setShowChatInfo(false);
+          handleClearChat();
+        }}
+        onBlockToggle={() => {
+          if (!directPartner) return;
+          if (partnerBlocked) {
+            unblockUser(directPartner.userId);
+            toast.success(`Unblocked ${directPartner.name}`);
+          } else {
+            blockUser(directPartner.userId, directPartner.name);
+            toast.success(`Blocked ${directPartner.name}`, {
+              description:
+                "Their messages are hidden everywhere. Unblock in Settings → Identity & Code.",
+            });
+          }
+        }}
+      />
 
       {showShareContact && (
         <ShareContactModal
