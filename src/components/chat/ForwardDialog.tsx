@@ -1,7 +1,7 @@
 import { Circle, CircleCheck, Hash, StickyNote, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { forwardMessage, type Message, type Space } from "@/lib/heymama";
+import { forwardMessage, sendMessage, type Message, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { useSelfSpaceId, openSelfSpace } from "@/lib/selfSpace";
 
@@ -19,6 +19,9 @@ export function ForwardDialog({
   // WhatsApp-style multi-target forward: tick any number of chats, then one
   // button sends everything to all of them.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  // Gap H: optional comment sent as a normal message right before the
+  // forwarded content — WhatsApp's "add a comment when forwarding".
+  const [comment, setComment] = useState("");
   const contacts = useContacts();
   // Note to self always leads the forward list — "save this for later" is
   // the most common forward of all. Only when the space already exists;
@@ -29,7 +32,14 @@ export function ForwardDialog({
   useEffect(() => {
     if (!messages) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // Typing a comment: Escape clears the note instead of nuking the
+      // whole dialog (losing a half-written comment is worse).
+      if ((event.target as HTMLElement | null)?.tagName === "TEXTAREA") {
+        setComment("");
+        return;
+      }
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -39,6 +49,7 @@ export function ForwardDialog({
   // between opens — it just returns null).
   useEffect(() => {
     setSelectedIds(new Set());
+    setComment("");
   }, [messages]);
 
   if (!messages || messages.length === 0) return null;
@@ -69,8 +80,15 @@ export function ForwardDialog({
     setBusy(true);
     try {
       let sent = 0;
+      const note = comment.trim();
       // Sequential per chat so a big selection can't burst the network.
       for (const target of targets) {
+        // Gap H: the comment rides ahead of the forwarded content, as its
+        // own normal message (best-effort — a failed note never blocks
+        // the forward itself).
+        if (note) {
+          await sendMessage({ spaceId: target.id, kind: "text", text: note }).catch(() => false);
+        }
         const results = await Promise.all(forwardable.map((m) => forwardMessage(m, target.id)));
         sent += results.filter(Boolean).length;
       }
@@ -78,7 +96,11 @@ export function ForwardDialog({
         const titles = targets.map((s) => chatTitleFor(s, contacts));
         const shown = titles.slice(0, 2).join(", ");
         const dest = titles.length <= 2 ? shown : `${shown} and ${titles.length - 2} more`;
-        toast.success(`Forwarded ${sent} ${plural} to ${dest}`);
+        toast.success(
+          note
+            ? `Sent your note and forwarded ${sent} ${plural} to ${dest}`
+            : `Forwarded ${sent} ${plural} to ${dest}`,
+        );
         onClose();
       } else {
         toast.error("Couldn't forward these messages — check your connection");
@@ -194,6 +216,17 @@ export function ForwardDialog({
             })}
         </div>
         <div className="border-t border-border p-3">
+          {forwardable.length > 0 && (
+            <textarea
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="Add a comment (optional)"
+              aria-label="Add a comment to the forwarded messages"
+              className="mb-2 w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-primary/40"
+            />
+          )}
           <button
             type="button"
             onClick={() => void handleForward()}
