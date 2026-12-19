@@ -52,6 +52,13 @@ import {
   useChatState,
 } from "@/lib/heymama";
 import { markKeyBackupDone } from "@/lib/keyBackupNudge";
+import {
+  changeLockPasscode,
+  needsAppLock,
+  removeAppLock,
+  setupAppLock,
+  validateLockPasscode,
+} from "@/lib/appLock";
 import { t, setAppLang, APP_LANGUAGES, getAppLang } from "@/lib/i18n";
 import {
   ACCENTS,
@@ -312,6 +319,15 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   const [confirmSelfLogout, setConfirmSelfLogout] = useState(false);
   const [confirmDeleteAcct, setConfirmDeleteAcct] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Gap C: App Lock — setup / change / remove. `lockOn` mirrors the stored
+  // config so the section flips without reopening Settings.
+  const [lockOn, setLockOn] = useState(() => needsAppLock());
+  const [lockPrimary, setLockPrimary] = useState("");
+  const [lockDuress, setLockDuress] = useState("");
+  const [lockCurrent, setLockCurrent] = useState("");
+  const [lockNext, setLockNext] = useState("");
+  const [lockBusy, setLockBusy] = useState(false);
+  const [confirmRemoveLock, setConfirmRemoveLock] = useState(false);
 
   // Linked-devices list (the phone's view): refresh whenever settings opens.
   useEffect(() => {
@@ -699,6 +715,61 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     ) {
       regenerateId();
       toast.success("Identity Regenerated");
+    }
+  };
+
+  // Gap C: App Lock — three busy-guarded actions (the crypto is slow on
+  // purpose: 150k PBKDF2 iterations per passcode check).
+  const handleSetupLock = async () => {
+    const problem = validateLockPasscode(lockPrimary) ?? validateLockPasscode(lockDuress);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (lockPrimary === lockDuress) {
+      toast.error("The two passcodes must be different.");
+      return;
+    }
+    setLockBusy(true);
+    try {
+      await setupAppLock({ primary: lockPrimary, duress: lockDuress, accessKey: permanentKey });
+      setLockOn(true);
+      setLockPrimary("");
+      setLockDuress("");
+      toast.success("App lock is on", {
+        description:
+          "Next time the app opens it asks for a passcode. The duress code shows a decoy.",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't turn on app lock");
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
+  const handleChangeLock = async () => {
+    setLockBusy(true);
+    try {
+      const result = await changeLockPasscode(lockCurrent, lockNext);
+      if (result.ok) {
+        setLockCurrent("");
+        setLockNext("");
+        toast.success("Passcode changed");
+      } else {
+        toast.error(result.error);
+      }
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
+  const handleRemoveLock = () => {
+    if (removeAppLock()) {
+      setLockOn(false);
+      setConfirmRemoveLock(false);
+      toast.success("App lock removed");
+    } else {
+      toast.error("Unlock with your primary passcode first.");
     }
   };
 
@@ -2034,6 +2105,103 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           ? "Tap again to delete forever"
                           : "Delete account"}
                     </button>
+                  </div>
+
+                  {/* Gap C: App Lock — a passcode gate at launch, plus a
+                      duress code that opens a decoy instead of real chats. */}
+                  <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3.5">
+                    <p className="text-xs font-semibold text-foreground">🔒 App lock</p>
+                    <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
+                      Asks for a passcode every time the app opens on this device. A second duress
+                      passcode opens a brand-new empty app instead of your real chats — useful if
+                      someone takes the device from you. Recover anytime with your permanent access
+                      key.
+                    </p>
+                    {!lockOn ? (
+                      <div className="space-y-2">
+                        <input
+                          type="password"
+                          value={lockPrimary}
+                          onChange={(e) => setLockPrimary(e.target.value)}
+                          placeholder="Passcode (4+ chars)"
+                          aria-label="App lock passcode"
+                          autoComplete="new-password"
+                          maxLength={64}
+                          className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
+                        <input
+                          type="password"
+                          value={lockDuress}
+                          onChange={(e) => setLockDuress(e.target.value)}
+                          placeholder="Duress passcode (different)"
+                          aria-label="Duress passcode"
+                          autoComplete="new-password"
+                          maxLength={64}
+                          className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSetupLock()}
+                          disabled={lockBusy}
+                          className="w-full rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+                        >
+                          {lockBusy ? "Turning on…" : "Turn on app lock"}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-primary">
+                          🔒 On — you&apos;ll enter your passcode the next time this app opens.
+                        </p>
+                        <div className="flex gap-2">
+                          <input
+                            type="password"
+                            value={lockCurrent}
+                            onChange={(e) => setLockCurrent(e.target.value)}
+                            placeholder="Current passcode"
+                            aria-label="Current app lock passcode"
+                            autoComplete="current-password"
+                            maxLength={64}
+                            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                          <input
+                            type="password"
+                            value={lockNext}
+                            onChange={(e) => setLockNext(e.target.value)}
+                            placeholder="New passcode"
+                            aria-label="New app lock passcode"
+                            autoComplete="new-password"
+                            maxLength={64}
+                            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleChangeLock()}
+                            disabled={lockBusy}
+                            className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+                          >
+                            {lockBusy ? "Checking…" : "Change passcode"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirmRemoveLock) handleRemoveLock();
+                              else setConfirmRemoveLock(true);
+                            }}
+                            onBlur={() => setConfirmRemoveLock(false)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              confirmRemoveLock
+                                ? "border-destructive bg-destructive/10 text-destructive"
+                                : "border-border text-foreground hover:bg-muted"
+                            }`}
+                          >
+                            {confirmRemoveLock ? "Tap again to remove" : "Remove lock"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

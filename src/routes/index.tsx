@@ -446,6 +446,13 @@ function Index() {
     setSearchOpen(false);
   };
 
+  // Gap C: while a passcode is set, the lock screen owns the whole app —
+  // no sidebar, chats or names render behind it. This also means a leftover
+  // lock config can no longer strand the boot on the splash forever.
+  if (lockState === "locked") {
+    return <LockScreen onUnlocked={() => setLockState("unlocked")} />;
+  }
+
   if (!state.ready) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
