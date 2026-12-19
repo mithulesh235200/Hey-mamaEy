@@ -2092,11 +2092,25 @@ export function MessageBubble({
             )}
             {mine && !message.queued && (
               <span
-                title={message.isRead ? "Seen" : "Sent"}
-                aria-label={message.isRead ? "Seen" : "Sent"}
+                title={
+                  message.isRead
+                    ? "Seen"
+                    : (message.deliveredBy?.length ?? 0) > 0
+                      ? "Delivered"
+                      : "Sent"
+                }
+                aria-label={
+                  message.isRead
+                    ? "Seen"
+                    : (message.deliveredBy?.length ?? 0) > 0
+                      ? "Delivered"
+                      : "Sent"
+                }
               >
                 {message.isRead ? (
                   <CheckCheck className="size-3 fill-sky-400/20 text-sky-400" />
+                ) : (message.deliveredBy?.length ?? 0) > 0 ? (
+                  <CheckCheck className="size-3 opacity-90" />
                 ) : (
                   <Check className="size-3 opacity-90" />
                 )}

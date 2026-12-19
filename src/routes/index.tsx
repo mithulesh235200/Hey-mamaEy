@@ -17,6 +17,7 @@ import {
   isChatMuted,
   joinSpace,
   markSpaceAsRead,
+  markSpaceMessagesDelivered,
   requestMessageJump,
   setActiveSpace,
   useChatState,
@@ -215,6 +216,38 @@ function Index() {
   userIdRef.current = state.userId;
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Gap M: delivered receipts (✓✓). Whenever an incoming message sitting in
+  // memory isn't stamped with this identity yet, tell the server the device
+  // received it — batched per room, idempotent server-side. Runs here (app
+  // shell, always mounted) so delivery registers even when the chat is
+  // closed; the session ref stops re-renders and window refreshes from
+  // re-firing for rows we already acknowledged this session.
+  const deliveredRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const uid = state.userId;
+    if (!uid) return;
+    const codeById = new Map(state.spaces.map((s) => [s.id, s.code]));
+    const pending = new Map<string, { code: string; ids: string[] }>();
+    for (const m of state.messages) {
+      if (m.queued || m.imported || !m.authorId || m.authorId === uid) continue;
+      if ((m.deliveredBy ?? []).includes(uid)) continue;
+      if (deliveredRef.current.has(m.id)) continue;
+      const code = codeById.get(m.spaceId);
+      if (!code) continue;
+      let entry = pending.get(m.spaceId);
+      if (!entry) {
+        entry = { code, ids: [] };
+        pending.set(m.spaceId, entry);
+      }
+      entry.ids.push(m.id);
+    }
+    for (const entry of pending.values()) {
+      void markSpaceMessagesDelivered(entry.code, uid).then((ok) => {
+        if (ok) for (const id of entry.ids) deliveredRef.current.add(id);
+      });
+    }
+  }, [state.messages, state.userId, state.spaces]);
 
   // Alt+↑ / Alt+↓ walks the chat list in the sidebar's own order (pinned →
   // recent → rest), so desktop users can flip conversations mouse-free.

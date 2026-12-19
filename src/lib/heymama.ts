@@ -36,6 +36,8 @@ export type Message = {
   editedAt?: number;
   isRead?: boolean;
   readAt?: number;
+  /** Ids of devices that received this message (drives the ✓✓ tick). */
+  deliveredBy?: string[];
   latitude?: number;
   longitude?: number;
   locationName?: string;
@@ -1216,6 +1218,7 @@ type MessageRow = {
   thread_parent_id?: string | null;
   view_once?: boolean | null;
   viewed_by?: string[] | null;
+  delivered_by?: string[] | null;
   created_at: string;
 };
 
@@ -1338,6 +1341,7 @@ const toMessage = (r: MessageRow): Message => {
     ...(typeof r.sig === "string" && r.sig && { sig: r.sig }),
     ...(r.view_once === true && { viewOnce: true }),
     ...(r.viewed_by !== undefined && { viewedBy: r.viewed_by ?? [] }),
+    ...(r.delivered_by !== undefined && { deliveredBy: r.delivered_by ?? [] }),
     createdAt: new Date(r.created_at).getTime(),
   };
 };
@@ -1540,6 +1544,7 @@ async function decryptIfNeeded(msg: Message, code: string): Promise<Message> {
       // body is re-decoded from the decrypted wire text.
       ...(msg.viewOnce !== undefined && { view_once: msg.viewOnce }),
       ...(msg.viewedBy !== undefined && { viewed_by: msg.viewedBy }),
+      ...(msg.deliveredBy !== undefined && { delivered_by: msg.deliveredBy }),
       created_at: new Date(msg.createdAt).toISOString(),
     } as MessageRow);
     return { ...decoded, id: msg.id, spaceId: msg.spaceId, createdAt: msg.createdAt };
@@ -3553,6 +3558,32 @@ export async function markSpaceMessagesRead(spaceCode: string, readerId: string)
     ...(pwHash !== null && { p_password_hash: pwHash }),
   });
   return !error;
+}
+
+/**
+ * Gap M: stamp THIS device as having received every incoming message in the
+ * room (batched, idempotent server-side). Called by the app shell whenever
+ * unstamped incoming messages are in memory — chat open or not — so the
+ * sender's ✓ flips to ✓✓ the moment the message lands on a device.
+ */
+export async function markSpaceMessagesDelivered(
+  spaceCode: string,
+  delivererId: string,
+): Promise<boolean> {
+  if (!spaceCode || !delivererId) return false;
+  try {
+    const { getRoomPassword, hashRoomPassword } = await import("./roomCrypto");
+    const pw = getRoomPassword(spaceCode).trim();
+    const pwHash = pw ? await hashRoomPassword(pw) : null;
+    const { error } = await supabase.rpc("mark_space_messages_delivered", {
+      p_code: spaceCode,
+      p_deliverer_id: delivererId,
+      ...(pwHash !== null && { p_password_hash: pwHash }),
+    });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 /**
