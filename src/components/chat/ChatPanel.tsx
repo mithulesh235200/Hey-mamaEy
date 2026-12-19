@@ -34,6 +34,7 @@ import {
   AudioLines,
   Video,
   X,
+  Eraser,
   Download,
   Search,
   ArrowDown,
@@ -91,6 +92,8 @@ import {
   hideMessageForMe,
   unhideMessage,
   unhideMessages,
+  clearChatForMe,
+  undoClearChat,
   sendMessage,
   getLastSendError,
   consumeViewOnce,
@@ -1754,6 +1757,48 @@ export function ChatPanel({
       removed > 0
         ? `Deleted ${removed} message${removed === 1 ? "" : "s"} for everyone`
         : "Messages could not be deleted",
+    );
+  };
+
+  // Gap J: "Clear chat" — wipes every message in this room from THIS
+  // device (including history not yet loaded); the server copy and other
+  // members' views stay untouched. One confirm, undo offered in the toast.
+  const handleClearChat = () => {
+    if (!space) return;
+    const spaceId = space.id;
+    const inRoom = messages.filter((m) => m.spaceId === spaceId);
+    if (inRoom.length === 0) {
+      toast.info("This chat is already empty for you");
+      return;
+    }
+    const count = inRoom.length;
+    if (
+      !window.confirm(
+        `Clear ${count} message${count === 1 ? "" : "s"} in this chat for you? Others will still see them.`,
+      )
+    ) {
+      return;
+    }
+    const { previous } = clearChatForMe(spaceId);
+    if (pinnedMessage) setPinnedMessage(null);
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      for (const m of inRoom) next.delete(m.id);
+      return next;
+    });
+    clearSelection();
+    toast.success(
+      `Cleared ${count} message${count === 1 ? "" : "s"} for you only — others can still see them`,
+      {
+        duration: 6000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            undoClearChat(spaceId, previous);
+            toast.success("Messages restored");
+          },
+        },
+      },
     );
   };
 
@@ -4058,6 +4103,16 @@ export function ChatPanel({
             className="hidden"
             onChange={(e) => void handleImportFile(e.target.files?.[0])}
           />
+
+          <button
+            type="button"
+            onClick={handleClearChat}
+            title="Clear chat for me"
+            aria-label="Clear chat for me"
+            className="rounded-xl bg-card p-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+          >
+            <Eraser className="size-4" />
+          </button>
 
           <button
             type="button"

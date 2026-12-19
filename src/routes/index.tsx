@@ -116,8 +116,8 @@ function Index() {
   // messages past their Space's auto-destruct window are hidden everywhere
   // (client-side mirror of the server-side prune).
   const visibleMessages = useMemo(
-    () => filterRetained(withoutHidden(state.messages, state.hiddenMessageIds)),
-    [state.messages, state.hiddenMessageIds],
+    () => filterRetained(withoutHidden(state.messages, state.hiddenMessageIds, state.clearedChats)),
+    [state.messages, state.hiddenMessageIds, state.clearedChats],
   );
   const activeMessages = useMemo(() => {
     if (!activeSpace) return [];

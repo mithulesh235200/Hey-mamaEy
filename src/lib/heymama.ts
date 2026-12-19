@@ -129,6 +129,8 @@ export type State = {
   typingMap: Record<string, Record<string, string>>; // spaceId -> { userId: userName }
   readTimestamps: Record<string, number>; // spaceId -> lastReadTime
   hiddenMessageIds: string[]; // message IDs the user deleted for themselves only
+  /** Gap J: chats this device cleared — spaceId -> clear-at message stamp. */
+  clearedChats: Record<string, number>;
   /** MY ROOMS bookmarks, as space CODES (survive id churn + re-joins). */
   pinnedCodes: string[];
   /** Archived chats, as space CODES — hidden from the main list. */
@@ -156,6 +158,7 @@ export type State = {
 const PREFS_KEY = "heymamaey.prefs.v2";
 const READ_KEY = "heymamaey.readTimestamps.v1";
 const HIDDEN_KEY = "heymamaey.hiddenForMe.v1";
+const CLEARED_KEY = "heymamaey.clearedChats.v1";
 const OFFLINE_SNAPSHOT_KEY = "heymamaey.offlineCache.v1";
 const OUTBOX_KEY = "heymamaey.outbox.v1";
 // Re-entry keys (all local, all by CODE so they survive id churn).
@@ -861,6 +864,7 @@ const initialState: State = {
   typingMap: {},
   readTimestamps: {},
   hiddenMessageIds: [],
+  clearedChats: {},
   pinnedCodes: [],
   archivedCodes: [],
   mutedUntil: {},
@@ -1049,11 +1053,54 @@ function saveHiddenIds(ids: string[]) {
   }
 }
 
+function loadClearedChats(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(CLEARED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [id, at] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof at === "number") out[id] = at;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveClearedChats(map: Record<string, number>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CLEARED_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore storage-denied contexts */
+  }
+}
+
+/** Gap J: is this message inside a chat this device cleared? */
+function isInClearedChat(spaceId: string, createdAt: number): boolean {
+  const at = state.clearedChats[spaceId];
+  return typeof at === "number" && createdAt <= at;
+}
+
 /** Messages minus the ones this device's user deleted for themselves. */
-export function withoutHidden(messages: Message[], hiddenIds: string[] | Set<string>): Message[] {
-  if (hiddenIds instanceof Set ? hiddenIds.size === 0 : hiddenIds.length === 0) return messages;
+export function withoutHidden(
+  messages: Message[],
+  hiddenIds: string[] | Set<string>,
+  /** Gap J: pass the store's map so useMemo deps track it (defaults to
+   *  reading the store directly for any other caller). */
+  clearedChats?: Record<string, number>,
+): Message[] {
   const hidden = hiddenIds instanceof Set ? hiddenIds : new Set(hiddenIds);
-  return messages.filter((m) => !hidden.has(m.id));
+  const cleared = clearedChats ?? state.clearedChats;
+  const anyCleared = Object.keys(cleared).length > 0;
+  if (hidden.size === 0 && !anyCleared) return messages;
+  return messages.filter((m) => {
+    if (hidden.has(m.id)) return false;
+    const at = cleared[m.spaceId];
+    return !(typeof at === "number" && m.createdAt <= at);
+  });
 }
 
 /**
@@ -1087,6 +1134,42 @@ export function unhideMessages(messageIds: string[]): number {
 /** Single-message variant of {@link unhideMessages}. */
 export function unhideMessage(messageId: string): boolean {
   return unhideMessages([messageId]) > 0;
+}
+
+/**
+ * Gap J: "Clear chat" — wipes every message in a room from THIS device,
+ * including history not yet loaded; the server copy and everyone else's
+ * view stay untouched. The marker anchors to the room's newest SERVER
+ * timestamp (same clock domain as the messages), so clock skew can never
+ * swallow a message sent right after the clear. Returns what the toast
+ * should report plus what undo needs.
+ */
+export function clearChatForMe(spaceId: string): { cleared: number; previous: number | null } {
+  if (!spaceId) return { cleared: 0, previous: null };
+  const inRoom = state.messages.filter((m) => m.spaceId === spaceId);
+  // Anchor at the newest message we hold. Nothing loaded yet → fall back
+  // to now minus a skew margin, so a message arriving just after the
+  // clear can't be hidden by a fast local clock.
+  let anchor = 0;
+  for (const m of inRoom) if (m.createdAt > anchor) anchor = m.createdAt;
+  if (anchor === 0) anchor = Date.now() - 120_000;
+  const previous = state.clearedChats[spaceId] ?? null;
+  const next = { ...state.clearedChats, [spaceId]: anchor };
+  set({ clearedChats: next });
+  saveClearedChats(next);
+  return { cleared: inRoom.length, previous };
+}
+
+/**
+ * Undo for "Clear chat": drops (or rewinds) the marker so the messages
+ * return on this device — including history that was never loaded.
+ */
+export function undoClearChat(spaceId: string, previous: number | null): void {
+  const next = { ...state.clearedChats };
+  if (previous === null) delete next[spaceId];
+  else next[spaceId] = previous;
+  set({ clearedChats: next });
+  saveClearedChats(next);
 }
 
 /* ---------- wire markers ---------- */
@@ -2037,6 +2120,7 @@ export function hydrate() {
       displayName: prefs.displayName,
       readTimestamps: loadReadTimestamps(),
       hiddenMessageIds: loadHiddenIds(),
+      clearedChats: loadClearedChats(),
       pinnedCodes: loadPinnedCodes(),
       archivedCodes: loadArchivedCodes(),
       mutedUntil: loadMutedUntil(),
@@ -2663,7 +2747,13 @@ export async function globalSearch(query: string): Promise<Message[]> {
     !m.text?.startsWith(REPORT_PREFIX) && !isUserBlocked(m.authorId);
 
   for (const m of state.messages) {
-    if (memberIds.has(m.spaceId) && !hidden.has(m.id) && visible(m) && matches(m.text)) {
+    if (
+      memberIds.has(m.spaceId) &&
+      !hidden.has(m.id) &&
+      !isInClearedChat(m.spaceId, m.createdAt) &&
+      visible(m) &&
+      matches(m.text)
+    ) {
       seen.add(m.id);
       results.push(m);
     }
@@ -2678,7 +2768,14 @@ export async function globalSearch(query: string): Promise<Message[]> {
     if (!error && Array.isArray(data)) {
       for (const row of data as MessageRow[]) {
         const m = toMessage(row);
-        if (seen.has(m.id) || hidden.has(m.id) || !visible(m) || !matches(m.text)) continue;
+        if (
+          seen.has(m.id) ||
+          hidden.has(m.id) ||
+          isInClearedChat(m.spaceId, m.createdAt) ||
+          !visible(m) ||
+          !matches(m.text)
+        )
+          continue;
         seen.add(m.id);
         results.push(m);
       }
@@ -2720,7 +2817,13 @@ export async function searchSpaceMessages(spaceId: string, query: string): Promi
     if (!error && Array.isArray(data)) {
       for (const row of data as MessageRow[]) {
         const m = toMessage(row);
-        if (hidden.has(m.id) || !visible(m) || !matches(m.text)) continue;
+        if (
+          hidden.has(m.id) ||
+          isInClearedChat(m.spaceId, m.createdAt) ||
+          !visible(m) ||
+          !matches(m.text)
+        )
+          continue;
         results.push(m);
       }
     }
@@ -3623,6 +3726,7 @@ export function forgetIdentity() {
     typingMap: {},
     readTimestamps: {},
     hiddenMessageIds: [],
+    clearedChats: {},
     pinnedCodes: [],
     archivedCodes: [],
     mutedUntil: {},
