@@ -3271,6 +3271,26 @@ export function kindForFile(file: File): MediaKind {
   return "file";
 }
 
+const PHOTO_HD_KEY = "heymamaey.photoHd";
+
+/** Gap G: are picked photos sent at HD quality? Device pref (like theme). */
+export function isPhotoHd(): boolean {
+  try {
+    return localStorage.getItem(PHOTO_HD_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setPhotoHd(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(PHOTO_HD_KEY, "true");
+    else localStorage.removeItem(PHOTO_HD_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (file.type.startsWith("image/") && !file.type.includes("svg") && file.size > 800 * 1024) {
@@ -3279,29 +3299,42 @@ export function readFileAsDataUrl(file: File): Promise<string> {
       img.onload = () => {
         URL.revokeObjectURL(url);
         const canvas = document.createElement("canvas");
-        const MAX_WIDTH = 1920;
-        const MAX_HEIGHT = 1080;
-        let width = img.width;
-        let height = img.height;
+        // One draw helper for both qualities: cap the long side, then encode.
+        const draw = (maxW: number, maxH: number, quality: number): string | null => {
+          let width = img.width;
+          let height = img.height;
 
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height = Math.round((height * MAX_WIDTH) / width);
-            width = MAX_WIDTH;
+          if (width > height) {
+            if (width > maxW) {
+              height = Math.round((height * maxW) / width);
+              width = maxW;
+            }
+          } else {
+            if (height > maxH) {
+              width = Math.round((width * maxH) / height);
+              height = maxH;
+            }
           }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width = Math.round((width * MAX_HEIGHT) / height);
-            height = MAX_HEIGHT;
-          }
-        }
 
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return null;
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", 0.85));
+          return canvas.toDataURL("image/jpeg", quality);
+        };
+        // Gap G: HD keeps up to 4096px at q0.92 (sharp text/screenshots);
+        // standard stays 1920×1080 q0.85. The server caps a send at 18.1M
+        // dataURL chars — an HD encode that would blow it (or a missing
+        // canvas) falls back to standard, then to a raw read.
+        let out: string | null = null;
+        if (isPhotoHd()) {
+          out = draw(4096, 4096, 0.92);
+          if (out && out.length > 17_000_000) out = null;
+        }
+        if (!out) out = draw(1920, 1080, 0.85);
+        if (out) {
+          resolve(out);
           return;
         }
         // Fallback to direct read
@@ -3631,6 +3664,7 @@ const DEVICE_PREF_PREFIXES = [
   "heymamaey.ephemeral",
   "heymamaey.translateTarget",
   "heymamaey.wallpaper",
+  "heymamaey.photoHd", // gap G: photo upload quality choice
   "heymamaey.lock", // lock.v1 / lock.state / lock.vault (app lock family)
 ];
 

@@ -100,6 +100,8 @@ import {
   importChatMessages,
   isChatMuted,
   isOffline,
+  isPhotoHd,
+  setPhotoHd,
   useOnline,
   useSyncError,
   useChatState,
@@ -539,6 +541,9 @@ export function ChatPanel({
   const [activePhotoFilter, setActivePhotoFilter] = useState<PhotoFilter>("none");
   // Arms the NEXT photo/video send as view-once (cleared once it goes out).
   const [viewOnce, setViewOnce] = useState(false);
+  // Gap G: photo quality choice (device pref; setter name avoids the
+  // clash with heymama's setPhotoHd util).
+  const [photoHd, setPhotoHdState] = useState(() => isPhotoHd());
   // One consume at a time, so a double tap can't race two open attempts.
   const [openingViewOnce, setOpeningViewOnce] = useState(false);
   // Every open/close starts from fit: a zoomed previous photo must not
@@ -5540,6 +5545,20 @@ export function ChatPanel({
                       }),
                     icon: <EyeOff className={`size-4 ${viewOnce ? "text-primary" : ""}`} />,
                   },
+                  {
+                    label: photoHd
+                      ? "HD photos: ON — sharper, bigger files"
+                      : "HD photos: OFF — tap to sharpen",
+                    action: () => {
+                      const next = !photoHd;
+                      setPhotoHd(next);
+                      setPhotoHdState(next);
+                      toast.info(
+                        next ? "Photos will send in HD" : "Photos will send in standard quality",
+                      );
+                    },
+                    icon: <Sparkles className={`size-4 ${photoHd ? "text-primary" : ""}`} />,
+                  },
                 ],
               },
               {
@@ -5821,6 +5840,24 @@ export function ChatPanel({
               className={viewOnce ? "text-primary ring-1 ring-primary" : ""}
             >
               <EyeOff className="size-4" />
+            </IconBtn>
+            <IconBtn
+              label={
+                photoHd
+                  ? "Send photos in HD (tap for standard)"
+                  : "Send photos in standard quality (tap for HD)"
+              }
+              onClick={() => {
+                const next = !photoHd;
+                setPhotoHd(next);
+                setPhotoHdState(next);
+                toast.info(
+                  next ? "Photos will send in HD" : "Photos will send in standard quality",
+                );
+              }}
+              className={photoHd ? "text-primary ring-1 ring-primary" : ""}
+            >
+              <Sparkles className="size-4" />
             </IconBtn>
             <IconBtn label="Send document" onClick={() => fileInputRef.current?.click()}>
               <Paperclip className="size-4" />
