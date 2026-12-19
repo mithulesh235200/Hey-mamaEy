@@ -71,6 +71,7 @@ import {
   type Theme,
 } from "@/lib/theme";
 import { enablePushForUser, disableWebPush, flushPushToken } from "@/lib/push";
+import { setLinkPreviewPref } from "@/lib/linkPreview";
 import { getQuietHours, isQuietNow, setQuietHours, type QuietHours } from "@/lib/quietHours";
 import {
   awayStatus,
@@ -585,6 +586,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return localStorage.getItem("heymamaey.dataSaver") === "true";
   });
 
+  // Gap I: link previews off = plain links, nothing fetched (privacy +
+  // data). Default ON, matching the long-standing behaviour.
+  const [linkPreviews, setLinkPreviews] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("heymamaey.linkPreview") !== "false";
+  });
+
   useEffect(() => {
     if (!open) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -648,6 +656,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   useEffect(() => {
     savePreference("heymamaey.dataSaver", String(dataSaver));
   }, [dataSaver]);
+
+  useEffect(() => {
+    // Single writer: persists AND pings mounted preview cards.
+    setLinkPreviewPref(linkPreviews);
+  }, [linkPreviews]);
 
   if (!open) return null;
 
@@ -1565,6 +1578,35 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       <span
                         className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
                           dataSaver ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* LINK PREVIEWS — gap I: off = plain links, no fetch */}
+                <div className="border-t border-border pt-4">
+                  <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
+                    <div className="pr-3">
+                      <p className="text-xs font-semibold text-foreground">Link previews</p>
+                      <p className="text-[0.625rem] text-muted-foreground">
+                        When on, links show a title, description and thumbnail (fetched once per
+                        link). When off, links stay plain text and nothing is fetched.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={linkPreviews}
+                      aria-label="Link previews"
+                      onClick={() => setLinkPreviews(!linkPreviews)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                        linkPreviews ? "bg-primary" : "bg-muted"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          linkPreviews ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
                     </button>

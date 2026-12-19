@@ -3,7 +3,13 @@
 // by the server function, then remembered locally.
 import { useEffect, useState } from "react";
 import { Link2 } from "lucide-react";
-import { fetchLinkPreview, peekLinkPreview, type LinkPreview } from "@/lib/linkPreview";
+import {
+  fetchLinkPreview,
+  isLinkPreviewOn,
+  peekLinkPreview,
+  LINK_PREVIEW_PREF_EVENT,
+  type LinkPreview,
+} from "@/lib/linkPreview";
 
 type CardState = { kind: "loading" } | { kind: "ready"; preview: LinkPreview } | { kind: "none" };
 
@@ -21,12 +27,39 @@ export function LinkPreviewCard({ url }: { url: string }) {
     let alive = true;
     void fetchLinkPreview(url).then((preview) => {
       if (!alive) return;
+      // Gap I: the pref may have flipped while this fetch was in flight —
+      // never let a stale response draw a card after previews went off.
+      if (!isLinkPreviewOn()) {
+        setState({ kind: "none" });
+        return;
+      }
       setState(preview ? { kind: "ready", preview } : { kind: "none" });
     });
     return () => {
       alive = false;
     };
   }, [url, state.kind]);
+
+  // Gap I: flipping the Settings switch updates mounted cards at once —
+  // off hides them (and stops any fetch), on re-peeks and fetches.
+  useEffect(() => {
+    const sync = () => {
+      if (!isLinkPreviewOn()) {
+        setState({ kind: "none" });
+        return;
+      }
+      const hit = peekLinkPreview(url);
+      setState(
+        hit === undefined
+          ? { kind: "loading" }
+          : hit
+            ? { kind: "ready", preview: hit }
+            : { kind: "none" },
+      );
+    };
+    window.addEventListener(LINK_PREVIEW_PREF_EVENT, sync);
+    return () => window.removeEventListener(LINK_PREVIEW_PREF_EVENT, sync);
+  }, [url]);
 
   if (state.kind !== "ready") return null;
   const { preview } = state;

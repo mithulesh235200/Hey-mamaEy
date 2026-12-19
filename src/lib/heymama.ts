@@ -3661,6 +3661,7 @@ const DEVICE_PREF_PREFIXES = [
   "heymamaey.notifications",
   "heymamaey.mobileBar",
   "heymamaey.dataSaver",
+  "heymamaey.linkPreview", // gap I: link previews on/off
   "heymamaey.ephemeral",
   "heymamaey.translateTarget",
   "heymamaey.wallpaper",
