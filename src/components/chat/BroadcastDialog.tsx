@@ -3,6 +3,7 @@ import { Check, Info, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { sendMessage, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { confirmAction } from "@/lib/confirm";
 import {
   appendBroadcastRecord,
   createBroadcastList,
@@ -78,9 +79,15 @@ export function BroadcastDialog({
     setShowNew(false);
   };
 
-  const deleteActive = () => {
+  const deleteActive = async () => {
     if (!active) return;
-    if (!window.confirm(`Delete the broadcast list "${active.name || "Untitled"}"?`)) return;
+    const ok = await confirmAction({
+      title: `Delete "${active.name || "Untitled"}"?`,
+      message: "The broadcast list is removed. The chats inside it are not deleted.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     const remaining = lists.filter((l) => l.id !== active.id);
     setLists(remaining);
     setActiveId(remaining[0]?.id ?? null);

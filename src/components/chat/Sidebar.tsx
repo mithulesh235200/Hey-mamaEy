@@ -85,6 +85,7 @@ import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
 import { useDrafts } from "@/lib/drafts";
+import { confirmAction } from "@/lib/confirm";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import {
   ACCENTS,
@@ -569,9 +570,15 @@ export function Sidebar({
         <button
           type="button"
           onClick={async () => {
-            if (!window.confirm(`Leave "${title}"?`)) return;
-            const ok = await leaveSpace(s.id);
-            toast[ok ? "success" : "error"](ok ? `Left ${title}` : "Couldn't leave Space");
+            const ok = await confirmAction({
+              title: `Leave "${title}"?`,
+              message: "You'll need a new invite link or code to come back.",
+              confirmLabel: "Leave",
+              destructive: true,
+            });
+            if (!ok) return;
+            const left = await leaveSpace(s.id);
+            toast[left ? "success" : "error"](left ? `Left ${title}` : "Couldn't leave Space");
           }}
           aria-label={`Leave ${title}`}
           className="opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive min-h-9 min-w-9 inline-flex items-center justify-center"
@@ -758,16 +765,17 @@ export function Sidebar({
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 // Gap A: one stray tap used to replace the identity (and the
                 // backup key) instantly — confirm first, like Settings does.
-                if (
-                  !window.confirm(
-                    "Generate a new identity? Your current identity code and backup key will no longer match this account.",
-                  )
-                ) {
-                  return;
-                }
+                const ok = await confirmAction({
+                  title: "Generate a new identity?",
+                  message:
+                    "Your current identity code and backup key will no longer match this account.",
+                  confirmLabel: "Regenerate",
+                  destructive: true,
+                });
+                if (!ok) return;
                 regenerateId();
                 toast.success("New identity generated");
               }}

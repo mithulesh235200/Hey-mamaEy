@@ -66,6 +66,7 @@ import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { photoForSpace, useContactPhotos } from "@/lib/contactPhotos";
 import { fetchProfilePhotos, useProfilePhoto, useProfilePhotos } from "@/lib/profilePhotos";
 import { useDrafts } from "@/lib/drafts";
+import { confirmAction } from "@/lib/confirm";
 import { textMentions, textMentionsEveryone } from "@/lib/mentions";
 import { pendingLocks, useChatLock } from "@/lib/chatLock";
 import {
@@ -1104,10 +1105,16 @@ export function MobileHome({
                 type="button"
                 onClick={async () => {
                   const space = sheetFor;
-                  if (!window.confirm(`Leave "${chatTitleFor(space, contacts)}"?`)) return;
-                  const ok = await leaveSpace(space.id);
-                  toast[ok ? "success" : "error"](
-                    ok ? `Left ${chatTitleFor(space, contacts)}` : "Couldn’t leave the chat",
+                  const ok = await confirmAction({
+                    title: `Leave "${chatTitleFor(space, contacts)}"?`,
+                    message: "You'll need a new invite link or code to come back.",
+                    confirmLabel: "Leave",
+                    destructive: true,
+                  });
+                  if (!ok) return;
+                  const left = await leaveSpace(space.id);
+                  toast[left ? "success" : "error"](
+                    left ? `Left ${chatTitleFor(space, contacts)}` : "Couldn’t leave the chat",
                   );
                   setSheetFor(null);
                 }}

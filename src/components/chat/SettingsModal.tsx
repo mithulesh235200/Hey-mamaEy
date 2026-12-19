@@ -72,6 +72,7 @@ import {
 } from "@/lib/theme";
 import { enablePushForUser, disableWebPush, flushPushToken } from "@/lib/push";
 import { setLinkPreviewPref } from "@/lib/linkPreview";
+import { confirmAction } from "@/lib/confirm";
 import { getQuietHours, isQuietNow, setQuietHours, type QuietHours } from "@/lib/quietHours";
 import {
   awayStatus,
@@ -473,12 +474,15 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     }
   };
 
-  const handleForgotPasscode = () => {
-    if (
-      !window.confirm(
-        "Remove the reveal passcode on this device?\n\nAnyone who can open this device's settings will then be able to reveal your permanent key without it.",
-      )
-    ) {
+  const handleForgotPasscode = async () => {
+    const ok = await confirmAction({
+      title: "Remove the reveal passcode?",
+      message:
+        "Anyone who can open this device's settings will then be able to reveal your permanent key without it.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
     clearRevealPasscode();
@@ -720,12 +724,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     }
   };
 
-  const handleRegenerateId = () => {
-    if (
-      window.confirm(
-        "Generate a new identity? Your current identity code and backup key will no longer match this account.",
-      )
-    ) {
+  const handleRegenerateId = async () => {
+    const ok = await confirmAction({
+      title: "Generate a new identity?",
+      message: "Your current identity code and backup key will no longer match this account.",
+      confirmLabel: "Regenerate",
+      destructive: true,
+    });
+    if (ok) {
       regenerateId();
       toast.success("Identity Regenerated");
     }
@@ -2104,20 +2110,21 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   )}
 
                   <button
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "Erase this device's identity? You will need your permanent key to get back in.",
-                        )
-                      ) {
-                        forgetIdentity();
-                        hydrate();
-                        toast.success("This device forgotten", {
-                          description:
-                            "A fresh identity was created. Your key still works elsewhere.",
-                        });
-                        onClose();
-                      }
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: "Erase this device's identity?",
+                        message: "You will need your permanent key to get back in.",
+                        confirmLabel: "Erase",
+                        destructive: true,
+                      });
+                      if (!ok) return;
+                      forgetIdentity();
+                      hydrate();
+                      toast.success("This device forgotten", {
+                        description:
+                          "A fresh identity was created. Your key still works elsewhere.",
+                      });
+                      onClose();
                     }}
                     className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs font-semibold text-destructive hover:bg-destructive/20 transition-colors w-full justify-center"
                   >

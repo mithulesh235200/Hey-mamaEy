@@ -32,6 +32,7 @@ import {
 } from "@/lib/contacts";
 import { useContactPhotos } from "@/lib/contactPhotos";
 import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
+import { confirmAction } from "@/lib/confirm";
 import {
   refreshDmRequests,
   respondDmRequest,
@@ -247,8 +248,14 @@ export function People({ userId, variant, onDone }: PeopleProps) {
     }
   };
 
-  const handleRemove = (contact: Contact) => {
-    if (!window.confirm(`Remove ${contact.nickname} from your people?`)) return;
+  const handleRemove = async (contact: Contact) => {
+    const ok = await confirmAction({
+      title: `Remove ${contact.nickname}?`,
+      message: "They'll be removed from your people list. You can add them again later.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
     removeContact(contact.id);
     toast.success(`Removed ${contact.nickname}`);
   };

@@ -239,6 +239,7 @@ import {
   useLiveShares,
 } from "@/lib/liveLocation";
 import { getDraft, setDraft } from "@/lib/drafts";
+import { confirmAction } from "@/lib/confirm";
 import { buildAwaySummary, type AwaySummary } from "@/lib/awaySummary";
 import { ChatLockDialog } from "./ChatLockDialog";
 import { MessageInfoDialog } from "./MessageInfoDialog";
@@ -1664,7 +1665,13 @@ export function ChatPanel({
   };
 
   const handleDeleteForEveryone = async (message: Message) => {
-    if (!window.confirm("Delete this message for everyone?")) return;
+    const ok = await confirmAction({
+      title: "Delete this message for everyone?",
+      message: "Everyone in this chat will no longer see it. This can't be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     const deleted = await deleteMessage(message.id, message.spaceId);
     toast[deleted ? "success" : "error"](
       deleted ? "Message deleted for everyone" : "Message could not be deleted",
@@ -1748,9 +1755,13 @@ export function ChatPanel({
       toast.info("None of the selected messages are yours to delete for everyone");
       return;
     }
-    if (
-      !window.confirm(`Delete ${own.length} message${own.length === 1 ? "" : "s"} for everyone?`)
-    ) {
+    const ok = await confirmAction({
+      title: `Delete ${own.length} message${own.length === 1 ? "" : "s"} for everyone?`,
+      message: "Everyone in this chat will no longer see them. This can't be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
     let removed = 0;
@@ -1774,7 +1785,7 @@ export function ChatPanel({
   // Gap J: "Clear chat" — wipes every message in this room from THIS
   // device (including history not yet loaded); the server copy and other
   // members' views stay untouched. One confirm, undo offered in the toast.
-  const handleClearChat = () => {
+  const handleClearChat = async () => {
     if (!space) return;
     const spaceId = space.id;
     const inRoom = messages.filter((m) => m.spaceId === spaceId);
@@ -1783,11 +1794,13 @@ export function ChatPanel({
       return;
     }
     const count = inRoom.length;
-    if (
-      !window.confirm(
-        `Clear ${count} message${count === 1 ? "" : "s"} in this chat for you? Others will still see them.`,
-      )
-    ) {
+    const ok = await confirmAction({
+      title: `Clear ${count} message${count === 1 ? "" : "s"}?`,
+      message: "They will be removed from this chat for you only. Others will still see them.",
+      confirmLabel: "Clear",
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
     const { previous } = clearChatForMe(spaceId);
@@ -4758,25 +4771,23 @@ export function ChatPanel({
               {space.hasPassword && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        "Remove the room password? The Space becomes open to anyone with the code. Messages encrypted with the old password may stay locked.",
-                      )
-                    )
-                      return;
-                    void (async () => {
-                      const ok = await setSpacePassword(space.id, "");
-                      toast[ok ? "success" : "error"](
-                        ok
-                          ? "Room password removed — room is now open"
-                          : "Couldn't remove password",
-                      );
-                      if (ok) {
-                        setRoomPasswordSettingInput("");
-                        setShowRoomPasswordBox(false);
-                      }
-                    })();
+                  onClick={async () => {
+                    const confirmed = await confirmAction({
+                      title: "Remove the room password?",
+                      message:
+                        "The Space becomes open to anyone with the code. Messages encrypted with the old password may stay locked.",
+                      confirmLabel: "Remove",
+                      destructive: true,
+                    });
+                    if (!confirmed) return;
+                    const ok = await setSpacePassword(space.id, "");
+                    toast[ok ? "success" : "error"](
+                      ok ? "Room password removed — room is now open" : "Couldn't remove password",
+                    );
+                    if (ok) {
+                      setRoomPasswordSettingInput("");
+                      setShowRoomPasswordBox(false);
+                    }
                   }}
                   title="Remove the room password"
                   className="rounded-lg bg-destructive/10 px-2 py-1 font-semibold text-destructive ring-1 ring-destructive/30 hover:bg-destructive/20"
@@ -5064,29 +5075,28 @@ export function ChatPanel({
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (
-                              !window.confirm(
-                                `Remove ${m.name} from this Space? They lose access immediately.`,
-                              )
-                            )
-                              return;
-                            void (async () => {
-                              const ok = await kickSpaceUser(space.id, m.userId);
-                              toast[ok ? "success" : "error"](
-                                ok
-                                  ? `${m.name} removed from the room`
-                                  : "Couldn't remove that member",
+                          onClick={async () => {
+                            const confirmed = await confirmAction({
+                              title: `Remove ${m.name}?`,
+                              message: "They lose access to this Space immediately.",
+                              confirmLabel: "Remove",
+                              destructive: true,
+                            });
+                            if (!confirmed) return;
+                            const ok = await kickSpaceUser(space.id, m.userId);
+                            toast[ok ? "success" : "error"](
+                              ok
+                                ? `${m.name} removed from the room`
+                                : "Couldn't remove that member",
+                            );
+                            if (ok) {
+                              setBans((prev) =>
+                                prev.some((b) => b.userId === m.userId)
+                                  ? prev
+                                  : [...prev, { userId: m.userId, bannedAt: Date.now() }],
                               );
-                              if (ok) {
-                                setBans((prev) =>
-                                  prev.some((b) => b.userId === m.userId)
-                                    ? prev
-                                    : [...prev, { userId: m.userId, bannedAt: Date.now() }],
-                                );
-                                void loadBans();
-                              }
-                            })();
+                              void loadBans();
+                            }
                           }}
                           className="shrink-0 rounded-lg bg-destructive/10 px-2 py-0.5 font-semibold text-destructive ring-1 ring-destructive/30 hover:bg-destructive/20"
                         >

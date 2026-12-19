@@ -9,6 +9,7 @@ import { MobileHome, type MobileTab } from "@/components/chat/MobileHome";
 import { LockScreen } from "@/components/chat/LockScreen";
 import { ChatLockGate } from "@/components/chat/ChatLockGate";
 import { SearchOverlay } from "@/components/chat/SearchOverlay";
+import { ConfirmHost } from "@/components/chat/ConfirmHost";
 import { Sidebar } from "@/components/chat/Sidebar";
 import {
   filterRetained,
@@ -605,6 +606,9 @@ function Index() {
           onNavigate={navigateFromSearch}
         />
       )}
+      {/* Gap: unified confirm dialog — mounted LAST so the focus trap and
+          paint order treat it as the top of the dialog stack. */}
+      <ConfirmHost />
     </main>
   );
 }
