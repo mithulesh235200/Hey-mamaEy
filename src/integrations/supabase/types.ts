@@ -421,7 +421,7 @@ export type Database = {
         };
       };
       search_messages: {
-        Args: { p_query: string; p_user_id: string; p_limit?: number };
+        Args: { p_query: string; p_space_id?: string; p_user_id: string; p_limit?: number };
         Returns: {
           author_id: string;
           author_name: string;

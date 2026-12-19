@@ -124,6 +124,7 @@ import {
   loadOlderMessages,
   requestMessageJump,
   setActiveSpace,
+  searchSpaceMessages,
   THREAD_MARKER,
   type MediaKind,
   type Message,
@@ -2298,6 +2299,30 @@ export function ChatPanel({
   // Hooks must run before any early return (Rules of Hooks).
   const online = useOnline();
 
+  // Gap F: the in-chat box only filters what is ALREADY loaded — older
+  // matches come from a debounced, space-scoped server search (plaintext
+  // only; encrypted copies are matched through the local decrypted list).
+  // Cleared the moment the query or room changes; offline keeps local-only.
+  const [remoteHits, setRemoteHits] = useState<Message[]>([]);
+  useEffect(() => {
+    const q = searchQuery.trim();
+    const sid = space?.id;
+    if (q.length < 2 || !sid) {
+      setRemoteHits((prev) => (prev.length > 0 ? [] : prev));
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void searchSpaceMessages(sid, q).then((rows) => {
+        if (alive) setRemoteHits(rows);
+      });
+    }, 300);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, space?.id]);
+
   // WhatsApp-like composer: grow with content up to max-h-32, then scroll.
   useEffect(() => {
     const el = composerRef.current;
@@ -2312,25 +2337,33 @@ export function ChatPanel({
   // Derived message lists — memoized so composer keystrokes (setText →
   // re-render) don't refilter the whole array on every character. Declared
   // before the early return below so the hook order stays unconditional.
-  const filteredMessages = useMemo(
-    () =>
-      messages.filter((m) => {
-        if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
-        if (m.text?.startsWith(REPORT_PREFIX)) return false;
-        if (isUserBlocked(m.authorId)) return false;
-        if (isGameControl(m.text)) return false;
-        if (isDrawGuessControl(m.text)) return false;
-        if (!matchesSearchFilter(m, searchFilter)) return false;
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-          m.text?.toLowerCase().includes(q) ||
-          m.authorName?.toLowerCase().includes(q) ||
-          m.fileName?.toLowerCase().includes(q)
-        );
-      }),
-    [messages, searchQuery, searchFilter],
-  );
+  const filteredMessages = useMemo(() => {
+    // Gap F: merge in older matches the server found (they aren't in
+    // `messages`), deduped by id, so the in-chat search sees full history.
+    let pool = messages;
+    if (searchQuery.trim() && remoteHits.length > 0) {
+      const known = new Set(messages.map((m) => m.id));
+      const extra = remoteHits.filter((m) => !known.has(m.id));
+      if (extra.length > 0) {
+        pool = [...messages, ...extra].sort((a, b) => a.createdAt - b.createdAt);
+      }
+    }
+    return pool.filter((m) => {
+      if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
+      if (m.text?.startsWith(REPORT_PREFIX)) return false;
+      if (isUserBlocked(m.authorId)) return false;
+      if (isGameControl(m.text)) return false;
+      if (isDrawGuessControl(m.text)) return false;
+      if (!matchesSearchFilter(m, searchFilter)) return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        m.text?.toLowerCase().includes(q) ||
+        m.authorName?.toLowerCase().includes(q) ||
+        m.fileName?.toLowerCase().includes(q)
+      );
+    });
+  }, [messages, searchQuery, searchFilter, remoteHits]);
   // Whether the bulk bar's "Select all" would flip to "Unselect all".
   // Call-log rows render as centered system rows (no tap target), so they
   // are never part of the selection.

@@ -2691,6 +2691,45 @@ export async function globalSearch(query: string): Promise<Message[]> {
   return results;
 }
 
+/**
+ * Gap F: full-history search inside ONE space. The in-chat box only
+ * filters messages already loaded, so older matches come from here —
+ * same plaintext-only rule as globalSearch (ciphertext isn't matchable
+ * server-side; decrypted copies live in state.messages and are matched
+ * locally by the caller). Offline / RPC unavailable: empty, and the
+ * caller keeps its in-memory results.
+ */
+export async function searchSpaceMessages(spaceId: string, query: string): Promise<Message[]> {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2 || !spaceId) return [];
+
+  const hidden = new Set(state.hiddenMessageIds);
+  const results: Message[] = [];
+  const matches = (t: string | undefined): t is string =>
+    !!t && !t.startsWith("__enc1__.") && t.toLowerCase().includes(q);
+  const visible = (m: Message): boolean =>
+    !m.text?.startsWith(REPORT_PREFIX) && !isUserBlocked(m.authorId);
+
+  try {
+    const { data, error } = await supabase.rpc("search_messages", {
+      p_query: query.trim(),
+      p_user_id: state.userId,
+      p_limit: 50,
+      p_space_id: spaceId,
+    });
+    if (!error && Array.isArray(data)) {
+      for (const row of data as MessageRow[]) {
+        const m = toMessage(row);
+        if (hidden.has(m.id) || !visible(m) || !matches(m.text)) continue;
+        results.push(m);
+      }
+    }
+  } catch {
+    /* offline / RPC unavailable: in-memory hits only */
+  }
+  return results;
+}
+
 async function insertMessage(msg: Omit<Message, "id" | "createdAt" | "authorId" | "authorName">) {
   const space = state.spaces.find((s) => s.id === msg.spaceId);
   if (!space) return false;
