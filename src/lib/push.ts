@@ -101,6 +101,21 @@ async function syncPushMentionOnly(userId: string, token: string): Promise<void>
   }
 }
 
+/** Mirror this device's ARCHIVED rooms onto its push token row. An
+ *  archived chat must stay silent while the app is closed (gap E) — the
+ *  edge function drops tokens whose archive list holds the incoming room. */
+async function syncPushArchived(userId: string, token: string): Promise<void> {
+  try {
+    await supabase.rpc("set_push_archived", {
+      p_user_id: userId,
+      p_token: token,
+      p_codes: store.get().archivedCodes ?? [],
+    });
+  } catch {
+    /* best-effort — the next flush retries */
+  }
+}
+
 /** Uploads the stored token (FCM or web subscription) for this identity. */ export async function flushPushToken(
   userId: string,
 ): Promise<boolean> {
@@ -114,11 +129,13 @@ async function syncPushMentionOnly(userId: string, token: string): Promise<void>
     });
     if (error) return false;
     // A (re)registered row starts with empty preference maps — ride this
-    // device's mutes, quiet window and blocklist along so they hold while
-    // the app is closed. Best-effort: the next flush repairs a missed sync.
+    // device's mutes, quiet window, blocklist and archive list along so
+    // they hold while the app is closed. Best-effort: the next flush
+    // repairs a missed sync.
     await syncPushMutes(userId, token);
     await syncPushBlocklist(userId, token);
     await syncPushMentionOnly(userId, token);
+    await syncPushArchived(userId, token);
     return true;
   } catch {
     return false;

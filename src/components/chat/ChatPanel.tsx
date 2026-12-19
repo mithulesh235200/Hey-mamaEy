@@ -773,7 +773,7 @@ export function ChatPanel({
   );
   // Chat mute (8h / 1w / 1y / until turned off) — read straight from the
   // store so menu, bell state, chime and notifications never drift apart.
-  const { mutedUntil, spaces: allSpaces, readTimestamps } = useChatState();
+  const { mutedUntil, spaces: allSpaces, readTimestamps, archivedCodes } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   // Mention-only rooms (gap #10): codes held back for everything but an
   // @mention — drives the checkmark in the bell menu.
@@ -1141,6 +1141,9 @@ export function ChatPanel({
       const lastSpace =
         last.spaceId === space?.id ? space : allSpaces.find((s) => s.id === last.spaceId);
       const lastMuted = lastSpace ? isChatMuted(mutedUntil, lastSpace.code) : false;
+      // Archived chat: hidden means hidden — no chime, no desktop
+      // notification for a room the user filed away (gap E).
+      const lastArchived = lastSpace ? archivedCodes.includes(lastSpace.code) : false;
       // Mention-only room: everything except a message that pings ME
       // (@YourName / @everyone) is held back — same spots as mute.
       const lastMentionOnly = lastSpace ? isMentionOnly(lastSpace.code) : false;
@@ -1148,7 +1151,8 @@ export function ChatPanel({
       const heldBack = lastMentionOnly && !pingsMe;
       // Quiet hours: the nightly window silences this device entirely.
       const quiet = isQuietNow();
-      const silenced = mutedSound || !soundEffectsEnabled || lastMuted || quiet || heldBack;
+      const silenced =
+        mutedSound || !soundEffectsEnabled || lastMuted || lastArchived || quiet || heldBack;
       // A chat with a custom tone plays it; everything else keeps the
       // classic receive chime. Muted chats stay silent either way.
       const customTone = lastSpace ? getChatTone(lastSpace.code) : "default";
@@ -1170,7 +1174,14 @@ export function ChatPanel({
           ? ""
           : ` in ${lastSpace ? chatTitleFor(lastSpace, contacts) : "another chat"}`;
       announce(`New message${spokenWhere} from ${last.authorName}: ${spoken}`);
-      if (document.hidden && notificationsEnabled && !lastMuted && !quiet && !heldBack) {
+      if (
+        document.hidden &&
+        notificationsEnabled &&
+        !lastMuted &&
+        !lastArchived &&
+        !quiet &&
+        !heldBack
+      ) {
         // Name the chat the message actually landed in (it may not be the
         // one on screen), and never leak encrypted content in a preview.
         const lastTitle = lastSpace ? chatTitleFor(lastSpace, contacts) : chatTitle || "Space";
@@ -1204,6 +1215,7 @@ export function ChatPanel({
     space,
     chatTitle,
     mutedUntil,
+    archivedCodes,
     allSpaces,
     contacts,
   ]);

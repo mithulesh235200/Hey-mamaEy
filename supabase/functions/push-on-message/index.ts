@@ -116,6 +116,8 @@ type TokenRow = {
   mention_only?: string[] | null;
   /** Owner's display name, so the mention test can match "@Name". */
   display_name?: string | null;
+  /** Rooms this device has ARCHIVED — silent, no push (gap E). */
+  archived_codes?: string[] | null;
 };
 
 function snippetFor(msg: NewMessage): string {
@@ -249,6 +251,9 @@ Deno.serve(async (req: Request) => {
     const deliverable = rows.filter((t) => {
       const until = t.muted_until?.[space.code];
       if (typeof until === "number" && until > now) return false;
+      // Archived room: this device filed the chat away — hidden means
+      // silent until it is unarchived (gap E, same drop as mute).
+      if (Array.isArray(t.archived_codes) && t.archived_codes.includes(space.code)) return false;
       if (quietActive(t.quiet_hours, at)) return false;
       // This device blocked the author — their pushes never land.
       if (t.blocked_authors?.[msg.author_id]) return false;

@@ -307,6 +307,9 @@ function Index() {
         // Muted chat — the chime and the desktop notification both honour
         // this; the toast must not be the one that betrays the mute.
         if (isChatMuted(current.mutedUntil, code)) return;
+        // Archived chat: hidden means hidden — no toast for a room the
+        // user filed away (gap E, same silence as mute).
+        if (current.archivedCodes.includes(code)) return;
         // Mention-only room: the body is the message snippet, so a message
         // that doesn't ping me stays as quiet as the chime keeps it.
         if (isMentionOnly(code) && !messagePingsMe(body, current.displayName)) return;
@@ -318,13 +321,13 @@ function Index() {
   }, [lockState]);
 
   useEffect(() => {
-    // Mutes, quiet hours and the blocklist all live on the token row, so
-    // every change re-flushes — a fresh row starts empty and would buzz
-    // for muted chats / blocked people otherwise.
+    // Mutes, quiet hours, the blocklist and the archive list all live on
+    // the token row, so every change re-flushes — a fresh row starts empty
+    // and would buzz for muted/archived chats / blocked people otherwise.
     if (state.userId && state.mutedUntil && state.blockedUsers) {
       void flushPushToken(state.userId);
     }
-  }, [state.userId, state.mutedUntil, state.blockedUsers]);
+  }, [state.userId, state.mutedUntil, state.blockedUsers, state.archivedCodes]);
 
   // Stranger message requests: poll the inbox (and on reconnect) so the
   // People → Requests queue stays live, and announce genuinely new arrivals.

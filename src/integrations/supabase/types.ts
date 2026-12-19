@@ -337,6 +337,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      set_push_archived: {
+        Args: { p_codes: string[]; p_token: string; p_user_id: string };
+        Returns: boolean;
+      };
       register_space_member: {
         Args: { p_code: string; p_user_id: string };
         Returns: boolean;
