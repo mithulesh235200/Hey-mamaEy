@@ -10,6 +10,13 @@
  * can never be used to hammer a site), RETRY with exponential backoff for
  * transport blips, and a per-host CIRCUIT BREAKER (a host that keeps
  * failing gets 30 s of quiet).
+ *
+ * SSRF guard (gap: link-preview hardening): the URL is checked before ANY
+ * request goes out — hostname rules first (no DNS, no rate token), then a
+ * DNS lookup where EVERY resolved address must be public — and redirects
+ * are followed by hand so each hop is re-checked. A public page that 302s
+ * to http://169.254.169.254/ (cloud metadata) or http://intranet/ gets no
+ * fetch at all. If DNS can't be verified, we fail closed.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { CircuitBreaker, withRetry } from "./resilience";
@@ -27,6 +34,9 @@ const MAX_BYTES = 400_000;
 /** Per ATTEMPT (one retry with backoff may follow). */
 const TIMEOUT_MS = 5_000;
 const RETRY_BACKOFF_MS = 400;
+/** Redirect hops we follow by hand — every one re-runs the SSRF check. */
+const MAX_REDIRECTS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 300;
 
@@ -124,6 +134,67 @@ function absoluteUrl(candidate: string, base: URL): string | null {
   }
 }
 
+/* ---------- SSRF guard ---------- */
+
+/** Loopback, private, link-local (cloud metadata!), CGNAT, multicast, ULA. */
+function isPrivateIp(raw: string): boolean {
+  const ip = raw.replace(/^\[|\]$/g, "").toLowerCase();
+  // IPv4 embedded in IPv6 (mapped / compatible / NAT64) → judge the IPv4.
+  const embedded = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/)?.[1];
+  if (embedded && (ip.startsWith("::ffff:") || ip.startsWith("::") || ip.startsWith("64:ff9b:"))) {
+    return isPrivateIp(embedded);
+  }
+  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    if (a === 0 || a === 10 || a === 127) return true; // this-net / private / loopback
+    if (a === 169 && b === 254) return true; // link-local + cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // private
+    if (a === 192 && b === 168) return true; // private
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast + reserved
+    return false;
+  }
+  if (ip === "::" || ip === "::1") return true; // IPv6 unspecified + loopback
+  if (/^f[cd]/.test(ip)) return true; // fc00::/7 unique local
+  if (/^fe[89ab]/.test(ip)) return true; // fe80::/10 link-local
+  if (/^ff/.test(ip)) return true; // multicast
+  return false;
+}
+
+/** Names that are never a public website — checked WITHOUT any DNS lookup. */
+function isBlockedHostname(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!h) return true;
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan") || h.endsWith(".home"))
+    return true;
+  if (!h.includes(".") && !h.includes(":")) return true; // single-label intranet name
+  if (isPrivateIp(h)) return true; // literal private/loopback IP in the URL
+  return false;
+}
+
+/**
+ * Resolve the hostname and require EVERY address to be public (a name with
+ * one public and one private A-record can still land us inside the network).
+ * Fails closed: if DNS can't be checked, the URL is refused.
+ */
+async function resolvesPublic(url: URL): Promise<boolean> {
+  try {
+    // Built at runtime + @vite-ignore so the browser bundle never tries to
+    // inline node:dns (this path only ever runs inside the server function).
+    const specifier = ["node", "dns/promises"].join("/");
+    const dns = (await import(/* @vite-ignore */ specifier)) as typeof import("node:dns/promises");
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const found = await dns.lookup(host, { all: true });
+    if (found.length === 0) return false;
+    return found.every((entry) => !isPrivateIp(entry.address));
+  } catch {
+    return false;
+  }
+}
+
 /* ---------- state: cache, rate windows, breakers ---------- */
 
 type CacheEntry = { at: number; value: LinkPreview | null };
@@ -182,21 +253,46 @@ function breakerFor(hostname: string): CircuitBreaker {
   return breaker;
 }
 
+/**
+ * Fetch with redirects followed BY HAND: every hop re-runs the SSRF check,
+ * because a public page is free to 302 to http://169.254.169.254/ or an
+ * internal host. Returns null when a hop is refused (or the cap is hit);
+ * transport errors still THROW so the retry/backoff path can run.
+ */
+async function fetchGuarded(start: URL, signal: AbortSignal): Promise<Response | null> {
+  let current = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (isBlockedHostname(current.hostname)) return null;
+    if (!(await resolvesPublic(current))) return null;
+    const response = await fetch(current.toString(), {
+      signal,
+      redirect: "manual",
+      headers: {
+        accept: "text/html,application/xhtml+xml",
+        "user-agent": BROWSER_UA,
+      },
+    });
+    if (!REDIRECT_STATUSES.has(response.status)) return response;
+    const location = response.headers.get("location");
+    void response.body?.cancel().catch(() => undefined);
+    if (!location) return null;
+    try {
+      current = new URL(location, current);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /** Fetch + parse ONE attempt. Network trouble THROWS (retryable); a server
  * that answers — even with an error page — resolves normally. */
 async function fetchAndParse(parsed: URL): Promise<LinkPreview | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(parsed.toString(), {
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        accept: "text/html,application/xhtml+xml",
-        "user-agent": BROWSER_UA,
-      },
-    });
-    if (!response.ok) return null;
+    const response = await fetchGuarded(parsed, controller.signal);
+    if (!response || !response.ok) return null;
     const type = response.headers.get("content-type") ?? "";
     if (type && !type.includes("html")) return null;
 
@@ -236,16 +332,26 @@ async function buildPreview(rawUrl: string): Promise<LinkPreview | null> {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  // SSRF guard, part 1: names that are never a public website — no DNS
+  // lookup, no rate token burned (localhost, *.local, intranet names,
+  // literal private/loopback IPs).
+  if (isBlockedHostname(parsed.hostname)) return null;
   const url = parsed.toString();
 
   // 1) Cache — a repeat link never re-hits the network (misses included).
+  //    The entry was produced by a validated fetch and lives ≤ 10 min.
   const cached = cacheGet(url);
   if (cached) return cached.value;
 
   // 2) Rate limit — this proxy can never be used to hammer a site.
   if (!allowFetch(parsed.hostname)) return null;
 
-  // 3) Fetch: one retry with backoff, all under the host's circuit breaker
+  // 3) SSRF guard, part 2: resolve the name — EVERY address must be public
+  //    (and refuse outright when DNS can't be checked). Costs one token so
+  //    the resolver can't be spammed faster than the limits allow.
+  if (!(await resolvesPublic(parsed))) return null;
+
+  // 4) Fetch: one retry with backoff, all under the host's circuit breaker
   //    (3 consecutive hard failures → 30 s of quiet, no requests at all).
   try {
     const value = await breakerFor(parsed.hostname).run(() =>
