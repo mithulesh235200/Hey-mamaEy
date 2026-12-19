@@ -728,13 +728,22 @@ export function ChatPanel({
   // rejects). nowTick exists only to re-render while a countdown runs.
   const [slowUntil, setSlowUntil] = useState<{ spaceId: string; until: number } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // Gap D: ONE self-rescheduling timer per countdown — the old version tore
+  // the interval down and rebuilt it on every tick (and on every space
+  // object refresh). It stops by itself when the window closes, after one
+  // last tick that clears the countdown UI.
   useEffect(() => {
-    if (!slowUntil || slowUntil.spaceId !== space?.id || slowUntil.until <= Date.now()) {
-      return;
-    }
-    const id = window.setInterval(() => setNowTick(Date.now()), 400);
-    return () => window.clearInterval(id);
-  }, [slowUntil, space, nowTick]);
+    if (!slowUntil || slowUntil.spaceId !== space?.id) return;
+    let id = 0;
+    const schedule = () => {
+      id = window.setTimeout(() => {
+        setNowTick(Date.now());
+        if (slowUntil.until > Date.now()) schedule();
+      }, 400);
+    };
+    if (slowUntil.until > Date.now()) schedule();
+    return () => window.clearTimeout(id);
+  }, [slowUntil, space?.id]);
   // While a batch of attachments uploads: which file is going out now, and
   // (once bytes start moving) how much of THAT file has gone up.
   const [attachProgress, setAttachProgress] = useState<{
