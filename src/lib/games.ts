@@ -85,7 +85,7 @@ export function moveMessageText(cardId: string, cell: number): string {
   return `${GAME_MOVE_PREFIX}${cardId}:${cell}`;
 }
 
-export type DerivedGame = {
+type DerivedGame = {
   creator: string;
   creatorName: string;
   /** First opponent to join — everyone else is a spectator. */

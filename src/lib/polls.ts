@@ -19,7 +19,7 @@ export const POLL_CLOSED_MARKER = "[CLOSED]";
  * correct option (matching the numbers shown in the poll). The bare
  * `[QUIZ]` form (no number) still flags a quiz with nothing to reveal.
  */
-export const POLL_QUIZ_PREFIX = "[QUIZ";
+const POLL_QUIZ_PREFIX = "[QUIZ";
 
 /** Build the quiz marker line for a 0-based correct option index. */
 export function quizMarker(correctIndex: number): string {

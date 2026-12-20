@@ -18,7 +18,7 @@ export type QuietHours = {
   offsetMin: number;
 };
 
-export const DEFAULT_QUIET: QuietHours = {
+const DEFAULT_QUIET: QuietHours = {
   enabled: false,
   start: "22:00",
   end: "07:00",

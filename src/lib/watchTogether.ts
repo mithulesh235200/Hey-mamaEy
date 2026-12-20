@@ -35,7 +35,7 @@ function parseUrl(url: string): URL | null {
  * isn't YouTube at all. Handles youtu.be, watch?v=, /shorts/, /embed/ and
  * /live/ forms on www, m and music hosts.
  */
-export function youtubeIdFrom(raw: string): string | null {
+function youtubeIdFrom(raw: string): string | null {
   const url = cleanUrl(raw.trim());
   if (!/^https?:\/\//i.test(url)) return null;
   const parsed = parseUrl(url);
@@ -93,11 +93,6 @@ export function readWatch(
   const videoId = youtubeIdFrom(raw);
   if (!videoId) return null;
   return { videoId, url: cleanUrl(raw) };
-}
-
-/** True for a watch card — used to keep cards out of edit paths. */
-export function isWatchCard(text: string | null | undefined): boolean {
-  return readWatch(text) !== null;
 }
 
 /** Chat-list preview: cards read as a friendly label, never the marker. */

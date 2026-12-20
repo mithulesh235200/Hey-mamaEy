@@ -104,7 +104,7 @@ export function refreshDmRequests(force = false): Promise<DmRequest[]> {
   return inFlight;
 }
 
-export type RespondResult =
+type RespondResult =
   | { status: "open"; space: Space }
   | { status: "accepted" }
   | { status: "declined" }

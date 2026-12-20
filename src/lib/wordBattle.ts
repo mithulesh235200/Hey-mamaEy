@@ -9,7 +9,7 @@
 // poll votes do.
 
 /** Hidden guess: `__word_guess__:<cardId>:<word>` (lowercase a-z). */
-export const WORD_GUESS_PREFIX = "__word_guess__:";
+const WORD_GUESS_PREFIX = "__word_guess__:";
 
 /** Card header line: `🔤 **WORD BATTLE**` — readable in exports/search. */
 const WORD_HEADER_RE = /^🔤\s*\*\*WORD BATTLE\*\*$/;
@@ -130,7 +130,7 @@ yield young yours youth zebra
 `;
 
 /** The answer list — deterministic, offline, shared by every device. */
-export const WORD_LIST: readonly string[] = WORDS_RAW.trim().split(/\s+/);
+const WORD_LIST: readonly string[] = WORDS_RAW.trim().split(/\s+/);
 
 /* ---------- the daily word ---------- */
 
@@ -220,14 +220,14 @@ export function guessMessageText(cardId: string, guess: string): string {
 
 /* ---------- derivation from the message list ---------- */
 
-export type WordGuess = {
+type WordGuess = {
   word: string;
   tiles: Tile[];
   at: number;
   id: string;
 };
 
-export type WordPlayer = {
+type WordPlayer = {
   id: string;
   name: string;
   /** Counted guesses in order — stops at the solve or at MAX_TRIES. */
@@ -240,7 +240,7 @@ export type WordPlayer = {
   out: boolean;
 };
 
-export type WordBattleView = {
+type WordBattleView = {
   /** The secret answer for this card's day. */
   word: string;
   /** e.g. "Mon, Dec 15". */

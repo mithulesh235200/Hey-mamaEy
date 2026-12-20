@@ -11,8 +11,8 @@ const IDKEY_STORAGE = "heymamaey.idkey.v1";
 const AUTHOR_KEY_CACHE = "heymamaey.idkeys.v1";
 const AUTHOR_KEY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-export const ADMIN_SIGN_PREFIX = "heymamaey-admin-v1";
-export const MSG_SIGN_PREFIX = "heymamaey-msg-v1";
+const ADMIN_SIGN_PREFIX = "heymamaey-admin-v1";
+const MSG_SIGN_PREFIX = "heymamaey-msg-v1";
 
 /* ---------- encoding helpers ---------- */
 
@@ -103,7 +103,7 @@ function loadStoredPrivateJwk(): StoredJwk | null {
 }
 
 /** Device identity keypair (generated once, persisted). Null when unavailable. */
-export async function ensureIdentityKeypair(): Promise<CryptoKeyPair | null> {
+async function ensureIdentityKeypair(): Promise<CryptoKeyPair | null> {
   if (pairMemo) return pairMemo;
   const subtle = subtleOrNull();
   if (!subtle) return null;
@@ -157,7 +157,7 @@ export async function ensureIdentityKeypair(): Promise<CryptoKeyPair | null> {
   }
 }
 
-export async function getPublicJwk(): Promise<{ x: string; y: string } | null> {
+async function getPublicJwk(): Promise<{ x: string; y: string } | null> {
   const pair = await ensureIdentityKeypair();
   if (!pair) return null;
   try {
@@ -172,7 +172,7 @@ export async function getPublicJwk(): Promise<{ x: string; y: string } | null> {
 }
 
 /** Registry payload: canonical minimal public JWK text. */
-export function publicJwkText(x: string, y: string): string {
+function publicJwkText(x: string, y: string): string {
   return JSON.stringify({ kty: "EC", crv: "P-256", x, y });
 }
 
@@ -193,10 +193,6 @@ export async function fingerprintOfPublicKey(x: string, y: string): Promise<stri
   } catch {
     return null;
   }
-}
-
-export function shortFingerprint(full: string): string {
-  return full.length >= 9 ? full.slice(0, 9) : full;
 }
 
 export async function registrationHash(permanentKey: string): Promise<string> {
@@ -264,7 +260,7 @@ export function clearIdentityKey(): void {
 
 /* ---------- message signatures ---------- */
 
-export type WireFields = {
+type WireFields = {
   code: string;
   authorId: string;
   kind: string;
@@ -274,7 +270,7 @@ export type WireFields = {
   forwarded?: boolean;
 };
 
-export async function canonicalMessage(fields: WireFields): Promise<string> {
+async function canonicalMessage(fields: WireFields): Promise<string> {
   const textHash = await sha256Hex(fields.wireText ?? "");
   const dataHash = fields.dataUrl ? await sha256Hex(fields.dataUrl) : "";
   return [

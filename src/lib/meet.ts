@@ -26,7 +26,7 @@ export const MEET_TOPICS: { id: MeetTopicId; emoji: string; label: string }[] = 
   { id: "random", emoji: "🎲", label: "Random" },
 ];
 
-export type MeetResult =
+type MeetResult =
   | { status: "waiting"; waiting: number }
   | { status: "matched"; other: string; space: SpaceRow }
   | { status: "busy" }
@@ -46,11 +46,6 @@ function readBlocklist(): string[] {
   } catch {
     return [];
   }
-}
-
-/** Identities I never want to be matched with again (device-local). */
-export function loadMeetBlocklist(): string[] {
-  return readBlocklist();
 }
 
 /** Block after a match: persistent, survives reloads. */

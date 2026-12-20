@@ -28,7 +28,7 @@ const ICE_SERVERS: RTCConfiguration = {
 
 const CHUNK_SIZE = 32768; // 32 KB chunks for high WebRTC throughput
 
-export type P2PTransferStatus =
+type P2PTransferStatus =
   "idle" | "connecting" | "transferring" | "completed" | "failed" | "cancelled";
 
 export type P2PProgressInfo = {
@@ -43,7 +43,7 @@ export type P2PProgressInfo = {
   error?: string;
 };
 
-export type P2PProgressCallback = (info: P2PProgressInfo) => void;
+type P2PProgressCallback = (info: P2PProgressInfo) => void;
 
 // Active transfer sessions pool
 const activeSenders = new Map<string, P2PFileSenderSession>();
@@ -73,7 +73,7 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
 /**
  * P2P File Sender Session using WebRTC DataChannel
  */
-export class P2PFileSenderSession {
+class P2PFileSenderSession {
   public transferId: string;
   public file: File;
   public userId: string;
@@ -297,7 +297,7 @@ export class P2PFileSenderSession {
 /**
  * P2P File Receiver Session using WebRTC DataChannel
  */
-export class P2PFileReceiverSession {
+class P2PFileReceiverSession {
   public transferId: string;
   public userId: string;
   private pc: RTCPeerConnection | null = null;

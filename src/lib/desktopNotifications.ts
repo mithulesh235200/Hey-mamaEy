@@ -7,21 +7,16 @@
  * stay in sync. Permission is only ever requested from a real user tap.
  */
 
-export type DesktopNotifState = "unsupported" | "default" | "granted" | "denied";
+type DesktopNotifState = "unsupported" | "default" | "granted" | "denied";
 
 const PREF_KEY = "heymamaey.notifications";
 
-export function desktopNotificationsSupported(): boolean {
+function desktopNotificationsSupported(): boolean {
   return typeof window !== "undefined" && "Notification" in window;
 }
 
-export function notificationPermission(): DesktopNotifState {
-  if (!desktopNotificationsSupported()) return "unsupported";
-  return Notification.permission as DesktopNotifState;
-}
-
 /** Is the preference currently on? */
-export function desktopNotificationsOn(): boolean {
+function desktopNotificationsOn(): boolean {
   try {
     return localStorage.getItem(PREF_KEY) === "true";
   } catch {

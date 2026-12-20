@@ -18,8 +18,8 @@
 
 import type { Message } from "./heymama";
 
-export const CHAT_EXPORT_FORMAT = "heymamaey-chat-export";
-export const CHAT_EXPORT_VERSION = 1;
+const CHAT_EXPORT_FORMAT = "heymamaey-chat-export";
+const CHAT_EXPORT_VERSION = 1;
 
 /** Inline (data:) payloads bigger than this are dropped, matching the
  *  offline snapshot's 150 KB rule — a chat file must stay small. */
@@ -171,7 +171,7 @@ function sanitizeMessage(raw: unknown, index: number): Message | null {
   return msg;
 }
 
-export type ChatImportResult =
+type ChatImportResult =
   | { ok: true; spaceCode: string; spaceName: string; messages: Message[] }
   | { ok: false; error: string };
 

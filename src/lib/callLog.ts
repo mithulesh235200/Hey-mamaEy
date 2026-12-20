@@ -6,7 +6,7 @@
 /** Prefix of a call-log message: `__call_log__:<mode>:<seconds>`. */
 export const CALL_LOG_PREFIX = "__call_log__:";
 
-export type CallLog = {
+type CallLog = {
   mode: "voice" | "video";
   /** Seconds the call was connected; 0 means it never connected (missed). */
   seconds: number;
@@ -22,7 +22,7 @@ export function parseCallLog(text: string | null | undefined): CallLog | null {
 }
 
 /** `2:41` / `1:02:03`, or `missed` when the call never connected. */
-export function formatCallDuration(seconds: number): string {
+function formatCallDuration(seconds: number): string {
   if (seconds <= 0) return "missed";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);

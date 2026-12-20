@@ -5,9 +5,7 @@
  */
 import { translateTextFn, type Translation } from "./translateServer";
 
-export type { Translation };
-
-export type Language = { code: string; label: string };
+type Language = { code: string; label: string };
 
 /** Targets offered in the "Translate to" picker (the app UI is English). */
 export const LANGUAGES: Language[] = [

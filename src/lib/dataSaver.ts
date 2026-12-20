@@ -15,13 +15,3 @@ export function isDataSaverOn(): boolean {
     return false;
   }
 }
-
-export function setDataSaver(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(KEY, "true");
-    else localStorage.removeItem(KEY);
-  } catch {
-    /* storage denied — the preference just won't stick */
-  }
-  window.dispatchEvent(new Event("heymamaey:preferences-updated"));
-}

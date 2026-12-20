@@ -21,7 +21,7 @@ export function repeatLabel(repeat: RepeatId): string {
   return REPEAT_OPTIONS.find((option) => option.id === repeat)?.label ?? repeat;
 }
 
-export type ScheduledMessage = {
+type ScheduledMessage = {
   id: string;
   spaceId: string;
   text: string;
@@ -45,7 +45,7 @@ export type ScheduledMessage = {
  * weekends for "weekdays"), +7 days, or the same date next month clamped to
  * that month's length (Jan 31 → Feb 28/29 — a series must never crash).
  */
-export function nextOccurrence(from: number, repeat: RepeatId): number {
+function nextOccurrence(from: number, repeat: RepeatId): number {
   const d = new Date(from);
   switch (repeat) {
     case "daily":

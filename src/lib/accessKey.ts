@@ -131,11 +131,6 @@ export function validatePermanentAccessKey(input: string): {
   };
 }
 
-/** True when the string is a plausible access key (v1 or v2). */
-export function looksLikeAccessKey(input: string): boolean {
-  return validatePermanentAccessKey(input).valid;
-}
-
 /**
  * Fast synchronous FNV-1a hash for deterministic identity derivation.
  * Only used to SHAPE the public display ID — it is not a security control
@@ -187,7 +182,7 @@ export function deriveUserIdFromAccessKey(key: string): string {
 
 /* ---------- backup payload types ---------- */
 
-export type ContactPayload = {
+type ContactPayload = {
   id: string;
   nickname: string;
   spaceCode?: string;
@@ -195,7 +190,7 @@ export type ContactPayload = {
 };
 
 /** Device identity private key (JWK) — same trust root as the access key. */
-export type IdentityKeyPayload = {
+type IdentityKeyPayload = {
   kty: string;
   crv: string;
   x: string;
@@ -203,7 +198,7 @@ export type IdentityKeyPayload = {
   d: string;
 };
 
-export type AccessKeyPayload = {
+type AccessKeyPayload = {
   key: string;
   userId: string;
   displayName: string;
@@ -212,7 +207,7 @@ export type AccessKeyPayload = {
   idk?: IdentityKeyPayload;
 };
 
-export type ParsedBackup = {
+type ParsedBackup = {
   key: string;
   userId: string;
   displayName?: string;

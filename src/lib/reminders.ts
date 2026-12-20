@@ -12,7 +12,7 @@ import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { showDesktopNotification } from "./desktopNotifications";
 
-export type Reminder = {
+type Reminder = {
   id: string;
   spaceId: string;
   messageId: string;

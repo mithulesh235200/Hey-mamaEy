@@ -21,7 +21,7 @@ export type StickerDef = {
   tile: string;
 };
 
-export const STICKER_PREFIX = "sticker-";
+const STICKER_PREFIX = "sticker-";
 
 export const STICKERS: StickerDef[] = [
   { id: "hi", emoji: "👋", label: "Hi", tile: "#dbeafe" },

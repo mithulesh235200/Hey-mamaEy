@@ -86,7 +86,7 @@ async function deriveAesKey(myPriv: CryptoKey, peerPub: EcPub, linkId: string): 
 
 /* ---------- QR format ---------- */
 
-export type LinkTarget = { linkId: string; pub: EcPub };
+type LinkTarget = { linkId: string; pub: EcPub };
 
 /**
  * Parses `HME-LINK1:<linkId>:<x>:<y>`. Strict: everything here is public
@@ -111,7 +111,7 @@ function buildLinkQr(linkId: string, pub: EcPub): string {
 
 /* ---------- display side (device without identity) ---------- */
 
-export type LinkedIdentity = { key: string; token: string };
+type LinkedIdentity = { key: string; token: string };
 
 export class DeviceLinkError extends Error {
   readonly reason: "expired" | "canceled" | "failed";

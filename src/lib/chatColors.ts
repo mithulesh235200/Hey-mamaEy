@@ -23,7 +23,7 @@ export type ChatColorId =
   | "pink"
   | "slate";
 
-export interface ChatColor {
+interface ChatColor {
   id: ChatColorId;
   label: string;
   /** Bubble background. */
@@ -84,11 +84,6 @@ function writeMap(map: ColorMap): void {
     /* storage denied — the color just won't stick */
   }
   window.dispatchEvent(new Event(EVENT));
-}
-
-/** Non-reactive lookup for rendering bubbles. */
-export function getChatColor(code: string): ChatColorId {
-  return readMap()[code] ?? "default";
 }
 
 /** `default` removes the override; any other id stores it. */

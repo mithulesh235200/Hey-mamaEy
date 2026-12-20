@@ -198,7 +198,7 @@ export async function revokeLinkedDevice(deviceId: string): Promise<boolean> {
 }
 
 /** The linked device's own 30s heartbeat: 'active' | 'revoked' | 'missing'. */
-export async function checkMyLinkStatus(): Promise<"active" | "revoked" | "missing"> {
+async function checkMyLinkStatus(): Promise<"active" | "revoked" | "missing"> {
   try {
     const flag = readLinkedDeviceFlag();
     if (!flag) return "missing";

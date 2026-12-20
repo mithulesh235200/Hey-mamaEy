@@ -20,7 +20,7 @@ const TOKEN_KEY = "heymamaey.pushToken";
 const VAPID_PUBLIC_KEY =
   "BOPyW6q5hHfbKyNru3u5Eh3-XEz6CRmq74VdRhdLKG8dTUc5ueuuRJ5ziM7e_5Mmce4-3HOc1KKuAXYvihAAzRw";
 
-export type PushHandlers = {
+type PushHandlers = {
   /** Current anonymous user id (may be empty before hydrate). */
   getUserId: () => string;
   /** Open a space from a tapped notification (space code like 5509-1234). */
@@ -166,7 +166,7 @@ function isWebPushSupported(): boolean {
  * push token. Returns false when unsupported, denied, or registration fails.
  * Safe to call repeatedly (an existing subscription is reused).
  */
-export async function subscribeWebPush(): Promise<boolean> {
+async function subscribeWebPush(): Promise<boolean> {
   if (!isWebPushSupported()) return false;
   try {
     const permission =

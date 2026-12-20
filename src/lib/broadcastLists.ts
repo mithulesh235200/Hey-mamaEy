@@ -139,7 +139,7 @@ export function loadBroadcastLog(): BroadcastRecord[] {
   }
 }
 
-export function saveBroadcastLog(records: BroadcastRecord[]): void {
+function saveBroadcastLog(records: BroadcastRecord[]): void {
   try {
     localStorage.setItem(LOG_KEY, JSON.stringify(records.slice(0, MAX_RECORDS)));
   } catch {

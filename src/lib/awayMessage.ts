@@ -25,7 +25,7 @@ import { CALL_LOG_PREFIX } from "./callLog";
 import { CONTACT_CARD_PREFIX } from "./contactCards";
 import { getSelfSpaceId } from "./selfSpace";
 
-export type AwayState = {
+type AwayState = {
   enabled: boolean;
   /** The exact text sent as the reply. */
   text: string;
@@ -35,7 +35,7 @@ export type AwayState = {
   replied: string[];
 };
 
-export type AwayStatus = "off" | "on" | "expired";
+type AwayStatus = "off" | "on" | "expired";
 
 const KEY = "heymamaey.awayMessage.v1";
 const MAX_REPLIED = 200;
@@ -93,10 +93,6 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function getAwayMessage(): AwayState {
-  return state;
-}
-
 export function useAwayMessage(): AwayState {
   return useSyncExternalStore(
     subscribe,
@@ -109,10 +105,6 @@ export function awayStatus(now = Date.now()): AwayStatus {
   if (!state.enabled) return "off";
   if (state.until !== null && now >= state.until) return "expired";
   return "on";
-}
-
-export function awayActive(now = Date.now()): boolean {
-  return awayStatus(now) === "on";
 }
 
 /** "until you turn it off" / "until 6:04 PM" — for the Settings row. */
@@ -166,7 +158,7 @@ export function clearAwayMessage() {
  * storage first: another tab may have turned away off or already replied
  * to this person, and disk is the shared source of truth.
  */
-export function awayReplyFor(authorId: string, now = Date.now()): string | null {
+function awayReplyFor(authorId: string, now = Date.now()): string | null {
   const s = load();
   state = s;
   if (!s.enabled) return null;
@@ -177,7 +169,7 @@ export function awayReplyFor(authorId: string, now = Date.now()): string | null 
 }
 
 /** Remember the reply — at most one per identity per session. */
-export function markAwayReplied(authorId: string) {
+function markAwayReplied(authorId: string) {
   const s = load();
   if (!authorId || s.replied.includes(authorId)) {
     state = s;

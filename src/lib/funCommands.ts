@@ -5,13 +5,13 @@
 /** Prefix of a fun-result message: `__fun__:<urlencoded JSON>`. */
 export const FUN_PREFIX = "__fun__:";
 
-export type FunResult =
+type FunResult =
   | { kind: "roll"; sides: number; value: number }
   | { kind: "coin"; value: "heads" | "tails" }
   | { kind: "pick"; chosen: string; options: string[] };
 
 /** Suggestions shown in the "/..." popup next to your quick replies. */
-export type FunCommandSuggestion = {
+type FunCommandSuggestion = {
   id: string;
   /** What follows the "/" and what the suggestion filters on. */
   shortcut: string;

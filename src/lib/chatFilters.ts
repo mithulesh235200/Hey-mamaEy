@@ -46,7 +46,7 @@ export function chatFilterLabel(filter: ChatFilterId): string {
   return t(`f.${filter}`);
 }
 
-export type FilterIndex = {
+type FilterIndex = {
   unread: Set<string>;
   photos: Set<string>;
   links: Set<string>;

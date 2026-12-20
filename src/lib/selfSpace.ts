@@ -26,7 +26,7 @@ export function getSelfSpaceId(): string | null {
 }
 
 /** Remember which space is the Note to self one. */
-export function setSelfSpaceId(id: string): void {
+function setSelfSpaceId(id: string): void {
   try {
     window.localStorage.setItem(KEY, id);
   } catch {

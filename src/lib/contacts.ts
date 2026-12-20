@@ -32,10 +32,6 @@ export function normalizeContactId(input: string): string {
   return clean;
 }
 
-export function isValidContactId(input: string): boolean {
-  return normalizeContactId(input) !== "";
-}
-
 /**
  * QR payload for "add me" (QR quick-add). A distinct prefix from the
  * device-link QR (HME-LINK1:) so a scanner aimed at the wrong code is
@@ -114,7 +110,7 @@ function set(next: Contact[]) {
   emit();
 }
 
-export const contactStore = {
+const contactStore = {
   subscribe(l: () => void) {
     listeners.add(l);
     return () => listeners.delete(l);
@@ -318,7 +314,7 @@ export function chatTitleFor(space: { code: string; name: string }, contacts: Co
  * The legacy per-contact link remains as the offline / pre-migration
  * fallback. Never throws (returns null on failure).
  */
-export type OpenDirectResult =
+type OpenDirectResult =
   { status: "open"; space: Space } | { status: "requested"; target: string; name: string };
 
 export async function openDirectChat(contactId: string): Promise<OpenDirectResult | null> {
@@ -377,7 +373,7 @@ export async function openDirectChat(contactId: string): Promise<OpenDirectResul
   }
 }
 
-export type InviteResult = { sent: number };
+type InviteResult = { sent: number };
 
 /**
  * Deliver a chat invite to a friend's devices via push (server fan-out by

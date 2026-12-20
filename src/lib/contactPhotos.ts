@@ -57,7 +57,7 @@ function set(next: ContactPhotos) {
   emit();
 }
 
-export const contactPhotoStore = {
+const contactPhotoStore = {
   subscribe(l: () => void) {
     listeners.add(l);
     return () => listeners.delete(l);
@@ -67,10 +67,6 @@ export const contactPhotoStore = {
 
 export function useContactPhotos(): ContactPhotos {
   return useSyncExternalStore(contactPhotoStore.subscribe, contactPhotoStore.get, () => ({}));
-}
-
-export function getContactPhoto(id: string): string | null {
-  return photos[id] ?? null;
 }
 
 /**
@@ -116,13 +112,6 @@ export function fileToContactPhoto(file: File): Promise<string> {
     };
     img.src = url;
   });
-}
-
-export function setContactPhoto(id: string, dataUrl: string): void {
-  const key = (id ?? "").trim().toUpperCase();
-  if (!key || !dataUrl.startsWith("data:image/")) return;
-  const next: ContactPhotos = { ...photos, [key]: dataUrl };
-  set(next);
 }
 
 export function removeContactPhoto(id: string): void {

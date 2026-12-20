@@ -16,7 +16,7 @@
  *    missing keys fall back to English automatically as we translate more.
  */
 
-export type AppLang = "en" | "hi" | "ta";
+type AppLang = "en" | "hi" | "ta";
 
 const LANG_KEY = "heymamaey.appLang.v1";
 

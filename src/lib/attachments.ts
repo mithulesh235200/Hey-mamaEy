@@ -27,7 +27,7 @@ function randomId(): string {
  * be mistaken for `storage` (bucket unreachable): only the second one may fall
  * back to an inline base64 copy in the message row.
  */
-export type UploadResult =
+type UploadResult =
   | { ok: true; url: string }
   | { ok: false; reason: "rejected"; error: string }
   | { ok: false; reason: "storage" };
@@ -220,7 +220,7 @@ const EXT_ALIASES: Record<string, string> = { ".jpeg": ".jpg" };
  * by double-click. Both are fixed from the MIME we already trust; an
  * unknown MIME or matching extension leaves the name untouched.
  */
-export function fixDownloadName(name: string, mime: string | null): string {
+function fixDownloadName(name: string, mime: string | null): string {
   const clean = name || "";
   const dot = clean.lastIndexOf(".");
   const ext = dot > 0 ? clean.slice(dot).toLowerCase() : "";

@@ -16,7 +16,7 @@ const CARD_RE = /^🎨\s*\*\*DRAW & GUESS\*\*$/;
 export const ROUND_SECONDS = 60;
 
 /** Easy-to-draw words — single concepts, no fine detail needed. */
-export const DRAW_WORDS: readonly string[] = [
+const DRAW_WORDS: readonly string[] = [
   "cat",
   "dog",
   "sun",
@@ -159,7 +159,7 @@ export function dngResultText(args: {
   );
 }
 
-export type DngResult = {
+type DngResult = {
   cardId: string;
   round: number;
   drawerId: string;
@@ -170,7 +170,7 @@ export type DngResult = {
 };
 
 /** Parses a hidden result message, or null when the text isn't one. */
-export function parseDngResult(text: string | null | undefined): DngResult | null {
+function parseDngResult(text: string | null | undefined): DngResult | null {
   if (!text || !text.startsWith(DRAWGUESS_PREFIX)) return null;
   const parts = text.slice(DRAWGUESS_PREFIX.length).split(":");
   if (parts.length < 7) return null;
@@ -205,7 +205,7 @@ export function normalizeGuess(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-export type DngRound = {
+type DngRound = {
   round: number;
   drawerId: string;
   guesserId: string;
@@ -215,7 +215,7 @@ export type DngRound = {
   at: number;
 };
 
-export type DngView = {
+type DngView = {
   /** Finished rounds in order (deduped by round number). */
   rounds: DngRound[];
   drawerId: string;

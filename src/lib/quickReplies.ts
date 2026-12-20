@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 
-export type QuickReply = {
+type QuickReply = {
   id: string;
   /** Trigger typed after "/", lower-case, no spaces. */
   shortcut: string;
@@ -16,7 +16,7 @@ export type QuickReply = {
   text: string;
 };
 
-export const QUICK_REPLIES_KEY = "heymamaey.quickReplies.v1";
+const QUICK_REPLIES_KEY = "heymamaey.quickReplies.v1";
 const EVENT = "heymamaey:quick-replies-updated";
 const MAX_REPLIES = 200;
 
@@ -49,11 +49,6 @@ function writeList(list: QuickReply[]): void {
     /* storage denied — the reply just won't stick */
   }
   window.dispatchEvent(new Event(EVENT));
-}
-
-/** Fresh snapshot (non-reactive). Prefer useQuickReplies() in components. */
-export function loadQuickReplies(): QuickReply[] {
-  return readList();
 }
 
 /** Creates or replaces the reply for `shortcut`. Empty input is ignored. */

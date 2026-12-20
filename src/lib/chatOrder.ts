@@ -8,7 +8,7 @@
 import type { Space } from "@/lib/heymama";
 
 /** The slice of chat preferences this ordering needs (heymama's State fits). */
-export interface ChatListPrefs {
+interface ChatListPrefs {
   pinnedCodes: string[];
   archivedCodes: string[];
   /** Newest first; capped by {@link RECENT_SHOWN}. */
@@ -18,7 +18,7 @@ export interface ChatListPrefs {
 /** How many "recently opened" chats sit between the pins and the rest. */
 const RECENT_SHOWN = 5;
 
-export interface SplitChats {
+interface SplitChats {
   pinned: Space[];
   recent: Space[];
   rest: Space[];

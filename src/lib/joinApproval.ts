@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { t } from "@/lib/i18n";
 
-export type PendingJoin = {
+type PendingJoin = {
   code: string;
   name: string;
   state: "pending" | "declined";
@@ -29,8 +29,8 @@ export type JoinRequestRow = {
   requestedAt: number;
 };
 
-export type JoinStatus = "none" | "pending" | "approved" | "declined" | "error";
-export type RequestOutcome = "approved" | "pending" | "failed";
+type JoinStatus = "none" | "pending" | "approved" | "declined" | "error";
+type RequestOutcome = "approved" | "pending" | "failed";
 
 const STORAGE_KEY = "heymamaey.joinpending.v1";
 const CHANGE_EVENT = "heymamaey.join-approval-change";
@@ -154,7 +154,7 @@ export async function requestApproval(
 }
 
 /** My current status for a room (owner side never needs this). */
-export async function getJoinStatus(code: string): Promise<JoinStatus> {
+async function getJoinStatus(code: string): Promise<JoinStatus> {
   try {
     const hm = await import("./heymama");
     const me = hm.store.get().userId;

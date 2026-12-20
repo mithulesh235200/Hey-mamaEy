@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 // Recently used emojis for the picker's ⏱️ tab. Local-only — never uploaded —
 // stored under heymamaey.* so the duress vault sweeps it with everything else.
 
-export const RECENT_EMOJIS_KEY = "heymamaey.recentEmojis.v1";
+const RECENT_EMOJIS_KEY = "heymamaey.recentEmojis.v1";
 const MAX_RECENT = 24;
 
 let recent: string[] = [];

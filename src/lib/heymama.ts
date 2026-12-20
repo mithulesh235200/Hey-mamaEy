@@ -115,9 +115,9 @@ export type Space = {
 };
 
 /** A locally remembered room entry (MY ROOMS recents — codes, not ids). */
-export type SpaceRecent = { code: string; at: number };
+type SpaceRecent = { code: string; at: number };
 
-export type State = {
+type State = {
   userId: string;
   displayName: string;
   spaces: Space[];
@@ -185,7 +185,7 @@ const BLOCKED_USERS_KEY = "heymamaey.blockedUsers.v1";
 export const REPORT_PREFIX = "__report__:";
 
 /** A blocked person as stored locally: when it happened + name snapshot. */
-export type BlockedUser = { at: number; name: string };
+type BlockedUser = { at: number; name: string };
 
 function loadBlockedUsers(): Record<string, BlockedUser> {
   if (typeof window === "undefined") return {};
@@ -802,7 +802,7 @@ function queueOfflineTextMessage(msg: {
 }
 
 /** Sends queued offline messages in order. Runs on reconnect + after syncs. */
-export async function flushOutbox(): Promise<void> {
+async function flushOutbox(): Promise<void> {
   if (typeof window === "undefined" || isOffline()) return;
   const entries = loadOutboxEntries();
   if (entries.length === 0) return;
@@ -850,8 +850,6 @@ const alnum = (n: number) => securePick("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", n);
 export const generateUserId = () => `MAMA-${rand(6)}-EY${alnum(4)}`;
 
 // Long alphanumeric room tokens (XXXX-XXXX-XXXX). Legacy numeric codes stay joinable.
-export { generateSecureSpaceCode as generateSpaceCode } from "./spaceCode";
-export { normalizeSpaceCode, isValidSpaceCode } from "./spaceCode";
 
 /* ---------- store ---------- */
 
@@ -2294,7 +2292,7 @@ function rememberCode(code: string) {
   }
 }
 
-export type RoomMode = "quick" | "private";
+type RoomMode = "quick" | "private";
 
 export async function createSpace(
   name: string,
@@ -2398,7 +2396,7 @@ export async function joinSpace(rawCode: string, password = ""): Promise<Space |
  * no room, nothing on their side until they approve.
  * Throws on RPC failure so callers can fall back to the legacy flow.
  */
-export type DirectOpenResult = { status: "open"; space: Space } | { status: "requested" };
+type DirectOpenResult = { status: "open"; space: Space } | { status: "requested" };
 
 /**
  * Pull an already-open direct room into local state — the shared tail of
@@ -2611,7 +2609,7 @@ export async function unbanSpaceUser(spaceId: string, targetUserId: string): Pro
   return !error && data === true;
 }
 
-export type SpaceBan = { userId: string; bannedAt: number };
+type SpaceBan = { userId: string; bannedAt: number };
 
 /** Owner-only: list kicked/banned user IDs. */
 export async function getSpaceBans(spaceId: string): Promise<SpaceBan[]> {
@@ -3129,7 +3127,7 @@ export async function deleteMessage(messageId: string, spaceId: string) {
 }
 
 /** Outcome of a single view-once open attempt. */
-export type ViewOnceOpenResult =
+type ViewOnceOpenResult =
   /** The view was recorded — `url` is live for this one and only view. */
   | { status: "opened"; url: string }
   /** This user already opened it (here or on another device): nothing to show. */
@@ -3372,13 +3370,6 @@ export async function loadOlderMessages(spaceId: string): Promise<number> {
 
 /* ---------- helpers ---------- */
 
-export function kindForFile(file: File): MediaKind {
-  if (file.type.startsWith("image/")) return "image";
-  if (file.type.startsWith("video/")) return "video";
-  if (file.type.startsWith("audio/")) return "audio";
-  return "file";
-}
-
 const PHOTO_HD_KEY = "heymamaey.photoHd";
 
 /** Gap G: are picked photos sent at HD quality? Device pref (like theme). */
@@ -3473,34 +3464,6 @@ export function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-export function formatTime(ts: number) {
-  return new Date(ts).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export function setTypingStatus(
-  spaceId: string,
-  userId: string,
-  userName: string,
-  isTyping: boolean,
-) {
-  const currentMap = state.typingMap[spaceId] || {};
-  const nextSpaceMap = { ...currentMap };
-  if (isTyping) {
-    nextSpaceMap[userId] = userName;
-  } else {
-    delete nextSpaceMap[userId];
-  }
-  set({
-    typingMap: {
-      ...state.typingMap,
-      [spaceId]: nextSpaceMap,
-    },
-  });
 }
 
 export function markSpaceAsRead(spaceId: string) {

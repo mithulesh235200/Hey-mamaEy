@@ -13,7 +13,7 @@
  * TanStack server functions alike.
  */
 
-export class TimeoutError extends Error {
+class TimeoutError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "TimeoutError";
@@ -81,7 +81,7 @@ export async function withTimeout<T>(
   }
 }
 
-export type RetryOptions = {
+type RetryOptions = {
   /** Extra attempts after the first (default 1). */
   retries?: number;
   /** First backoff delay in ms (default 400). */

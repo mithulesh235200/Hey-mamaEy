@@ -26,9 +26,9 @@ const LEASE_MS = 10 * 60_000;
 const UPDATE_EVERY_MS = 30_000;
 const TICK_MS = 10_000;
 
-export const ENDED_NAME = "Live location ended";
+const ENDED_NAME = "Live location ended";
 
-export type LiveShare = {
+type LiveShare = {
   messageId: string;
   spaceId: string;
   /** null = sharing until manually stopped. */
@@ -96,14 +96,14 @@ export function clearLiveShares(): void {
 
 const LIVE_NAME_RE = /^🔴 Live location ⏳(\d+)(?:#(\d+))?$/;
 
-export type LiveName = {
+type LiveName = {
   /** While now < deadline the pin is considered live by other devices. */
   deadline: number;
   /** Display end; null = until the sharer stops. */
   endsAt: number | null;
 };
 
-export function parseLiveName(name: string | undefined): LiveName | null {
+function parseLiveName(name: string | undefined): LiveName | null {
   if (!name) return null;
   const match = LIVE_NAME_RE.exec(name);
   if (!match || match[1] === undefined) return null;
@@ -117,7 +117,7 @@ export function parseLiveName(name: string | undefined): LiveName | null {
   };
 }
 
-export function buildLiveName(endsAt: number | null, now = Date.now()): string {
+function buildLiveName(endsAt: number | null, now = Date.now()): string {
   const lease = now + LEASE_MS;
   const deadline = endsAt !== null && endsAt < lease ? endsAt : lease;
   return endsAt === null
@@ -131,7 +131,7 @@ function locationWire(lat: number, lng: number, name: string): string {
 
 /* ---------- display helpers ---------- */
 
-export type LiveViewState = {
+type LiveViewState = {
   active: boolean;
   endsAt: number | null;
   label: string;
@@ -185,11 +185,6 @@ export function useLiveShares(): LiveShare[] {
   return list;
 }
 
-export function useLiveShare(messageId: string): LiveShare | null {
-  const list = useLiveShares();
-  return list.find((share) => share.messageId === messageId) ?? null;
-}
-
 /* ---------- geolocation ---------- */
 
 type FixResult = { lat: number; lng: number } | { code: "denied" | "unavailable" };
@@ -210,7 +205,7 @@ function requestFix(): Promise<FixResult> {
 
 /* ---------- start / stop ---------- */
 
-export type LiveStartResult = { ok: true } | { ok: false; code: "denied" | "unavailable" | "send" };
+type LiveStartResult = { ok: true } | { ok: false; code: "denied" | "unavailable" | "send" };
 
 export async function startLiveLocation(
   spaceId: string,

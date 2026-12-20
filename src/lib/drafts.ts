@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 // Local-only — never uploaded — and stored under heymamaey.* so the
 // duress vault sweeps it with everything else.
 
-export const DRAFTS_KEY = "heymamaey.drafts.v1";
+const DRAFTS_KEY = "heymamaey.drafts.v1";
 
 let drafts: Record<string, string> = {};
 const listeners = new Set<() => void>();

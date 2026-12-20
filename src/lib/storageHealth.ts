@@ -20,7 +20,7 @@ let warningToastId: string | number | null = null;
  * browser can't measure (no API, denied permission) — a false "full" alarm
  * would be worse than none.
  */
-export async function runStorageCheck(): Promise<void> {
+async function runStorageCheck(): Promise<void> {
   if (typeof navigator === "undefined" || !navigator.storage?.estimate) return;
   try {
     const { usage, quota } = await navigator.storage.estimate();

@@ -12,7 +12,7 @@ export type DictationSession = {
   stop: () => void;
 };
 
-export type DictationHandlers = {
+type DictationHandlers = {
   /** A finished phrase — append it to the composer. */
   onFinal: (chunk: string) => void;
   /** Recognition is over (stopped, failed, or the component went away). */

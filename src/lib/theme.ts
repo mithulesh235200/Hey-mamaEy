@@ -6,12 +6,12 @@
 export type Theme = "auto" | "dark" | "light" | "cyberpunk" | "sunset" | "ocean";
 export type Accent = "cyan" | "emerald" | "violet" | "gold" | "rose";
 
-export const THEME_STORAGE_KEY = "heymamaey.theme";
-export const ACCENT_STORAGE_KEY = "heymamaey.accent";
+const THEME_STORAGE_KEY = "heymamaey.theme";
+const ACCENT_STORAGE_KEY = "heymamaey.accent";
 /** Broadcast whenever any appearance preference changes. */
 export const PREFERENCES_EVENT = "heymamaey:preferences-updated";
 
-export type ThemeDef = {
+type ThemeDef = {
   id: Theme;
   /** Long display name (cards). */
   label: string;
@@ -88,11 +88,11 @@ export const ACCENTS: { id: Accent; label: string; color: string; hsl: string; f
   { id: "rose", label: "Vibrant Rose", color: "#f43f5e", hsl: "hsl(343 89% 60%)", fg: "#ffffff" },
 ];
 
-export function isTheme(value: unknown): value is Theme {
+function isTheme(value: unknown): value is Theme {
   return THEMES.some((t) => t.id === value);
 }
 
-export function isAccent(value: unknown): value is Accent {
+function isAccent(value: unknown): value is Accent {
   return ACCENTS.some((a) => a.id === value);
 }
 
@@ -123,7 +123,7 @@ const AUTO_LIGHT_START = 7; // 07:00
 const AUTO_LIGHT_END = 19; // 19:00
 
 /** The concrete theme a choice paints — "auto" follows the clock. */
-export function resolveTheme(theme: Theme): Theme {
+function resolveTheme(theme: Theme): Theme {
   if (theme !== "auto") return theme;
   const hour = new Date().getHours();
   return hour >= AUTO_LIGHT_START && hour < AUTO_LIGHT_END ? "light" : "dark";

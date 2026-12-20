@@ -29,7 +29,7 @@ type ChatLockRecord = { v: 1; codes: string[]; pin: PinRecord | null };
  * Locked space CODES (ids churn across re-joins, codes don't) plus which of
  * them were authenticated this session.
  */
-export type ChatLockSnapshot = { lockedCodes: string[]; revealedCodes: string[] };
+type ChatLockSnapshot = { lockedCodes: string[]; revealedCodes: string[] };
 
 const EMPTY: ChatLockSnapshot = { lockedCodes: [], revealedCodes: [] };
 
@@ -171,17 +171,6 @@ export function relockChat(code: string): void {
   if (revealed.delete(code)) emit();
 }
 
-/** Turn Chat Lock off for a chat entirely. */
-export function removeChatLock(code: string): void {
-  refresh();
-  const had = record.codes.includes(code);
-  const wasRevealed = revealed.delete(code);
-  if (!had && !wasRevealed) return;
-  record.codes = record.codes.filter((c) => c !== code);
-  persist();
-  emit();
-}
-
 /* ---------- PIN ---------- */
 
 async function hashPin(pin: string, salt: Uint8Array): Promise<string> {
@@ -232,7 +221,7 @@ async function backoff(): Promise<void> {
  * first (never the duress one — a duress credential must not open real
  * chats), then the Chat Lock PIN. Returns an error message, or null.
  */
-export async function verifyChatCredential(passcode: string): Promise<string | null> {
+async function verifyChatCredential(passcode: string): Promise<string | null> {
   const problem = validateLockPasscode(passcode);
   if (problem) return problem;
   refresh();

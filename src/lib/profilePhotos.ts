@@ -50,7 +50,7 @@ function commit(next: ProfilePhotos) {
   listeners.forEach((l) => l());
 }
 
-export const profilePhotoStore = {
+const profilePhotoStore = {
   subscribe(l: () => void) {
     listeners.add(l);
     return () => listeners.delete(l);

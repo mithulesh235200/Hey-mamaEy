@@ -10,18 +10,18 @@
  * second layer; true virus scanning still needs a server-side scanner.
  */
 
-export type AllowedKind = "image" | "video" | "audio" | "file";
+type AllowedKind = "image" | "video" | "audio" | "file";
 
-export type FileVerdict =
+type FileVerdict =
   { ok: true; kind: AllowedKind; safeName: string; mime: string } | { ok: false; error: string };
 
 const MB = 1024 * 1024;
 
 /** Absolute ceiling for any single server upload (matches ChatPanel MAX_BYTES). */
-export const MAX_UPLOAD_BYTES = 20 * MB;
+const MAX_UPLOAD_BYTES = 20 * MB;
 
 /** Per-kind caps so one file can't eat disproportionate quota. */
-export const PER_KIND_MAX_BYTES: Record<AllowedKind, number> = {
+const PER_KIND_MAX_BYTES: Record<AllowedKind, number> = {
   image: 10 * MB,
   video: 20 * MB,
   audio: 10 * MB,
@@ -131,7 +131,7 @@ const DENY_EXT = new Set([
   "reg",
 ]);
 
-export function formatUploadBytes(bytes = 0): string {
+function formatUploadBytes(bytes = 0): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;

@@ -39,7 +39,7 @@ type Wrap = { salt: string; iv: string; ct: string };
 type LockConfig = { v: 1; w: Wrap; x: Wrap; r: Wrap };
 type Vault = { v: 1; iv: string; ct: string };
 
-export type UnlockOutcome = { ok: true } | { ok: false; error: string };
+type UnlockOutcome = { ok: true } | { ok: false; error: string };
 
 /* ---------- base64 ---------- */
 
@@ -281,7 +281,7 @@ export function needsAppLock(): boolean {
 }
 
 /** True while the real data is vaulted and a decoy identity is in place. */
-export function isLockSealed(): boolean {
+function isLockSealed(): boolean {
   try {
     return localStorage.getItem(STATE_KEY) === "decoy";
   } catch {
