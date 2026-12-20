@@ -670,7 +670,7 @@ export function Sidebar({
                   key={a.id}
                   type="button"
                   onClick={() => setAccent(a.id)}
-                  title={`Accent: ${a.label}`}
+                  title={t("side.accentTip").replace("{name}", t(`accent.${a.id}`))}
                   className={
                     "size-4 rounded-full transition-transform " +
                     (accent === a.id
@@ -685,21 +685,23 @@ export function Sidebar({
 
           {/* Six themes now: 3 per row keeps the emoji + label readable. */}
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1 border border-border">
-            {THEMES.map((t) => (
+            {THEMES.map((themeDef) => (
               <button
-                key={t.id}
+                key={themeDef.id}
                 type="button"
-                onClick={() => setTheme(t.id)}
+                onClick={() => setTheme(themeDef.id)}
                 className={
                   "flex min-h-10 items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] font-medium transition-all " +
-                  (theme === t.id
+                  (theme === themeDef.id
                     ? "bg-primary text-primary-foreground font-semibold shadow-sm scale-102"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/50")
                 }
-                title={t.shortLabel}
+                title={t(`theme.${themeDef.id}.short`)}
               >
-                <span>{t.emoji}</span>
-                <span className="hidden sm:inline text-[0.625rem]">{t.shortLabel}</span>
+                <span>{themeDef.emoji}</span>
+                <span className="hidden sm:inline text-[0.625rem]">
+                  {t(`theme.${themeDef.id}.short`)}
+                </span>
               </button>
             ))}
           </div>

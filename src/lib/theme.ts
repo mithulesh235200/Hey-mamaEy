@@ -13,12 +13,7 @@ export const PREFERENCES_EVENT = "heymamaey:preferences-updated";
 
 type ThemeDef = {
   id: Theme;
-  /** Long display name (cards). */
-  label: string;
-  /** Compact name for narrow pickers (Sidebar grid). */
-  shortLabel: string;
-  desc: string;
-  /** Emoji used by compact pickers. */
+  /** Display name & description live in the i18n dicts (`theme.*.label` / `.desc`). */
   emoji: string;
   previewBg: string;
 };
@@ -26,49 +21,31 @@ type ThemeDef = {
 export const THEMES: ThemeDef[] = [
   {
     id: "auto",
-    label: "Auto Day & Night",
-    shortLabel: "Auto",
-    desc: "Light 7am–7pm, dark at night — switches itself",
     emoji: "🌗",
     previewBg: "bg-gradient-to-br from-slate-100 via-slate-500 to-slate-900 border-slate-500",
   },
   {
     id: "dark",
-    label: "Midnight Dark",
-    shortLabel: "Midnight",
-    desc: "Sleek deep dark mode for night focus",
     emoji: "🌙",
     previewBg: "bg-slate-900 border-slate-700",
   },
   {
     id: "light",
-    label: "Pure Light",
-    shortLabel: "Light",
-    desc: "Clean high-contrast daylight view",
     emoji: "☀️",
     previewBg: "bg-slate-100 border-slate-300 text-slate-900",
   },
   {
     id: "cyberpunk",
-    label: "Cyberpunk Neon",
-    shortLabel: "Cyberpunk",
-    desc: "High-contrast neon pink & purple vibe",
     emoji: "⚡",
     previewBg: "bg-purple-950 border-pink-700",
   },
   {
     id: "sunset",
-    label: "Sunset Gold",
-    shortLabel: "Sunset",
-    desc: "Warm amber & golden glow theme",
     emoji: "🌅",
     previewBg: "bg-amber-950 border-amber-800",
   },
   {
     id: "ocean",
-    label: "Deep Ocean",
-    shortLabel: "Ocean",
-    desc: "Vibrant aquatic blue & teal glow",
     emoji: "🌊",
     previewBg: "bg-sky-950 border-sky-800",
   },
