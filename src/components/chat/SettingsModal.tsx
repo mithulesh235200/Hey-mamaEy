@@ -111,23 +111,35 @@ export type Density = "comfortable" | "compact";
 /** Root font-size step: sm 14px · md 16px · lg 18px · xl 20px. */
 export type TextSize = "sm" | "md" | "lg" | "xl";
 
-/** Text-size picker: the "Aa" sample is rem-based so it scales like the UI. */
+/** Text-size picker: the "Aa" sample is rem-based so it scales like the UI.
+ *  Labels run through t() at module scope — switching languages reloads the
+ *  app (see i18n.ts), so these constants re-evaluate in the new language. */
 const TEXT_SIZE_OPTIONS: { value: TextSize; label: string; sample: string }[] = [
-  { value: "sm", label: "Small", sample: "0.75rem" },
-  { value: "md", label: "Medium", sample: "0.875rem" },
-  { value: "lg", label: "Large", sample: "1rem" },
-  { value: "xl", label: "Extra large", sample: "1.125rem" },
+  { value: "sm", label: t("set.ts.sm"), sample: "0.75rem" },
+  { value: "md", label: t("set.ts.md"), sample: "0.875rem" },
+  { value: "lg", label: t("set.ts.lg"), sample: "1rem" },
+  { value: "xl", label: t("set.ts.xl"), sample: "1.125rem" },
 ];
 
 /** "just now" / "5m ago" / "2h ago" / "3d ago" for the linked-devices list. */
 function lastActiveLabel(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(ms) || ms < 60_000) return "just now";
+  if (!Number.isFinite(ms) || ms < 60_000) return t("set.justNow");
   const m = Math.floor(ms / 60_000);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return t("set.mAgo").replace("{n}", String(m));
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return t("set.hAgo").replace("{n}", String(h));
+  return t("set.dAgo").replace("{n}", String(Math.floor(h / 24)));
+}
+
+/** English "until …" tail from awayUntilLabel(), mapped to a translated
+ *  sentence. Kept at module scope — t() re-reads on the language reload. */
+function awayStatusLabel(): string {
+  const until = awayUntilLabel();
+  if (!until.startsWith("until ")) return t("set.awayOnOff");
+  const time = until.slice("until ".length);
+  if (time === "you turn it off") return t("set.awayOnOff");
+  return t("set.awayOnAt").replace("{time}", time);
 }
 
 interface SettingsModalProps {
@@ -439,7 +451,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
       return;
     }
     if (passInput !== passConfirm) {
-      setPassError("Passcodes don't match.");
+      setPassError(t("set.pwNoMatch"));
       return;
     }
     setPassBusy(true);
@@ -457,7 +469,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
   const handleVerifyPasscode = async () => {
     if (!passInput) {
-      setPassError("Enter your passcode.");
+      setPassError(t("set.pwEnter"));
       return;
     }
     setPassBusy(true);
@@ -467,7 +479,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
         setPasscodePrompt(null);
         setShowPermanentKey(true);
       } else {
-        setPassError("Incorrect passcode.");
+        setPassError(t("set.pwWrong"));
       }
     } finally {
       setPassBusy(false);
@@ -855,7 +867,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             type="button"
             onClick={onClose}
             aria-label="Back from settings"
-            title="Back"
+            title={t("set.back")}
             className="flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
           >
             <ArrowLeft className="size-5" />
@@ -991,38 +1003,40 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
               <div className="space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
-                    <Sparkles className="size-4 text-primary" /> Select Theme Vibe
+                    <Sparkles className="size-4 text-primary" /> {t("set.themeVibe")}
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Choose an interactive theme palette for desktop & mobile.
-                  </p>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.themeVibeSub")}</p>
 
                   <div
                     className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                     role="radiogroup"
                     aria-label="Color theme"
                   >
-                    {THEMES.map((t) => {
-                      const isSelected = theme === t.id;
+                    {THEMES.map((themeDef) => {
+                      const isSelected = theme === themeDef.id;
                       return (
                         <button
                           type="button"
                           role="radio"
                           aria-checked={isSelected}
                           tabIndex={isSelected ? 0 : -1}
-                          key={t.id}
-                          onClick={() => setTheme(t.id)}
+                          key={themeDef.id}
+                          onClick={() => setTheme(themeDef.id)}
                           className={`radio-card w-full text-left ${isSelected ? "radio-card-selected" : ""}`}
                         >
                           <div className="flex items-center gap-3">
                             <div
-                              className={`flex size-9 items-center justify-center rounded-lg border ${t.previewBg}`}
+                              className={`flex size-9 items-center justify-center rounded-lg border ${themeDef.previewBg}`}
                             >
-                              {THEME_ICONS[t.id]}
+                              {THEME_ICONS[themeDef.id]}
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-foreground">{t.label}</p>
-                              <p className="text-[0.625rem] text-muted-foreground">{t.desc}</p>
+                              <p className="text-xs font-bold text-foreground">
+                                {t(`theme.${themeDef.id}.label`)}
+                              </p>
+                              <p className="text-[0.625rem] text-muted-foreground">
+                                {t(`theme.${themeDef.id}.desc`)}
+                              </p>
                             </div>
                           </div>
                           <div
@@ -1041,10 +1055,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 </div>
 
                 <div className="border-t border-border pt-5">
-                  <h3 className="text-sm font-bold text-foreground mb-1">Accent Color Swatches</h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Select interactive primary accent color highlights.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground mb-1">{t("set.accentTitle")}</h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.accentSub")}</p>
 
                   <div className="grid grid-cols-5 gap-3">
                     {ACCENTS.map((a) => {
@@ -1069,7 +1081,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             {isSelected && <Check className="size-4" style={{ color: a.fg }} />}
                           </div>
                           <span className="text-[0.625rem] font-semibold text-muted-foreground">
-                            {a.label.split(" ")[1]}
+                            {t(`accent.${a.id}`)}
                           </span>
                         </button>
                       );
@@ -1084,11 +1096,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
               <div className="space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
-                    <Radio className="size-4 text-primary" /> Interactive Viewport Density
+                    <Radio className="size-4 text-primary" /> {t("set.densityTitle")}
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Adjust spacing and layout scaling across devices.
-                  </p>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.densitySub")}</p>
 
                   <div className="space-y-3" role="radiogroup" aria-label="Message density">
                     <button
@@ -1100,9 +1110,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       className={`radio-card w-full text-left ${density === "comfortable" ? "radio-card-selected" : ""}`}
                     >
                       <div>
-                        <p className="text-xs font-bold text-foreground">Comfortable Mode</p>
+                        <p className="text-xs font-bold text-foreground">{t("set.comfortable")}</p>
                         <p className="text-[0.6875rem] text-muted-foreground">
-                          Generous spacing, larger message bubbles, relaxed view
+                          {t("set.comfortableSub")}
                         </p>
                       </div>
                       <div
@@ -1125,9 +1135,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       className={`radio-card w-full text-left ${density === "compact" ? "radio-card-selected" : ""}`}
                     >
                       <div>
-                        <p className="text-xs font-bold text-foreground">Compact Mode</p>
+                        <p className="text-xs font-bold text-foreground">{t("set.compact")}</p>
                         <p className="text-[0.6875rem] text-muted-foreground">
-                          High information density, slim message paddings
+                          {t("set.compactSub")}
                         </p>
                       </div>
                       <div
@@ -1145,11 +1155,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                 <div className="border-t border-border pt-5">
                   <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
-                    <ALargeSmall className="size-4 text-primary" /> Text size
+                    <ALargeSmall className="size-4 text-primary" /> {t("set.textSize")}
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Scales chat text, menus, sidebar and composer together.
-                  </p>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.textSizeSub")}</p>
 
                   <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Text size">
                     {TEXT_SIZE_OPTIONS.map((option) => (
@@ -1182,16 +1190,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                 <div className="border-t border-border pt-5">
                   <h3 className="text-sm font-bold text-foreground mb-2 flex items-center gap-2">
-                    <Smartphone className="size-4 text-primary" /> Mobile Experience
+                    <Smartphone className="size-4 text-primary" /> {t("set.mobileExp")}
                   </h3>
 
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        Mobile Bottom Quick Bar
-                      </p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.mobileBar")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        Show quick navigation buttons on mobile screens
+                        {t("set.mobileBarSub")}
                       </p>
                     </div>
                     <button
@@ -1219,22 +1225,15 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             {activeTab === "audio" && (
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
-                  <Volume2 className="size-4 text-primary" /> Sound & Audio Feedback
+                  <Volume2 className="size-4 text-primary" /> {t("set.audioTitle")}
                 </h3>
-                <p className="text-xs text-muted-foreground mb-3">
-                  Configure message chimes and interactive soundboard effects. Call audio stays
-                  controlled by your device.
-                </p>
+                <p className="text-xs text-muted-foreground mb-3">{t("set.audioSub")}</p>
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        Interactive Soundboard Effects
-                      </p>
-                      <p className="text-[0.625rem] text-muted-foreground">
-                        Play chimes for sent and received messages and soundboard effects
-                      </p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.sfx")}</p>
+                      <p className="text-[0.625rem] text-muted-foreground">{t("set.sfxSub")}</p>
                     </div>
                     <button
                       type="button"
@@ -1256,11 +1255,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        Real-Time Typing Indicators
-                      </p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.typingInd")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        Broadcast typing status when writing text
+                        {t("set.typingIndSub")}
                       </p>
                     </div>
                     <button
@@ -1283,11 +1280,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
-                      <p className="text-xs font-semibold text-foreground">Message notifications</p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.msgNotif")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        Show device notifications when new messages arrive while HeyMamaEy is in the
-                        background. Muting a space from its chat menu silences it everywhere — even
-                        when the app is closed.
+                        {t("set.msgNotifSub")}
                       </p>
                     </div>
                     <button
@@ -1310,11 +1305,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="rounded-xl border border-border bg-muted/20 p-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="pr-3">
-                        <p className="text-xs font-semibold text-foreground">🌙 Quiet hours</p>
-                        <p className="text-[0.625rem] text-muted-foreground">
-                          Silence every notification in this window — even pushes while the app is
-                          closed. Uses this device's time.
+                        <p className="text-xs font-semibold text-foreground">
+                          {t("set.quietHours")}
                         </p>
+                        <p className="text-[0.625rem] text-muted-foreground">{t("set.quietSub")}</p>
                       </div>
                       <button
                         type="button"
@@ -1332,7 +1326,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     {quiet.enabled && (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <label className="flex items-center gap-1.5 text-[0.625rem] font-medium text-muted-foreground">
-                          From
+                          {t("set.from")}
                           <input
                             type="time"
                             value={quiet.start}
@@ -1342,7 +1336,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           />
                         </label>
                         <label className="flex items-center gap-1.5 text-[0.625rem] font-medium text-muted-foreground">
-                          To
+                          {t("set.to")}
                           <input
                             type="time"
                             value={quiet.end}
@@ -1353,7 +1347,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         </label>
                         {isQuietNow(quiet) && (
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[0.625rem] font-semibold">
-                            🔕 Quiet right now
+                            {t("set.quietNow")}
                           </span>
                         )}
                       </div>
@@ -1366,12 +1360,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="rounded-xl border border-border bg-muted/20 p-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="pr-3">
-                        <p className="text-xs font-semibold text-foreground">📭 Away message</p>
-                        <p className="text-[0.625rem] text-muted-foreground">
-                          While it's on, the first new message from each person gets one automatic
-                          reply from you — a normal message in the chat. Needs the app open in a tab
-                          somewhere.
-                        </p>
+                        <p className="text-xs font-semibold text-foreground">{t("set.away")}</p>
+                        <p className="text-[0.625rem] text-muted-foreground">{t("set.awaySub")}</p>
                       </div>
                       <button
                         type="button"
@@ -1389,7 +1379,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <textarea
                       value={away.text}
                       onChange={(e) => updateAwayText(e.target.value)}
-                      placeholder="In class till 3 — I'll reply later 🙏"
+                      placeholder={t("set.awayPh")}
                       aria-label="Away message text"
                       rows={2}
                       maxLength={300}
@@ -1398,9 +1388,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {(
                         [
-                          { id: "1h", label: "1 hour" },
-                          { id: "6pm", label: "Till 6 PM" },
-                          { id: "manual", label: "Until I turn it off" },
+                          { id: "1h", label: t("set.away1h") },
+                          { id: "6pm", label: t("set.away6pm") },
+                          { id: "manual", label: t("set.awayManual") },
                         ] as const
                       ).map((preset) => (
                         <button
@@ -1433,10 +1423,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     </div>
                     <p className="mt-2 text-[0.625rem] text-muted-foreground">
                       {awayOn
-                        ? `On — replying ${awayUntilLabel()}. Each person hears from you once.`
+                        ? awayStatusLabel()
                         : awayStatus() === "expired"
-                          ? "Expired — switch it on again for a fresh session."
-                          : "Off. Turn it on before you go busy."}
+                          ? t("set.awayExpired")
+                          : t("set.awayOff")}
                     </p>
                   </div>
                 </div>
@@ -1450,11 +1440,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     every friend sees it (a device-local photo never leaves
                     the device it was made on). */}
                 <div>
-                  <h3 className="text-sm font-bold text-foreground mb-1">Your Profile Photo</h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Friends see this in their chat list. It belongs to your account, so it follows
-                    you to every device you link.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground mb-1">{t("set.photoTitle")}</h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.photoSub")}</p>
                   <div className="flex items-center gap-3">
                     <span className="size-16 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
                       {myPhoto ? (
@@ -1476,7 +1463,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         <Camera className="size-3.5" />
-                        {photoBusy ? "Saving…" : myPhoto ? "Change photo" : "Choose photo"}
+                        {photoBusy
+                          ? t("set.photoSaving")
+                          : myPhoto
+                            ? t("set.photoChange")
+                            : t("set.photoChoose")}
                       </button>
                       {myPhoto && (
                         <button
@@ -1486,7 +1477,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           className="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2 text-xs font-bold text-destructive transition-colors hover:bg-secondary disabled:opacity-50"
                         >
                           <Trash2 className="size-3.5" />
-                          Remove
+                          {t("set.removeBtn")}
                         </button>
                       )}
                     </div>
@@ -1506,26 +1497,22 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-bold text-foreground mb-1">
-                    Your Anonymous Display Name
-                  </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Visible to other users inside shared Spaces.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground mb-1">{t("set.nameTitle")}</h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.nameSub")}</p>
 
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
-                      placeholder="Enter display name..."
+                      placeholder={t("set.namePh")}
                       className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                     />
                     <button
                       onClick={handleSaveName}
                       className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity"
                     >
-                      Save
+                      {t("set.save")}
                     </button>
                   </div>
                 </div>
@@ -1534,11 +1521,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
-                      <p className="text-xs font-semibold text-foreground">Send read receipts</p>
+                      <p className="text-xs font-semibold text-foreground">
+                        {t("set.readReceipts")}
+                      </p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        Others can see when you&apos;ve read their messages (Message Info). Turn it
-                        off to stay &quot;Sent&quot; only — your own chat badge still clears
-                        normally.
+                        {t("set.readReceiptsSub")}
                       </p>
                     </div>
                     <button
@@ -1564,11 +1551,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
-                      <p className="text-xs font-semibold text-foreground">Data saver</p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.dataSaver")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        Chat photos show a &quot;Tap to load&quot; box instead of downloading
-                        themselves — handy on slow or limited networks. Videos only load when you
-                        press play.
+                        {t("set.dataSaverSub")}
                       </p>
                     </div>
                     <button
@@ -1594,10 +1579,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
-                      <p className="text-xs font-semibold text-foreground">Link previews</p>
+                      <p className="text-xs font-semibold text-foreground">{t("set.linkPrev")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
-                        When on, links show a title, description and thumbnail (fetched once per
-                        link). When off, links stay plain text and nothing is fetched.
+                        {t("set.linkPrevSub")}
                       </p>
                     </div>
                     <button
@@ -1620,12 +1604,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 </div>
 
                 <div className="border-t border-border pt-4">
-                  <h3 className="text-sm font-bold text-foreground mb-1">
-                    Anonymous Identity Code
-                  </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    Your unique local cryptographic identifier.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground mb-1">{t("set.idCode")}</h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.idCodeSub")}</p>
 
                   <div className="flex items-center justify-between rounded-xl border border-border p-3 bg-muted/30">
                     <span className="font-mono text-xs text-foreground font-semibold truncate max-w-[280px]">
@@ -1635,7 +1615,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       onClick={handleCopyId}
                       className="flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold text-secondary-foreground hover:bg-muted transition-colors"
                     >
-                      <Copy className="size-3.5" /> Copy Code
+                      <Copy className="size-3.5" /> {t("set.copyCode")}
                     </button>
                   </div>
                 </div>
@@ -1645,12 +1625,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="flex items-center justify-between mb-2">
                     <div>
                       <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        <Key className="size-4 text-primary" /> Permanent Secret Access Key
+                        <Key className="size-4 text-primary" /> {t("set.keyTitle")}
                       </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Your permanent secret access number. Use this number to access your account
-                        & data on any device.
-                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{t("set.keySub")}</p>
                     </div>
                     <button
                       onClick={() => (showPermanentKey ? hideKey() : requestReveal())}
@@ -1658,11 +1635,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     >
                       {showPermanentKey ? (
                         <>
-                          <EyeOff className="size-3.5" /> Hide Key
+                          <EyeOff className="size-3.5" /> {t("set.hideKey")}
                         </>
                       ) : (
                         <>
-                          <Eye className="size-3.5" /> Reveal Key
+                          <Eye className="size-3.5" /> {t("set.revealKey")}
                         </>
                       )}
                     </button>
@@ -1675,15 +1652,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         <Key className="size-6 text-primary mb-1 opacity-80" />
                         <span className="text-xs font-semibold text-foreground">
                           {passcodePrompt === "set"
-                            ? "Set a reveal passcode"
+                            ? t("set.setRevealPw")
                             : passcodePrompt === "verify"
-                              ? "Enter your passcode"
-                              : "Permanent Secret Key Hidden"}
+                              ? t("set.enterPw")
+                              : t("set.keyHidden")}
                         </span>
                         <p className="text-[0.6875rem] text-muted-foreground mt-0.5 mb-2 max-w-[260px]">
-                          {passcodePrompt
-                            ? "This passcode protects your key on this device."
-                            : "Never share your secret access key with anyone."}
+                          {passcodePrompt ? t("set.pwProtects") : t("set.keyNeverShare")}
                         </p>
 
                         {passcodePrompt === null && (
@@ -1691,7 +1666,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             onClick={requestReveal}
                             className="rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity"
                           >
-                            Reveal Permanent Key
+                            {t("set.revealPermanent")}
                           </button>
                         )}
 
@@ -1704,7 +1679,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 setPassInput(e.target.value);
                                 setPassError("");
                               }}
-                              placeholder="New passcode (4+ chars)"
+                              placeholder={t("set.newPwPh")}
                               aria-label="New reveal passcode"
                               autoComplete="new-password"
                               maxLength={64}
@@ -1718,7 +1693,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 setPassError("");
                               }}
                               onKeyDown={(e) => e.key === "Enter" && void handleSetPasscode()}
-                              placeholder="Repeat passcode"
+                              placeholder={t("set.repeatPwPh")}
                               aria-label="Confirm reveal passcode"
                               autoComplete="new-password"
                               maxLength={64}
@@ -1738,13 +1713,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 disabled={passBusy}
                                 className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
                               >
-                                {passBusy ? "Setting…" : "Set Passcode"}
+                                {passBusy ? t("set.setting") : t("set.setPw")}
                               </button>
                               <button
                                 onClick={() => setPasscodePrompt(null)}
                                 className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
                               >
-                                Cancel
+                                {t("set.cancel")}
                               </button>
                             </div>
                           </div>
@@ -1760,7 +1735,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 setPassError("");
                               }}
                               onKeyDown={(e) => e.key === "Enter" && void handleVerifyPasscode()}
-                              placeholder="Passcode"
+                              placeholder={t("set.pwPh")}
                               aria-label="Reveal passcode"
                               autoComplete="current-password"
                               maxLength={64}
@@ -1781,20 +1756,20 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 disabled={passBusy}
                                 className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
                               >
-                                {passBusy ? "Checking…" : "Unlock Key"}
+                                {passBusy ? t("set.checking") : t("set.unlockKey")}
                               </button>
                               <button
                                 onClick={() => setPasscodePrompt(null)}
                                 className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
                               >
-                                Cancel
+                                {t("set.cancel")}
                               </button>
                             </div>
                             <button
                               onClick={handleForgotPasscode}
                               className="text-[0.6875rem] font-medium text-muted-foreground underline hover:text-foreground transition-colors"
                             >
-                              Forgot passcode?
+                              {t("set.forgotPw")}
                             </button>
                           </div>
                         )}
@@ -1804,7 +1779,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase tracking-wider block">
-                          Your Permanent Access Number
+                          {t("set.yourPermNumber")}
                         </span>
                         <span className="font-mono text-base font-bold text-primary tracking-widest block mt-0.5">
                           {/* Never render the real key while hidden: the blur
@@ -1820,13 +1795,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         onClick={handleCopyPermanentKey}
                         className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-primary/10 border border-primary/30 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
                       >
-                        <Copy className="size-3.5" /> Copy Permanent Key
+                        <Copy className="size-3.5" /> {t("set.copyPermKey")}
                       </button>
                       <button
                         onClick={handleCopyBackup}
                         className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-secondary border border-border px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted transition-colors"
                       >
-                        <Download className="size-3.5" /> Copy Full Backup Payload
+                        <Download className="size-3.5" /> {t("set.copyBackup")}
                       </button>
                     </div>
                   </div>
@@ -1836,19 +1811,14 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                 <div className="border-t border-border pt-5">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-foreground">
-                        Access Account on Another Device
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        Enter your permanent access key to switch or restore identity & data on this
-                        device.
-                      </p>
+                      <h3 className="text-sm font-bold text-foreground">{t("set.restoreTitle")}</h3>
+                      <p className="text-xs text-muted-foreground">{t("set.restoreSub")}</p>
                     </div>
                     <button
                       onClick={() => setShowRestoreForm(!showRestoreForm)}
                       className="rounded-xl bg-secondary border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors shrink-0"
                     >
-                      {showRestoreForm ? "Cancel" : "Enter Key"}
+                      {showRestoreForm ? t("set.cancel") : t("set.enterKey")}
                     </button>
                   </div>
 
@@ -1858,42 +1828,40 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         htmlFor="restore-access-key"
                         className="block text-xs font-medium text-foreground"
                       >
-                        1 — Permanent Access Key (e.g. A1B2C-D3E4F-5G6H7-J8K9M):
+                        {t("set.restoreLabel1")}
                       </label>
                       <input
                         id="restore-access-key"
                         type="text"
                         value={restoreInput}
                         onChange={(e) => setRestoreInput(e.target.value)}
-                        placeholder="XXXXX-XXXXX-XXXXX-XXXXX (or legacy 8492-3841-9021)"
+                        placeholder={t("set.restorePh1")}
                         autoComplete="off"
                         spellCheck={false}
                         className="w-full rounded-xl border border-border bg-background p-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       />
                       <label className="block text-xs font-medium text-foreground">
-                        2 — Encrypted Backup Token{" "}
-                        <span className="text-muted-foreground">(optional)</span>:
+                        {t("set.restoreLabel2")}{" "}
+                        <span className="text-muted-foreground">{t("set.optional")}</span>:
                       </label>
                       <input
                         type="text"
                         value={restoreToken}
                         onChange={(e) => setRestoreToken(e.target.value)}
-                        placeholder="HEYMAMA_KEY2_… (or legacy HEYMAMA_KEY_…)"
+                        placeholder={t("set.restorePh2")}
                         autoComplete="off"
                         spellCheck={false}
                         className="w-full rounded-xl border border-border bg-background p-3 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       />
                       <p className="text-[0.625rem] leading-relaxed text-muted-foreground">
-                        Encrypted backups (HEYMAMA_KEY2_) only open with the matching access key —
-                        paste the key above and the token here. A legacy HEYMAMA_KEY_ token is
-                        self-contained and can go in either field.
+                        {t("set.restoreHint")}
                       </p>
                       <button
                         onClick={handleRestoreAccount}
                         disabled={isRestoring}
                         className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50"
                       >
-                        {isRestoring ? "Syncing Spaces & Chats..." : "Access Account & Load Data"}
+                        {isRestoring ? t("set.syncing") : t("set.accessLoad")}
                       </button>
                     </div>
                   )}
@@ -1905,53 +1873,46 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="border-t border-border pt-5">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-bold text-foreground">Link a computer</h3>
-                        <p className="text-xs text-muted-foreground">
-                          Scan the QR code shown on your computer to open your chats there.
-                        </p>
+                        <h3 className="text-sm font-bold text-foreground">
+                          {t("set.linkComputer")}
+                        </h3>
+                        <p className="text-xs text-muted-foreground">{t("set.linkComputerSub")}</p>
                       </div>
                       <button
                         onClick={() => setShowScanQr(true)}
                         className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
                       >
-                        <Link2 className="size-3.5" /> Scan QR
+                        <Link2 className="size-3.5" /> {t("set.scanQr")}
                       </button>
                     </div>
                     <p className="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
-                      Only scan codes you trust — scanning shares this device&apos;s account with
-                      the screen showing the code.
+                      {t("set.scanQrHint")}
                     </p>
                   </div>
                 ) : (
                   <div className="border-t border-border pt-5">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-bold text-foreground">Link your phone</h3>
-                        <p className="text-xs text-muted-foreground">
-                          Show a QR code here, then scan it with your phone to open your chats on
-                          this screen.
-                        </p>
+                        <h3 className="text-sm font-bold text-foreground">{t("set.linkPhone")}</h3>
+                        <p className="text-xs text-muted-foreground">{t("set.linkPhoneSub")}</p>
                       </div>
                       <button
                         onClick={() => setShowLinkQr(true)}
                         className="flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
                       >
-                        <QrCode className="size-3.5" /> Show QR
+                        <QrCode className="size-3.5" /> {t("set.showQrBtn")}
                       </button>
                     </div>
                     <p className="mt-2 text-[0.625rem] leading-relaxed text-muted-foreground">
-                      The code only lasts 2 minutes and carries no secret — your phone does the
-                      sending.
+                      {t("set.showQrHint")}
                     </p>
                   </div>
                 )}
 
                 {/* LINKED DEVICES — remote logout for QR-linked computers */}
                 <div className="border-t border-border pt-5">
-                  <h3 className="text-sm font-bold text-foreground">Linked devices</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Computers you linked with a QR code. Log them out anytime.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground">{t("set.linkedTitle")}</h3>
+                  <p className="text-xs text-muted-foreground">{t("set.linkedSub")}</p>
                   <div className="mt-3 space-y-2">
                     {linkedLoading && (
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1960,13 +1921,12 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           role="status"
                           aria-label="Loading linked devices"
                         />
-                        Loading…
+                        {t("set.loading")}
                       </div>
                     )}
                     {!linkedLoading && linkedDevices.length === 0 && (
                       <p className="rounded-xl border border-dashed border-border p-3 text-[0.6875rem] leading-relaxed text-muted-foreground">
-                        No linked devices yet — open the app on your computer, choose "Show QR
-                        Code", then scan it here.
+                        {t("set.linkedEmpty")}
                       </p>
                     )}
                     {!linkedLoading &&
@@ -1980,7 +1940,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                               {device.device_name}
                             </p>
                             <p className="text-[0.625rem] text-muted-foreground">
-                              Last active {lastActiveLabel(device.last_seen_at)}
+                              {t("set.lastActive").replace(
+                                "{when}",
+                                lastActiveLabel(device.last_seen_at),
+                              )}
                             </p>
                           </div>
                           <button
@@ -1992,7 +1955,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
                             }`}
                           >
-                            {confirmRevokeId === device.device_id ? "Tap to confirm" : "Log out"}
+                            {confirmRevokeId === device.device_id
+                              ? t("set.tapConfirm")
+                              : t("set.logout")}
                           </button>
                         </div>
                       ))}
@@ -2004,7 +1969,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     onClick={handleRegenerateId}
                     className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs font-semibold text-destructive hover:bg-destructive/20 transition-colors w-full justify-center"
                   >
-                    <RefreshCw className="size-4" /> Regenerate Random Identity
+                    <RefreshCw className="size-4" /> {t("set.regenId")}
                   </button>
                 </div>
 
@@ -2014,10 +1979,10 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3.5 bg-muted/20">
                       <div className="pr-3">
                         <p className="text-xs font-semibold text-foreground">
-                          This device is linked
+                          {t("set.linkedHere")}
                         </p>
                         <p className="text-[0.6875rem] text-muted-foreground">
-                          Signed in by QR scan. Logging out removes its access to your chats.
+                          {t("set.linkedHereSub")}
                         </p>
                       </div>
                       <button
@@ -2029,7 +1994,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             : "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
                         }`}
                       >
-                        {confirmSelfLogout ? "Confirm" : "Log out"}
+                        {confirmSelfLogout ? t("set.confirmBtn") : t("set.logout")}
                       </button>
                     </div>
                   </div>
@@ -2040,12 +2005,9 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
                       <p className="text-xs font-semibold text-foreground">
-                        Shared device — forget me on close
+                        {t("set.sharedTitle")}
                       </p>
-                      <p className="text-[0.625rem] text-muted-foreground">
-                        Erases this browser&apos;s identity key when the tab closes. Turn on for
-                        public or shared computers.
-                      </p>
+                      <p className="text-[0.625rem] text-muted-foreground">{t("set.sharedSub")}</p>
                     </div>
                     <button
                       type="button"
@@ -2078,11 +2040,13 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   {Object.keys(blockedUsers).length > 0 && (
                     <div className="rounded-xl border border-border bg-muted/20 p-3.5">
                       <p className="text-xs font-semibold text-foreground">
-                        🚫 Blocked people ({Object.keys(blockedUsers).length})
+                        {t("set.blockedTitle").replace(
+                          "{n}",
+                          String(Object.keys(blockedUsers).length),
+                        )}
                       </p>
                       <p className="mt-0.5 text-[0.625rem] text-muted-foreground">
-                        Their messages are hidden everywhere and they can&apos;t reach you. Only on
-                        this device.
+                        {t("set.blockedSub")}
                       </p>
                       <ul className="mt-2 space-y-1.5">
                         {Object.entries(blockedUsers).map(([id, entry]) => (
@@ -2101,7 +2065,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                               }}
                               className="shrink-0 rounded-lg px-2 py-1 text-[0.625rem] font-semibold text-primary hover:bg-secondary"
                             >
-                              Unblock
+                              {t("set.unblock")}
                             </button>
                           </li>
                         ))}
@@ -2128,18 +2092,17 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     }}
                     className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs font-semibold text-destructive hover:bg-destructive/20 transition-colors w-full justify-center"
                   >
-                    <Trash2 className="size-4" /> Erase identity from this device
+                    <Trash2 className="size-4" /> {t("set.eraseIdentity")}
                   </button>
 
                   {/* Gap #12: permanent — this device AND the server.
                       Two-step confirm, same pattern as Log out above. */}
                   <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
-                    <p className="text-xs font-semibold text-destructive">Delete account</p>
+                    <p className="text-xs font-semibold text-destructive">{t("set.delAcct")}</p>
                     <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
-                      Erases this identity on this device{" "}
-                      <span className="font-semibold text-foreground">and on the server</span>: the
-                      rooms you own, your messages, your memberships and your secret key are deleted
-                      forever. Your old backup key stops working. This cannot be undone.
+                      {t("set.delAcctSub1")}
+                      <span className="font-semibold text-foreground">{t("set.delAcctSub2")}</span>
+                      {t("set.delAcctSub3")}
                     </p>
                     <button
                       type="button"
@@ -2149,22 +2112,19 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     >
                       <Trash2 className="size-4" />
                       {deleteBusy
-                        ? "Deleting account…"
+                        ? t("set.delBusy")
                         : confirmDeleteAcct
-                          ? "Tap again to delete forever"
-                          : "Delete account"}
+                          ? t("set.delTapAgain")
+                          : t("set.delAcct")}
                     </button>
                   </div>
 
                   {/* Gap C: App Lock — a passcode gate at launch, plus a
                       duress code that opens a decoy instead of real chats. */}
                   <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3.5">
-                    <p className="text-xs font-semibold text-foreground">🔒 App lock</p>
+                    <p className="text-xs font-semibold text-foreground">{t("set.lockTitle")}</p>
                     <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
-                      Asks for a passcode every time the app opens on this device. A second duress
-                      passcode opens a brand-new empty app instead of your real chats — useful if
-                      someone takes the device from you. Recover anytime with your permanent access
-                      key.
+                      {t("set.lockSub")}
                     </p>
                     {!lockOn ? (
                       <div className="space-y-2">
@@ -2172,7 +2132,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           type="password"
                           value={lockPrimary}
                           onChange={(e) => setLockPrimary(e.target.value)}
-                          placeholder="Passcode (4+ chars)"
+                          placeholder={t("set.lockPwPh")}
                           aria-label="App lock passcode"
                           autoComplete="new-password"
                           maxLength={64}
@@ -2182,7 +2142,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           type="password"
                           value={lockDuress}
                           onChange={(e) => setLockDuress(e.target.value)}
-                          placeholder="Duress passcode (different)"
+                          placeholder={t("set.duressPh")}
                           aria-label="Duress passcode"
                           autoComplete="new-password"
                           maxLength={64}
@@ -2194,20 +2154,20 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           disabled={lockBusy}
                           className="w-full rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
                         >
-                          {lockBusy ? "Turning on…" : "Turn on app lock"}
+                          {lockBusy ? t("set.turningOn") : t("set.turnOnLock")}
                         </button>
                       </div>
                     ) : (
                       <div className="space-y-2">
                         <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-primary">
-                          🔒 On — you&apos;ll enter your passcode the next time this app opens.
+                          {t("set.lockOnMsg")}
                         </p>
                         <div className="flex gap-2">
                           <input
                             type="password"
                             value={lockCurrent}
                             onChange={(e) => setLockCurrent(e.target.value)}
-                            placeholder="Current passcode"
+                            placeholder={t("set.curPw")}
                             aria-label="Current app lock passcode"
                             autoComplete="current-password"
                             maxLength={64}
@@ -2217,7 +2177,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             type="password"
                             value={lockNext}
                             onChange={(e) => setLockNext(e.target.value)}
-                            placeholder="New passcode"
+                            placeholder={t("set.newPw")}
                             aria-label="New app lock passcode"
                             autoComplete="new-password"
                             maxLength={64}
@@ -2231,7 +2191,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                             disabled={lockBusy}
                             className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
                           >
-                            {lockBusy ? "Checking…" : "Change passcode"}
+                            {lockBusy ? t("set.checking") : t("set.changePw")}
                           </button>
                           <button
                             type="button"
@@ -2246,7 +2206,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                                 : "border-border text-foreground hover:bg-muted"
                             }`}
                           >
-                            {confirmRemoveLock ? "Tap again to remove" : "Remove lock"}
+                            {confirmRemoveLock ? t("set.tapRemove") : t("set.removeLock")}
                           </button>
                         </div>
                       </div>
@@ -2261,19 +2221,19 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
               <div className="space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
-                    <HardDrive className="size-4 text-primary" /> Storage
+                    <HardDrive className="size-4 text-primary" /> {t("set.storage")}
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    What this device keeps for the app — and how to free space when it fills up.
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t("set.storSub")}</p>
                 </div>
 
                 {storageInfo && storageInfo.quota > 0 ? (
                   <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
                     <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-foreground">App storage in use</span>
+                      <span className="text-foreground">{t("set.storInUse")}</span>
                       <span className="text-muted-foreground">
-                        {formatBytes(storageInfo.usage)} of ~{formatBytes(storageInfo.quota)}
+                        {t("set.storOf")
+                          .replace("{used}", formatBytes(storageInfo.usage))
+                          .replace("{total}", formatBytes(storageInfo.quota))}
                       </span>
                     </div>
                     <div
@@ -2291,24 +2251,19 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                         style={{ width: `${Math.max(2, storageRatio * 100).toFixed(1)}%` }}
                       />
                     </div>
-                    <p className="text-[0.6875rem] text-muted-foreground">
-                      The browser caps how much an app may use. When it&apos;s full, drafts and
-                      scheduled messages can silently stop saving.
-                    </p>
+                    <p className="text-[0.6875rem] text-muted-foreground">{t("set.storCap")}</p>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    This browser can&apos;t measure app storage.
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t("set.storNoMeasure")}</p>
                 )}
 
                 <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
                   <div>
-                    <h4 className="text-xs font-bold text-foreground">Clear cached files</h4>
+                    <h4 className="text-xs font-bold text-foreground">
+                      {t("set.clearCacheTitle")}
+                    </h4>
                     <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
-                      Removes downloaded media and cached link previews. Your messages, photos you
-                      sent, drafts and settings are never touched — media re-downloads the next time
-                      you open it.
+                      {t("set.clearCacheSub")}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -2317,22 +2272,19 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       onClick={() => void clearAppCache()}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-opacity hover:opacity-90"
                     >
-                      <Trash2 className="size-3.5" /> Clear cache
+                      <Trash2 className="size-3.5" /> {t("set.clearCacheBtn")}
                     </button>
                     {cacheCleared && (
                       <span className="text-[0.6875rem] font-semibold text-emerald-400">
-                        Done — space freed.
+                        {t("set.cacheDone")}
                       </span>
                     )}
                   </div>
                 </div>
 
                 <div className="space-y-1 rounded-2xl border border-border bg-card p-4">
-                  <h4 className="text-xs font-bold text-foreground">Bigger files: media manager</h4>
-                  <p className="text-[0.6875rem] text-muted-foreground">
-                    Open a chat → gallery icon at the top → &quot;Space Media &amp; Storage
-                    Manager&quot; to review photos and files chat by chat.
-                  </p>
+                  <h4 className="text-xs font-bold text-foreground">{t("set.mediaMgr")}</h4>
+                  <p className="text-[0.6875rem] text-muted-foreground">{t("set.mediaMgrSub")}</p>
                 </div>
               </div>
             )}
@@ -2380,68 +2332,66 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             {activeTab === "help" && (
               <div className="space-y-4 p-1">
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Tips &amp; Shortcuts</h3>
-                  <p className="text-[0.6875rem] text-muted-foreground">
-                    Every gesture and key the app knows — try a few.
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground">{t("set.tips")}</h3>
+                  <p className="text-[0.6875rem] text-muted-foreground">{t("set.tipsSub")}</p>
                 </div>
                 {[
                   {
-                    title: "In the message box",
+                    title: t("set.tipS1"),
                     icon: Keyboard,
                     items: [
-                      ["Type /", "Quick replies pop up — pick one to drop it in"],
-                      ["Type /roll", "🎲 Dice, 🪙 coin flips and /pick — try it"],
-                      ["Type @", "Mention someone by name"],
-                      ["Type @everyone", "Ping the whole group at once"],
-                      ["Press ↑", "Edit your last message"],
-                      ["Ctrl / ⌘ + K", "Search chats and messages"],
-                      ["Esc", "Close menus, search, and popups"],
-                      ["Paste an image", "Sends it straight to the chat"],
-                      ["Drop files on the window", "Attaches them right away"],
-                      ["🎤 Captions", "Type by speaking (voice typing)"],
-                      ["Clock", "Schedule once — or 🔁 repeat it every day"],
-                      ["✏️ Doodle", "Draw and send a picture"],
-                      ["🖊️ Draw together", "Draw live — they see every stroke"],
-                      ["🎮 Play a game", "Tic-tac-toe right in the chat"],
-                      ["🎬 Watch together", "Watch a YouTube video in sync"],
-                      ["🎨 Draw & Guess", "One draws, one guesses — live"],
-                      ["Edit photo", "Draw on a photo before sending"],
-                      ["Share contact", "Send a friend's card so others can add them"],
-                      ["📍 Share live location", "Your pin keeps moving until you stop it"],
-                      ["Poll → 🎯 Quiz", "Mark the one right answer"],
+                      [t("set.t1k"), t("set.t1v")],
+                      [t("set.t2k"), t("set.t2v")],
+                      [t("set.t3k"), t("set.t3v")],
+                      [t("set.t4k"), t("set.t4v")],
+                      [t("set.t5k"), t("set.t5v")],
+                      [t("set.t6k"), t("set.t6v")],
+                      [t("set.t7k"), t("set.t7v")],
+                      [t("set.t8k"), t("set.t8v")],
+                      [t("set.t9k"), t("set.t9v")],
+                      [t("set.t10k"), t("set.t10v")],
+                      [t("set.t11k"), t("set.t11v")],
+                      [t("set.t12k"), t("set.t12v")],
+                      [t("set.t13k"), t("set.t13v")],
+                      [t("set.t14k"), t("set.t14v")],
+                      [t("set.t15k"), t("set.t15v")],
+                      [t("set.t16k"), t("set.t16v")],
+                      [t("set.t17k"), t("set.t17v")],
+                      [t("set.t18k"), t("set.t18v")],
+                      [t("set.t19k"), t("set.t19v")],
+                      [t("set.t20k"), t("set.t20v")],
                     ],
                   },
                   {
-                    title: "On a message",
+                    title: t("set.tipS2"),
                     icon: MousePointerClick,
                     items: [
-                      ["Swipe right", "Reply to it"],
-                      ["Swipe left", "Select it"],
-                      ["Double-tap", "React with ❤️"],
-                      ["Full-screen photo", "Double-tap to zoom, drag to pan"],
-                      ["Right-click", "Copy, Reply, Select, Info…"],
-                      ["Press and hold", "Same menu on touch screens"],
-                      ["Long-press an emoji", "Pick a skin tone"],
-                      ["Remind me", "Set an ⏰ alarm that jumps to it"],
-                      ["Hover a message", "Quick ❤️ reaction bar pops up"],
-                      ["Long message", "Show more ⌄ expands it"],
+                      [t("set.t21k"), t("set.t21v")],
+                      [t("set.t22k"), t("set.t22v")],
+                      [t("set.t23k"), t("set.t23v")],
+                      [t("set.t24k"), t("set.t24v")],
+                      [t("set.t25k"), t("set.t25v")],
+                      [t("set.t26k"), t("set.t26v")],
+                      [t("set.t27k"), t("set.t27v")],
+                      [t("set.t28k"), t("set.t28v")],
+                      [t("set.t29k"), t("set.t29v")],
+                      [t("set.t30k"), t("set.t30v")],
                     ],
                   },
                   {
-                    title: "In the chat list",
+                    title: t("set.tipS3"),
                     icon: BookOpen,
                     items: [
-                      ["Swipe a chat", "Archive or delete it"],
-                      ["Right-click / hold", "Pin, mute, or delete it"],
-                      ["📝 Note to self", "Your private chat — links, lists, reminders"],
-                      ["Volume 🔊", "Custom sound for this chat"],
-                      ["Palette 🎨", "Custom bubble color"],
-                      ["Pinned bar", "Tap a pinned message to jump to it"],
-                      ["Alt + ↑ / Alt + ↓", "Switch chats without the mouse"],
-                      ["Your profile photo", "Settings → Account — yours syncs to friends"],
-                      ["🤝 Meet someone", "Find a stranger on a topic — no contacts needed"],
-                      ["📭 Away message", "Settings → Audio — the app answers while you're busy"],
+                      [t("set.t31k"), t("set.t31v")],
+                      [t("set.t32k"), t("set.t32v")],
+                      [t("set.t33k"), t("set.t33v")],
+                      [t("set.t34k"), t("set.t34v")],
+                      [t("set.t35k"), t("set.t35v")],
+                      [t("set.t36k"), t("set.t36v")],
+                      [t("set.t37k"), t("set.t37v")],
+                      [t("set.t38k"), t("set.t38v")],
+                      [t("set.t39k"), t("set.t39v")],
+                      [t("set.t40k"), t("set.t40v")],
                     ],
                   },
                 ].map((section) => (
@@ -2482,7 +2432,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
             onClick={onClose}
             className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity"
           >
-            Done
+            {t("set.done")}
           </button>
         </div>
       </div>
