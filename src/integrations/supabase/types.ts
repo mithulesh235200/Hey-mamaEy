@@ -637,6 +637,50 @@ export type Database = {
         Args: { p_device_id: string };
         Returns: string;
       };
+      bump_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number };
+        Returns: boolean;
+      };
+      consume_admin_ticket: {
+        Args: { p_action: string; p_code: string; p_ticket: string; p_user_id: string };
+        Returns: boolean;
+      };
+      get_space_push_tokens: {
+        Args: { p_exclude_user_id: string; p_space_id: string };
+        Returns: {
+          archived_codes: Json;
+          blocked_authors: Json;
+          display_name: string;
+          mention_only: Json;
+          muted_until: Json;
+          platform: string;
+          quiet_hours: Json;
+          token: string;
+          user_id: string;
+        }[];
+      };
+      prune_expired_chat_data: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      prune_meet_queue: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      // Trigger functions: `supabase gen types` skips `RETURNS trigger`, so these
+      // three are typed by hand from their migrations.
+      on_message_push: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
+      on_object_scan: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
+      touch_space_activity: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
     };
     Enums: {
       [_ in never]: never;
