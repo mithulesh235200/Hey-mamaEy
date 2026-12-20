@@ -16,9 +16,11 @@ import {
   getUnreadCount,
   hydrate,
   isChatMuted,
+  isUserBlocked,
   joinSpace,
   markSpaceAsRead,
   markSpaceMessagesDelivered,
+  REPORT_PREFIX,
   requestMessageJump,
   setActiveSpace,
   useChatState,
@@ -28,14 +30,21 @@ import {
 import { needsAppLock } from "@/lib/appLock";
 import { isHiddenByLock, pendingLocks, useChatLock } from "@/lib/chatLock";
 import { orderChatList } from "@/lib/chatOrder";
+import { chatTitleFor, useContacts } from "@/lib/contacts";
+import { getChatTone, playChatTone } from "@/lib/chatTones";
+import { showDesktopNotification } from "@/lib/desktopNotifications";
+import { drawGuessPreviewLabel, isDrawGuessControl } from "@/lib/drawGuess";
+import { gamePreviewLabel, isGameControl } from "@/lib/games";
+import { POLL_VOTE_PREFIX } from "@/lib/polls";
 import { flushPushToken, initPushNotifications, suppressPushForLock } from "@/lib/push";
 import { isQuietNow } from "@/lib/quietHours";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
-import { useGlobalFocusTrap } from "@/lib/a11y";
+import { announce, useGlobalFocusTrap } from "@/lib/a11y";
 import { startJoinApprovalPoll, requestApproval } from "@/lib/joinApproval";
 import { isMentionOnly, messagePingsMe } from "@/lib/mentionOnly";
+import { watchPreviewLabel } from "@/lib/watchTogether";
 
 const ChatPanel = lazy(() =>
   import("@/components/chat/ChatPanel").then((m) => ({ default: m.ChatPanel })),
@@ -249,6 +258,102 @@ function Index() {
       });
     }
   }, [state.messages, state.userId, state.spaces]);
+
+  // Background chats: the store now refreshes rooms that aren't open, so
+  // badges and previews update on their own — this effect is the ALERT half.
+  // Same rules as ChatPanel's incoming-message effect, applied to every room
+  // EXCEPT the one on screen (ChatPanel still owns that one): a message in
+  // another chat chimes, is announced to screen readers, and raises a
+  // desktop notification when the tab is hidden.
+  const contacts = useContacts();
+  const bgKnownRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!state.ready || !state.userId) return;
+    const known = bgKnownRef.current;
+    if (known === null) {
+      // First run after boot: everything already loaded is history, not news.
+      bgKnownRef.current = new Set(visibleMessages.map((m) => m.id));
+      return;
+    }
+    const fresh = visibleMessages.filter(
+      (m) =>
+        !known.has(m.id) &&
+        m.spaceId !== state.activeSpaceId &&
+        !m.imported &&
+        m.authorId !== state.userId &&
+        !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+        !m.text?.startsWith(REPORT_PREFIX) &&
+        !isUserBlocked(m.authorId) &&
+        !isGameControl(m.text) &&
+        !isDrawGuessControl(m.text) &&
+        // History that surfaces late (room adoption, chat import, snapshot
+        // restore) isn't news — only genuinely recent messages alert.
+        Date.now() - m.createdAt < 10 * 60_000,
+    );
+    for (const m of visibleMessages) known.add(m.id);
+    if (known.size > 2000) {
+      // Bound the set, same trick as ChatPanel: rebuild from what's on screen.
+      bgKnownRef.current = new Set(visibleMessages.map((m) => m.id));
+    }
+    const last = fresh.at(-1);
+    if (!last) return;
+    const room = state.spaces.find((s) => s.id === last.spaceId);
+    if (!room) return;
+    const muted = isChatMuted(state.mutedUntil, room.code);
+    const archived = state.archivedCodes.includes(room.code);
+    // Mention-only rooms only alert when the message actually pings me.
+    const mentionOnly = isMentionOnly(room.code);
+    const heldBack = mentionOnly && !messagePingsMe(last.text, state.displayName);
+    const quiet = isQuietNow();
+    const soundsOff = localStorage.getItem("heymamaey.sounds") === "false";
+    const silenced = soundsOff || muted || archived || quiet || heldBack;
+    // A chat with a custom tone plays it; everything else gets the classic
+    // receive chime (chatTones' "default" tone is that same shape).
+    playChatTone(getChatTone(room.code), silenced);
+    const isEncrypted = Boolean(last.locked || last.text?.startsWith("__enc1__"));
+    const bodyText = isEncrypted
+      ? ""
+      : (drawGuessPreviewLabel(last.text) ??
+        watchPreviewLabel(last.text) ??
+        gamePreviewLabel(last.text) ??
+        last.text ??
+        "");
+    const title = chatTitleFor(room, contacts);
+    // Screen readers hear it through the polite live region — independent of
+    // sound, visibility and notification permission. Encrypted content is
+    // never spoken, same rule as ChatPanel.
+    announce(
+      `New message in ${title} from ${last.authorName}: ${
+        isEncrypted
+          ? "an encrypted message"
+          : bodyText || (last.fileName ? "shared media" : "a message")
+      }`,
+    );
+    const notificationsOn = localStorage.getItem("heymamaey.notifications") === "true";
+    if (document.hidden && notificationsOn && !muted && !archived && !quiet && !heldBack) {
+      // Never leak encrypted content in the preview; clicking the alert
+      // opens the chat that the message actually landed in.
+      showDesktopNotification({
+        title: `New message in ${title}`,
+        body: `${last.authorName}: ${bodyText || last.fileName || "Shared media"}`,
+        tag: `space-${last.spaceId}`,
+        onClick: () => {
+          setActiveSpace(last.spaceId);
+          markSpaceAsRead(last.spaceId);
+        },
+      });
+    }
+  }, [
+    visibleMessages,
+    state.ready,
+    state.userId,
+    state.activeSpaceId,
+    state.spaces,
+    state.mutedUntil,
+    state.archivedCodes,
+    state.displayName,
+    contacts,
+  ]);
 
   // Alt+↑ / Alt+↓ walks the chat list in the sidebar's own order (pinned →
   // recent → rest), so desktop users can flip conversations mouse-free.

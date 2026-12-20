@@ -1989,32 +1989,36 @@ const FULL_REFRESH_EVERY = 12; // ~2 min at POLL_MS = 10s
 const SYNC_OVERLAP_MS = 15000;
 const fullRefreshCounter = new Map<string, number>();
 
-async function refreshActiveSpace() {
-  const active = state.spaces.find((s) => s.id === state.activeSpaceId);
-  if (!active) return;
+/**
+ * Refresh ONE room: fetch its newest rows and merge them into the global
+ * message list. Works for the open chat and for background rooms alike.
+ * Callers go through queueRefresh() so two concurrent merges can't clobber
+ * each other's `set()` — each run re-reads the store the previous one wrote.
+ */
+async function refreshSpace(space: Space) {
   if (isOffline()) return;
   const currentRetained = filterRetained(state.messages.filter((m) => !m.queued));
 
   // Incremental sync: ask only for rows newer than what we already hold.
   // Every FULL_REFRESH_EVERY-th poll re-reads the full window so edits and
   // deletes of older messages (which don't move created_at) still arrive.
-  const held = filterRetained(state.messages.filter((m) => m.spaceId === active.id && !m.queued));
+  const held = filterRetained(state.messages.filter((m) => m.spaceId === space.id && !m.queued));
   const latest = held.reduce((max, m) => Math.max(max, m.createdAt), 0);
-  const nth = (fullRefreshCounter.get(active.code) ?? 0) + 1;
-  fullRefreshCounter.set(active.code, nth);
+  const nth = (fullRefreshCounter.get(space.code) ?? 0) + 1;
+  fullRefreshCounter.set(space.code, nth);
   const fullRefresh = !latest || nth % FULL_REFRESH_EVERY === 0;
   const freshRaw = await fetchMessages(
-    active.code,
+    space.code,
     fullRefresh ? undefined : latest - SYNC_OVERLAP_MS,
   ).catch((e: unknown) => {
     // Removed while we were polling: drop the room here instead of letting
-    // the rejection escape (void refreshActiveSpace() would surface it as an
+    // the rejection escape (the queued caller would surface it as an
     // uncaught error). Any other failure already returns [] inside.
     if (e instanceof Error && e.message.includes("SPACE_USER_BANNED")) return null;
     return [];
   });
   if (freshRaw === null) {
-    dropBannedSpace(active.code);
+    dropBannedSpace(space.code);
     return;
   }
   const fresh = filterRetained(freshRaw);
@@ -2046,14 +2050,65 @@ async function refreshActiveSpace() {
     );
   }
 
+  // Global chronological order: per-chat consumers filter by spaceId, so
+  // interleaving rooms is neutral — and it keeps every room's queued
+  // (offline) rows in their true position instead of dropping them
+  // (background rooms used to lose them entirely) or hoisting them above
+  // the conversation's newer messages.
   set({
     messages: [
-      ...currentRetained.filter((message) => message.spaceId !== active.id),
-      ...state.messages.filter((m) => m.queued && m.spaceId === active.id),
+      ...currentRetained.filter((message) => message.spaceId !== space.id),
       ...spaceMessages,
-    ],
+      ...state.messages.filter((m) => m.queued),
+    ].sort((a, b) => a.createdAt - b.createdAt),
   });
   persistOfflineSnapshot();
+}
+
+/** Serialises refreshes: every merge reads the state the previous one wrote. */
+let refreshQueue: Promise<void> = Promise.resolve();
+function queueRefresh(run: () => Promise<void>): Promise<void> {
+  refreshQueue = refreshQueue.then(run, run).catch(() => undefined);
+  return refreshQueue;
+}
+
+function refreshActiveSpace(): Promise<void> {
+  const active = state.spaces.find((s) => s.id === state.activeSpaceId);
+  if (!active) return Promise.resolve();
+  return queueRefresh(() => refreshSpace(active));
+}
+
+/** Refresh one specific room. No-op when it IS the open chat. */
+function refreshSpaceById(spaceId: string): Promise<void> {
+  if (spaceId === state.activeSpaceId) return Promise.resolve();
+  const space = state.spaces.find((s) => s.id === spaceId);
+  if (!space) return Promise.resolve();
+  return queueRefresh(() => refreshSpace(space));
+}
+
+/** Round-robin cursor over the rooms that aren't open. */
+let backgroundCursor = 0;
+
+/**
+ * Background chats never used to fetch anything — only the open room was
+ * polled, so badges, previews and unread counts froze until you clicked the
+ * chat or restarted the app. Sweep the non-open rooms round-robin (one per
+ * tick by default) so every room stays live without firing one query per
+ * room per poll. The realtime INSERT wake targets the exact room instead;
+ * this is the safety net when realtime drops.
+ */
+async function refreshBackgroundSpaces(limit = 1) {
+  if (isOffline()) return;
+  const others = state.spaces.filter((s) => s.id !== state.activeSpaceId);
+  if (others.length === 0) return;
+  backgroundCursor %= others.length;
+  const take = Math.min(limit, others.length);
+  for (let i = 0; i < take; i += 1) {
+    const target = others[backgroundCursor % others.length];
+    backgroundCursor = (backgroundCursor + 1) % others.length;
+    if (!target) continue;
+    await queueRefresh(() => refreshSpace(target));
+  }
 }
 
 /**
@@ -2176,6 +2231,9 @@ export function hydrate() {
     window.addEventListener("online", () => {
       void flushOutbox();
       void refreshActiveSpace();
+      // Full sweep after a disconnect: messages sent while we were offline
+      // won't re-trigger the realtime wake for rooms we never polled.
+      void refreshBackgroundSpaces(state.spaces.length);
       void refreshMyMemberships();
       ensureRegisteredIdentity();
     });
@@ -2184,6 +2242,9 @@ export function hydrate() {
   if (!pollTimer) {
     pollTimer = setInterval(() => {
       void refreshActiveSpace();
+      // Background rooms: one per tick (round-robin), so the chat list's
+      // badges and previews stay live without one query per room per tick.
+      void refreshBackgroundSpaces();
       // Internally throttled: membership sync runs every other tick (~15 s).
       void refreshMyMemberships();
     }, POLL_MS);
@@ -2199,12 +2260,19 @@ export function hydrate() {
     try {
       const channel = supabase.channel("db-message-push");
       let wakeTimer: ReturnType<typeof setTimeout> | undefined;
-      const wake = () => {
-        // Coalesce bursts: at most one refresh per second.
+      const pendingRooms = new Set<string>();
+      const wake = (spaceId: string) => {
+        // Coalesce bursts: at most one refresh pass per second.
+        pendingRooms.add(spaceId);
         if (wakeTimer !== undefined) return;
         wakeTimer = setTimeout(() => {
           wakeTimer = undefined;
+          const rooms = [...pendingRooms];
+          pendingRooms.clear();
           void refreshActiveSpace();
+          // A room that isn't open needs its own fetch — nothing else
+          // fetches it, which is why background chats used to freeze.
+          for (const id of rooms) void refreshSpaceById(id);
           void refreshMyMemberships();
           void flushOutbox(); // an arriving message proves the network is up
         }, 1000);
@@ -2218,7 +2286,7 @@ export function hydrate() {
             const sid = rec && typeof rec === "object" ? rec.space_id : undefined;
             if (typeof sid !== "string") return;
             if (!state.spaces.some((s) => s.id === sid)) return;
-            wake();
+            wake(sid);
           },
         )
         .subscribe();
