@@ -2500,7 +2500,7 @@ export function ChatPanel({
     return pool.filter((m) => {
       if (m.text?.startsWith(POLL_VOTE_PREFIX)) return false;
       if (m.text?.startsWith(REPORT_PREFIX)) return false;
-      if (isUserBlocked(m.authorId)) return false;
+      if (isUserBlocked(m.authorId, blockedUsers)) return false;
       if (isGameControl(m.text)) return false;
       if (isDrawGuessControl(m.text)) return false;
       if (!matchesSearchFilter(m, searchFilter)) return false;
@@ -2512,7 +2512,15 @@ export function ChatPanel({
         m.fileName?.toLowerCase().includes(q)
       );
     });
-  }, [messages, searchQuery, searchFilter, remoteHits, hiddenMessageIds, clearedChats]);
+  }, [
+    messages,
+    searchQuery,
+    searchFilter,
+    remoteHits,
+    hiddenMessageIds,
+    clearedChats,
+    blockedUsers,
+  ]);
   // Whether the bulk bar's "Select all" would flip to "Unselect all".
   // Call-log rows render as centered system rows (no tap target), so they
   // are never part of the selection.
@@ -2695,9 +2703,16 @@ export function ChatPanel({
 
   const mediaMessages = useMemo(
     // View-once media never browses in the gallery: it exists to be opened
-    // once from the chat, not as a persistent thumbnail.
-    () => messages.filter((m) => m.dataUrl && m.kind !== "text" && !m.viewOnce),
-    [messages],
+    // once from the chat, not as a persistent thumbnail. A blocked person's
+    // media never browses either — the block promise is "hidden everywhere",
+    // and `blockedUsers` is read by name so flipping a block re-filters the
+    // gallery live instead of waiting for the next refresh.
+    () =>
+      messages.filter(
+        (m) =>
+          m.dataUrl && m.kind !== "text" && !m.viewOnce && !isUserBlocked(m.authorId, blockedUsers),
+      ),
+    [messages, blockedUsers],
   );
 
   const filteredGallery = useMemo(
@@ -3874,7 +3889,11 @@ export function ChatPanel({
   // here so flipping a block re-renders the dialog row immediately.
   const directPartner = memberList.length === 1 && memberList[0] ? memberList[0] : null;
   const partnerBlocked = Boolean(directPartner && blockedUsers[directPartner.userId]);
-  const mediaCount = messages.filter((m) => m.kind === "image" || m.kind === "video").length;
+  // Blocked people's photos don't count either — the "Shared media" number
+  // must match what the gallery actually shows (same filter, live re-render).
+  const mediaCount = messages.filter(
+    (m) => (m.kind === "image" || m.kind === "video") && !isUserBlocked(m.authorId, blockedUsers),
+  ).length;
 
   // Gap L: live "online" comes from the presence channel; the fallback is
   // the server stamp fetched by the heartbeat readers above.

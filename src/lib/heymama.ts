@@ -244,8 +244,15 @@ export function unblockUser(id: string): void {
   saveBlockedUsers(next);
 }
 
-export function isUserBlocked(id: string | null | undefined): boolean {
-  return Boolean(id && state.blockedUsers[id]);
+/** Is this person on the blocklist? Pass the store slice you already read
+ *  (e.g. `blockedUsers` from `useChatState()`) when the caller is a memo —
+ *  the extra argument is what lets the dependency array track a block flip
+ *  and re-filter live (same trick as `withoutHidden`'s `clearedChats`). */
+export function isUserBlocked(
+  id: string | null | undefined,
+  map: Record<string, BlockedUser> = state.blockedUsers,
+): boolean {
+  return Boolean(id && map[id]);
 }
 
 export function getBlockedUsers(): Record<string, BlockedUser> {
