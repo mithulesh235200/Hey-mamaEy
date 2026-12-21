@@ -738,6 +738,27 @@ export function InAppCall({
     void setupSinks();
   }, [active]);
 
+  // Keep the screen awake for the whole call: lock while active, release on
+  // hang-up, and re-acquire when the tab becomes visible again (the browser
+  // silently drops Wake Lock on hide).
+  useEffect(() => {
+    if (!active) {
+      void releaseWakeLock();
+      return;
+    }
+    void acquireWakeLock();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && activeRef.current) {
+        void acquireWakeLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      void releaseWakeLock();
+    };
+  }, [active]);
+
   // Keep the report ref in step with the latest render (no deps → every
   // render, flushed before any browser event can reach reportCallEnd).
   useEffect(() => {
@@ -846,6 +867,35 @@ export function InAppCall({
       setSpeakerOn(!speakerOn);
     } catch {
       /* routing refused — keep current sink */
+    }
+  };
+
+  // Wake Lock (screen must not sleep mid-call — WhatsApp behavior). The
+  // browser drops the lock when the tab hides; the effect below re-acquires
+  // it on return. Without Wake Lock support the call behaves as before.
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  const releaseWakeLock = async () => {
+    const lock = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (!lock) return;
+    try {
+      await lock.release();
+    } catch {
+      /* already released by the browser */
+    }
+  };
+
+  const acquireWakeLock = async () => {
+    if (wakeLockRef.current) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock) return; // browser without Wake Lock — nothing to do
+    try {
+      wakeLockRef.current = await nav.wakeLock.request("screen");
+    } catch {
+      /* denied (battery saver etc.) — call continues without it */
     }
   };
 
