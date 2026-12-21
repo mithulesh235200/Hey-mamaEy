@@ -1114,7 +1114,7 @@ export function ChatPanel({
   }, [space, messages, userId, readTimestamps]);
 
   useEffect(() => {
-    if (!space || !userId || document.hidden) return;
+    if (!space || !userId) return;
     let cancelled = false;
     const markRead = async () => {
       // Read-receipt privacy: with the toggle OFF this device never stamps
@@ -1129,7 +1129,13 @@ export function ChatPanel({
       }
       if (!cancelled) markSpaceAsRead(space.id);
     };
-    void markRead();
+    // Only stamp read while the chat is actually on screen — but the
+    // visibility listener must register in EITHER state. Returning early
+    // when the tab is hidden used to drop it: a message arriving in the
+    // background re-ran this effect, cleaned up the old listener and
+    // registered nothing, so coming back never cleared the badge (the chat
+    // stayed "unread" until yet another message arrived).
+    if (!document.hidden) void markRead();
     const onVisibilityChange = () => {
       if (!document.hidden) void markRead();
     };
