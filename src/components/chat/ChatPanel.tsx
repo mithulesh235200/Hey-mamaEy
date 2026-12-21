@@ -2763,6 +2763,15 @@ export function ChatPanel({
     [mediaMessages, activeMediaTab],
   );
 
+  // The storage manager may only count, list and offer to save files still
+  // visible to me: hidden/cleared messages are already gone upstream, but a
+  // blocked person's files must not be counted, listed or saved here either
+  // — same "hidden everywhere" promise as the chat and the gallery.
+  const storageMessages = useMemo(
+    () => messages.filter((m) => !isUserBlocked(m.authorId, blockedUsers)),
+    [messages, blockedUsers],
+  );
+
   const starredMessagesList = useMemo(
     () => messages.filter((m) => starredIds.has(m.id)),
     [messages, starredIds],
@@ -7556,7 +7565,7 @@ export function ChatPanel({
                   Total Files
                 </p>
                 <p className="text-lg font-bold font-mono text-primary mt-0.5">
-                  {messages.filter((m) => m.dataUrl && !m.viewOnce).length}
+                  {storageMessages.filter((m) => m.dataUrl && !m.viewOnce).length}
                 </p>
               </div>
               <div className="rounded-xl bg-secondary/70 p-3 text-center">
@@ -7565,7 +7574,7 @@ export function ChatPanel({
                 </p>
                 <p className="text-lg font-bold font-mono text-emerald-400 mt-0.5">
                   {formatBytes(
-                    messages.reduce((acc, m) => acc + (m.viewOnce ? 0 : m.fileSize || 0), 0),
+                    storageMessages.reduce((acc, m) => acc + (m.viewOnce ? 0 : m.fileSize || 0), 0),
                   )}
                 </p>
               </div>
@@ -7575,7 +7584,7 @@ export function ChatPanel({
                 </p>
                 <p className="text-lg font-bold font-mono text-sky-400 mt-0.5">
                   {
-                    messages.filter(
+                    storageMessages.filter(
                       (m) => (m.kind === "image" || m.kind === "video") && !m.viewOnce,
                     ).length
                   }
@@ -7586,7 +7595,7 @@ export function ChatPanel({
                   Audio & Docs
                 </p>
                 <p className="text-lg font-bold font-mono text-purple-400 mt-0.5">
-                  {messages.filter((m) => m.kind === "audio" || m.kind === "file").length}
+                  {storageMessages.filter((m) => m.kind === "audio" || m.kind === "file").length}
                 </p>
               </div>
             </div>
@@ -7618,7 +7627,7 @@ export function ChatPanel({
             </div>
 
             <div className="flex-1 overflow-y-auto thin-scroll space-y-2">
-              {messages
+              {storageMessages
                 // View-once media never lives in the bucket and must never be
                 // listed here with a Save button — it is not storable media.
                 .filter((m) => m.dataUrl && !m.viewOnce)
