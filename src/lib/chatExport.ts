@@ -49,16 +49,20 @@ function keepNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function keepReactions(
-  value: unknown,
-): Record<string, { count: number; mine: boolean }> | undefined {
+function keepReactions(value: unknown): NonNullable<Message["reactions"]> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const out: Record<string, { count: number; mine: boolean }> = {};
+  const out: NonNullable<Message["reactions"]> = {};
   for (const [emoji, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== "object") continue;
-    const entry = raw as { count?: unknown; mine?: unknown };
+    const entry = raw as { count?: unknown; mine?: unknown; users?: unknown };
     const count = typeof entry.count === "number" ? entry.count : 0;
-    if (count > 0) out[emoji] = { count, mine: entry.mine === true };
+    if (count <= 0) continue;
+    // Reactor ids travel with the export so "see who reacted" works on an
+    // imported chat too; older exports simply have no `users`.
+    const users = Array.isArray(entry.users)
+      ? entry.users.filter((u): u is string => typeof u === "string")
+      : [];
+    out[emoji] = { count, mine: entry.mine === true, users };
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

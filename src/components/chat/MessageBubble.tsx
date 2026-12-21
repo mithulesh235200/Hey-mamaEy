@@ -792,6 +792,11 @@ export function MessageBubble({
   // "➕" inside the reaction tray → the full emoji picker (react with ANY
   // emoji, not just the six quick ones). Lives inside the same popup subtree.
   const [showReactionPicker, setShowReactionPicker] = useState(false);
+  // "See who reacted": tapping a reaction chip opens the list of members
+  // behind the count. The chip used to toggle your own reaction — removing
+  // one still works from the reaction bar, the emoji picker, or the ✕ in
+  // this list.
+  const [showReactors, setShowReactors] = useState(false);
   // "Remind me" time picker — a second page inside the same action menu.
   const [showRemindPicker, setShowRemindPicker] = useState(false);
   const [customAt, setCustomAt] = useState("");
@@ -833,13 +838,17 @@ export function MessageBubble({
     return () => window.removeEventListener("heymamaey:preferences-updated", sync);
   }, []);
   const actionsRef = useRef<HTMLDivElement>(null);
+  // The reaction-chip popover lives OUTSIDE the action bar, so the
+  // outside-click guard below needs to know about its subtree too.
+  const reactorsRef = useRef<HTMLDivElement>(null);
 
-  // Entering bulk-select closes any per-bubble popup so no menu or reaction
-  // picker lingers behind the selection overlay.
+  // Entering bulk-select closes any per-bubble popup so no menu, reaction
+  // picker or reactor list lingers behind the selection overlay.
   useEffect(() => {
     if (!selectMode) return;
     setShowMenu(false);
     setShowReactions(false);
+    setShowReactors(false);
   }, [selectMode]);
 
   // Closing the action menu always lands back on the main item list, never
@@ -958,11 +967,18 @@ export function MessageBubble({
   }, [showReactions, showQuickBar]);
 
   // Clicking Reply or anywhere else inside the chat panel must not leave a
-  // stale per-message popup open. Close on outside click / Escape.
+  // stale per-message popup open. Close on outside click / Escape. The
+  // reactor list sits around the reaction chips (not the action bar), so a
+  // press INSIDE it stays open — that's where its ✕ button lives.
   useEffect(() => {
-    if (!showMenu && !showReactions && !showReactionPicker) return;
+    if (!showMenu && !showReactions && !showReactionPicker && !showReactors) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      // Presses inside the reactor area (chips + popover) keep it open —
+      // the chip's own onClick decides whether to toggle or switch.
+      if (showReactors && reactorsRef.current?.contains(target)) return;
+      if (showReactors) setShowReactors(false);
+      if (actionsRef.current && !actionsRef.current.contains(target)) {
         setShowMenu(false);
         setShowReactions(false);
         setShowReactionPicker(false);
@@ -973,6 +989,7 @@ export function MessageBubble({
         setShowMenu(false);
         setShowReactions(false);
         setShowReactionPicker(false);
+        setShowReactors(false);
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -981,7 +998,7 @@ export function MessageBubble({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [showMenu, showReactions, showReactionPicker]);
+  }, [showMenu, showReactions, showReactionPicker, showReactors]);
 
   // No global cancel here: cancelling on every bubble unmount kills readout
   // of other messages when switching spaces / deleting one message.
@@ -1253,6 +1270,17 @@ export function MessageBubble({
   const reactionEntries = Object.entries(message.reactions ?? {}).filter(
     ([, value]) => value.count > 0,
   );
+
+  // id -> display name for the "who reacted" list. Built per render only
+  // while that list is open; `allMessages` is the same source the reply
+  // quote already uses to name a quoted author.
+  const reactorNameFor = (uid: string): string => {
+    if (uid === currentUserId) return "You";
+    for (const m of allMessages) {
+      if (m.authorId === uid && m.authorName) return m.authorName;
+    }
+    return "Someone";
+  };
 
   // "@You" badge: someone else's text message names you (quote line excluded).
   const trimmedName = (myName ?? "").trim();
@@ -2020,14 +2048,49 @@ export function MessageBubble({
           )}
 
           {reactionEntries.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1 pt-1">
+            <div ref={reactorsRef} className="relative mt-1 flex flex-wrap gap-1 pt-1">
+              {showReactors && (
+                <div className="absolute bottom-full left-0 z-50 mb-1 min-w-36 max-w-56 rounded-xl border border-border bg-card/95 p-2 shadow-xl backdrop-blur-md animate-in zoom-in-95 duration-150">
+                  {reactionEntries.map(([emoji, value]) => (
+                    <div key={emoji} className="mb-1.5 last:mb-0">
+                      <div className="mb-0.5 flex items-center gap-1 text-[0.6875rem] font-semibold text-muted-foreground">
+                        <span aria-hidden="true">{emoji}</span>
+                        <span className="tabular-nums">{value.count}</span>
+                      </div>
+                      {(value.users ?? []).map((uid) => (
+                        <div
+                          key={uid}
+                          className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-xs text-foreground"
+                        >
+                          <span className="truncate">{reactorNameFor(uid)}</span>
+                          {value.mine && uid === currentUserId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                toggleReaction(emoji);
+                                setShowReactors(false);
+                              }}
+                              title="Remove your reaction"
+                              aria-label={`Remove your ${emoji} reaction`}
+                              className="cursor-pointer rounded-full px-1 text-muted-foreground transition-colors hover:text-destructive"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
               {reactionEntries.map(([emoji, value]) => (
                 <button
                   type="button"
                   key={emoji}
-                  onClick={() => toggleReaction(emoji)}
-                  title={value.mine ? "Remove your reaction" : "React with this emoji"}
-                  aria-label={`${value.mine ? "Remove your" : "Add"} reaction ${emoji}, ${value.count} total`}
+                  onClick={() => setShowReactors((v) => !v)}
+                  title="See who reacted"
+                  aria-label={`${value.count} reacted with ${emoji} — see who reacted`}
+                  aria-expanded={showReactors}
                   className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-background/90 px-1.5 py-0.5 text-[0.625rem] font-semibold shadow-xs border ${
                     value.mine ? "border-primary/70 text-primary" : "border-border"
                   }`}

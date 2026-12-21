@@ -71,8 +71,12 @@ export type Message = {
    * impersonation), null/undefined = unverifiable (legacy unsigned or no key).
    */
   verified?: boolean | null;
-  /** Server-backed reactions: emoji -> { count, mine }. Synced across devices. */
-  reactions?: Record<string, { count: number; mine: boolean }>;
+  /**
+   * Server-backed reactions: emoji -> { count, mine, users }. Synced across
+   * devices. `users` is the list of reactor ids — it powers "see who
+   * reacted"; older snapshots may not have it yet (treated as unknown).
+   */
+  reactions?: Record<string, { count: number; mine: boolean; users?: string[] }>;
   /**
    * View-once media: opens exactly once per viewer, then the payload is
    * erased server-side (see `consume_view_once`). Only image/video messages.
@@ -1581,17 +1585,21 @@ async function attachReactions(
       p_user_id,
     });
     if (error || !Array.isArray(data) || data.length === 0) return;
-    const byMessage = new Map<string, Record<string, { count: number; mine: boolean }>>();
+    type ReactionRec = Record<string, { count: number; mine: boolean; users: string[] }>;
+    const byMessage = new Map<string, ReactionRec>();
     for (const row of data as { message_id: string; emoji: string; user_id: string }[]) {
       let rec = byMessage.get(row.message_id);
       if (!rec) {
         rec = {};
         byMessage.set(row.message_id, rec);
       }
-      const cur = rec[row.emoji] ?? { count: 0, mine: false };
+      const cur = rec[row.emoji] ?? { count: 0, mine: false, users: [] as string[] };
       rec[row.emoji] = {
         count: cur.count + 1,
         mine: cur.mine || (p_user_id !== "" && row.user_id === p_user_id),
+        // WHO reacted — the client used to throw this away and keep only the
+        // count; it now drives the "see who reacted" list on the chip.
+        users: cur.users.includes(row.user_id) ? cur.users : [...cur.users, row.user_id],
       };
     }
     for (const msg of messages) {
@@ -3294,12 +3302,23 @@ export async function toggleSpaceReaction(
     messages: state.messages.map((item) => {
       if (item.id !== messageId) return item;
       const reactions = { ...(item.reactions ?? {}) };
-      const cur = reactions[emoji] ?? { count: 0, mine: false };
+      const cur = reactions[emoji] ?? { count: 0, mine: false, users: [] as string[] };
       const nextCount = present
         ? cur.count + (cur.mine ? 0 : 1)
         : Math.max(0, cur.count - (cur.mine ? 1 : 0));
       if (nextCount <= 0) delete reactions[emoji];
-      else reactions[emoji] = { count: nextCount, mine: present };
+      else {
+        // Keep the reactor id list in step with the count so "see who
+        // reacted" stays accurate before the next server sync.
+        const uid = state.userId || prefs.userId || "";
+        const base = cur.users ?? [];
+        const users = present
+          ? uid && !base.includes(uid)
+            ? [...base, uid]
+            : base
+          : base.filter((id) => id !== uid);
+        reactions[emoji] = { count: nextCount, mine: present, users };
+      }
       return { ...item, reactions };
     }),
   });
