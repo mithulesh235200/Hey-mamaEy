@@ -30,15 +30,33 @@ self.addEventListener("push", (event) => {
     payload = { body: event.data ? event.data.text() : "" };
   }
   const title = payload.title || "HeyMamaEy";
+  // Same tag scheme as before (space per room) — call pushes carry their
+  // own `call-<id>` tag so they coalesce with the in-app local notification
+  // instead of stacking as a second one.
+  const tag = payload.tag || (payload.space_code ? `space-${payload.space_code}` : "heymamaey");
   const options = {
     body: payload.body || "New message",
-    tag: payload.space_code ? `space-${payload.space_code}` : "heymamaey",
+    tag,
     renotify: true,
     icon: "/heymama.jpeg",
     badge: "/favicon.ico",
     data: { space_code: payload.space_code || "" },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    (async () => {
+      // Call pushes only: when a window of the app is already in front, the
+      // in-app ring is showing right now — never stack a system
+      // notification on top of it. Message pushes always show (unchanged).
+      if (tag.startsWith("call-")) {
+        const windows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        if (windows.some((c) => c.focused || c.visibilityState === "visible")) return;
+      }
+      await self.registration.showNotification(title, options);
+    })(),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

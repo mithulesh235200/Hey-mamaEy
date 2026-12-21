@@ -453,6 +453,17 @@ export function InAppCall({
         );
       }
 
+      // Server-side ring: push every member's devices so a fully CLOSED app
+      // still notifies (open tabs are covered by the in-app ring; sw.js
+      // skips this push when a window is in front, and the shared
+      // call-<id> tag keeps the two from ever stacking). Best-effort —
+      // the call rings perfectly without it.
+      void supabase.functions
+        .invoke("push-on-call", {
+          body: { space_code: spaceCode, caller_id: userId, call_id: callId, mode: callMode },
+        })
+        .catch(() => {});
+
       // Re-transmit offer every 1.5s to ensure reception by long-range devices
       let attempts = 0;
       offerRetryTimerRef.current = setInterval(() => {
