@@ -1048,18 +1048,35 @@ function loadReadTimestamps(): Record<string, number> {
   }
 }
 
+/**
+ * How many read stamps we keep on disk — comfortably above a realistic
+ * chat count so a busy device never loses live chats' read state to the cap.
+ */
+const READ_TIMESTAMP_MAX = 300;
+
 function saveReadTimestamps(next: Record<string, number>) {
   if (typeof window === "undefined") return;
   try {
-    // Cap stored entries so the value can't grow without bound.
-    const keys = Object.keys(next);
-    let trimmed: Record<string, number> = next;
-    if (keys.length > 100) {
-      trimmed = {};
-      for (const k of keys.slice(-100)) {
-        const v = next[k];
-        if (typeof v === "number") trimmed[k] = v;
-      }
+    // Cap stored entries so the value can't grow without bound — but evict
+    // the RIGHT ones. The old code sliced the last 100 keys in INSERTION
+    // order, so whichever chats happened to be added first fell off (they
+    // came back as fully unread after every reload) while dead rooms kept
+    // their slots forever. Evict chats that no longer exist first, then the
+    // least recently read; everything else survives.
+    let entries = Object.entries(next);
+    if (entries.length > READ_TIMESTAMP_MAX) {
+      const live = new Set(state.spaces.map((s) => s.id));
+      entries.sort((a, b) => {
+        const aLive = live.has(a[0]) ? 1 : 0;
+        const bLive = live.has(b[0]) ? 1 : 0;
+        // Dead rooms out first; among equals, the oldest stamp goes first.
+        return aLive - bLive || a[1] - b[1];
+      });
+      entries = entries.slice(entries.length - READ_TIMESTAMP_MAX);
+    }
+    const trimmed: Record<string, number> = {};
+    for (const [key, value] of entries) {
+      if (typeof value === "number" && Number.isFinite(value)) trimmed[key] = value;
     }
     window.localStorage.setItem(READ_KEY, JSON.stringify(trimmed));
   } catch {
