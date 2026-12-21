@@ -10,6 +10,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Heartbeat throttle: one write per user per minute, at most. */
 const TOUCH_MIN_GAP_MS = 60_000;
+/** After a FAILED write, allow a retry this soon (not a full minute). */
+const TOUCH_RETRY_GAP_MS = 10_000;
 /** Read throttle: the header doesn't need fresher data than this. */
 const FETCH_MIN_GAP_MS = 20_000;
 
@@ -27,9 +29,14 @@ export async function touchLastSeen(userId: string, force = false): Promise<void
   if (!force && now - lastTouchAt < TOUCH_MIN_GAP_MS) return;
   lastTouchAt = now;
   try {
-    await supabase.rpc("touch_last_seen", { p_user_id: uid });
+    const { error } = await supabase.rpc("touch_last_seen", { p_user_id: uid });
+    if (error) throw new Error(error.message); // server refused the write
   } catch {
-    // Offline or RPC missing (migration not applied yet) — ignore.
+    // The stamp never landed (offline / RPC refused): give the throttle
+    // window back early so the next call retries within TOUCH_RETRY_GAP_MS
+    // instead of waiting a full minute — held to the short gap so a dead
+    // network isn't hammered with attempts every call.
+    lastTouchAt = now - TOUCH_MIN_GAP_MS + TOUCH_RETRY_GAP_MS;
   }
 }
 
