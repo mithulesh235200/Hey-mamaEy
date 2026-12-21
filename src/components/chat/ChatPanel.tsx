@@ -7917,6 +7917,7 @@ export function ChatPanel({
       <Suspense fallback={null}>
         <InAppCall
           spaceCode={space.code}
+          spaceName={space.name}
           userId={userId}
           requestedMode={callMode}
           onClose={() => setCallMode(null)}

@@ -3,6 +3,7 @@ import { Phone, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useChatState } from "@/lib/heymama";
 import { isCallActive, setPendingCallAccept } from "@/lib/callAccept";
+import { closeCallNotification, showCallNotification } from "@/lib/callNotify";
 import { startRingtone } from "@/lib/ringtone";
 
 type CallMode = "voice" | "video";
@@ -17,7 +18,7 @@ type CallSignal = {
   candidate?: RTCIceCandidateInit | undefined;
 };
 
-type Ringing = { spaceId: string; spaceName: string; signal: CallSignal };
+type Ringing = { spaceId: string; spaceName: string; spaceCode: string; signal: CallSignal };
 
 /**
  * App-wide incoming-call ring (WhatsApp behavior): listen on every room's
@@ -75,7 +76,12 @@ export function GlobalCallRing({
           if (isCallActive()) return; // already calling / ringing elsewhere
           if (incomingRef.current) return; // one ring at a time
           if (dismissedRef.current.has(payload.callId)) return;
-          const ring: Ringing = { spaceId: space.id, spaceName: space.name, signal: payload };
+          const ring: Ringing = {
+            spaceId: space.id,
+            spaceName: space.name,
+            spaceCode: space.code,
+            signal: payload,
+          };
           incomingRef.current = ring;
           setIncoming(ring);
         })
@@ -106,6 +112,33 @@ export function GlobalCallRing({
     return () => {
       stop();
       window.clearTimeout(timeout);
+    };
+  }, [incoming]);
+
+  // Tab hidden when the call comes in: surface the ring as a system
+  // notification (same service worker as message push — tap focuses the app
+  // into this chat). Switching back to the tab closes it; so does the ring
+  // ending (answer, decline, caller gave up, 45s timeout).
+  useEffect(() => {
+    if (!incoming) return;
+    const callId = incoming.signal.callId;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        void closeCallNotification(callId);
+      } else {
+        void showCallNotification({
+          callId,
+          mode: incoming.signal.mode ?? "video",
+          spaceName: incoming.spaceName,
+          spaceCode: incoming.spaceCode,
+        });
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      void closeCallNotification(callId);
     };
   }, [incoming]);
 

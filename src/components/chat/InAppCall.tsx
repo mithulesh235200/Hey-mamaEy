@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isCallActive, setCallActive, takePendingCallAccept } from "@/lib/callAccept";
+import { closeCallNotification, showCallNotification } from "@/lib/callNotify";
 import { startRingtone } from "@/lib/ringtone";
 
 type CallMode = "voice" | "video";
@@ -89,12 +90,15 @@ const RECONNECT_GRACE_MS = 60_000;
 
 export function InAppCall({
   spaceCode,
+  spaceName,
   userId,
   requestedMode,
   onClose,
   onCallEnded,
 }: {
   spaceCode: string;
+  /** Room name for the background-tab call notification body. */
+  spaceName: string;
   userId: string;
   requestedMode: CallMode | null;
   onClose: () => void;
@@ -704,6 +708,33 @@ export function InAppCall({
     const stopRingtone = startRingtone();
     return () => stopRingtone();
   }, [incoming, active]);
+
+  // Tab hidden while this chat's Decline/Answer card is up: surface the ring
+  // as a system notification. The app-wide ring overlay skips the chat that
+  // owns the call, so this is the ONLY notification path for it. Closed on
+  // accept, decline, or the tab returning to the front.
+  useEffect(() => {
+    if (!incoming || active) return;
+    const callId = incoming.callId;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        void closeCallNotification(callId);
+      } else {
+        void showCallNotification({
+          callId,
+          mode: incoming.mode ?? "video",
+          spaceName,
+          spaceCode,
+        });
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      void closeCallNotification(callId);
+    };
+  }, [incoming, active, spaceName, spaceCode]);
 
   // Consume an Answer tap made on another screen: the offer that armed it
   // has just arrived here (the caller retransmits every 1.5s), so accept
