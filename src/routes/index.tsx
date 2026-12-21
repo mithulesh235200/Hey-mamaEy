@@ -232,8 +232,13 @@ function Index() {
   // received it — batched per room, idempotent server-side. Runs here (app
   // shell, always mounted) so delivery registers even when the chat is
   // closed; the session ref stops re-renders and window refreshes from
-  // re-firing for rows we already acknowledged this session.
+  // re-firing for rows we already acknowledged this session. A FAILED flush
+  // schedules its own retry (5 s) below instead of waiting for some
+  // unrelated state change to re-run this effect — otherwise one network
+  // blip could leave the sender stuck on a single ✓ forever.
   const deliveredRef = useRef<Set<string>>(new Set());
+  const [deliveryRetry, setDeliveryRetry] = useState(0);
+  const [deliveryRetryDue, setDeliveryRetryDue] = useState(false);
   useEffect(() => {
     const uid = state.userId;
     if (!uid) return;
@@ -252,12 +257,31 @@ function Index() {
       }
       entry.ids.push(m.id);
     }
-    for (const entry of pending.values()) {
-      void markSpaceMessagesDelivered(entry.code, uid).then((ok) => {
+    if (pending.size === 0) return;
+    const attempts = [...pending.values()].map((entry) =>
+      markSpaceMessagesDelivered(entry.code, uid).then((ok) => {
         if (ok) for (const id of entry.ids) deliveredRef.current.add(id);
-      });
-    }
-  }, [state.messages, state.userId, state.spaces]);
+        return ok;
+      }),
+    );
+    // Any room that failed keeps its ids unstamped — arm the retry. A full
+    // success disarms it, cancelling a pending timer from an earlier blip.
+    void Promise.all(attempts).then((oks) => {
+      setDeliveryRetryDue(oks.some((ok) => !ok));
+    });
+  }, [state.messages, state.userId, state.spaces, deliveryRetry]);
+
+  // The 5-second retry loop: fires only after a failure, then clears its
+  // own flag and re-runs the flush above. Cleanup cancels the timer on
+  // unmount or when a newer result settles the flag first.
+  useEffect(() => {
+    if (!deliveryRetryDue) return;
+    const timer = window.setTimeout(() => {
+      setDeliveryRetryDue(false);
+      setDeliveryRetry((n) => n + 1);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [deliveryRetryDue]);
 
   // Background chats: the store now refreshes rooms that aren't open, so
   // badges and previews update on their own — this effect is the ALERT half.
