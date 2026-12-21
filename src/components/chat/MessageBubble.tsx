@@ -45,6 +45,7 @@ import { toast } from "sonner";
 import { SafeImg, MediaFallback } from "./SafeImg";
 import { REPORT_PREFIX, blockUser, formatBytes, sendMessage, type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
+import { pollOptionLabel } from "@/lib/rsvp";
 import { deriveGame, gameScore, readGame } from "@/lib/games";
 import { readWordBattle } from "@/lib/wordBattle";
 import { readWatch, watchThumb } from "@/lib/watchTogether";
@@ -1498,7 +1499,7 @@ export function MessageBubble({
                     )}
                     <span className="relative">
                       {isCorrect ? "✅ " : isWrongPick ? "❌ " : picked ? "✓ " : ""}
-                      {option}
+                      {pollOptionLabel(option)}
                     </span>
                     <span className="relative tabular-nums">
                       {showCounts ? `${count} · ${percent}%` : ""}

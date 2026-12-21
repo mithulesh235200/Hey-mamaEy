@@ -191,6 +191,7 @@ import {
 } from "@/lib/fileValidation";
 import { hasChatLockCredential, lockChat, relockChat, useChatLock } from "@/lib/chatLock";
 import {
+  EVENT_MARKER,
   POLL_ANONYMOUS_MARKER,
   POLL_CLOSED_MARKER,
   POLL_MULTIPLE_MARKER,
@@ -199,6 +200,7 @@ import {
   quizMarker,
   readPoll,
 } from "@/lib/polls";
+import { EVENT_RSVP_OPTIONS } from "@/lib/rsvp";
 import {
   gameCardText,
   gamePreviewLabel,
@@ -1037,6 +1039,13 @@ export function ChatPanel({
   // to the sent option's rank at creation, since empty rows never ship.
   const [pollQuiz, setPollQuiz] = useState(false);
   const [pollCorrect, setPollCorrect] = useState<number | null>(null);
+  // Event mode: the poll modal doubles as an event creator (title, date,
+  // time, place → a flagged poll with fixed RSVP options). The fields are
+  // reset every time the event form opens so nothing leaks between drafts.
+  const [eventMode, setEventMode] = useState(false);
+  const [eventDate, setEventDate] = useState("");
+  const [eventTime, setEventTime] = useState("");
+  const [eventPlace, setEventPlace] = useState("");
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -2186,7 +2195,11 @@ export function ChatPanel({
         closeLightbox();
         return;
       }
-      if (showPollModal) return setShowPollModal(false);
+      if (showPollModal) {
+        setShowPollModal(false);
+        setEventMode(false);
+        return;
+      }
       if (showGalleryModal) return setShowGalleryModal(false);
       if (showStarredModal) return setShowStarredModal(false);
       if (showStorageManager) return setShowStorageManager(false);
@@ -3271,6 +3284,64 @@ export function ChatPanel({
       }
     } else {
       toast.error(isOffline() ? "You're offline — poll not saved" : "Couldn't create poll");
+    }
+  };
+
+  /** Human "when" line for an event: "25 Dec 2026, 7:00 PM" (time optional). */
+  const formatEventWhen = (dateStr: string, timeStr: string) => {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) return "";
+    const day = new Date(y, m - 1, d).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    if (!timeStr) return day;
+    const [hh, mm] = timeStr.split(":").map(Number);
+    const withTime = new Date(y, m - 1, d, hh ?? 0, mm ?? 0);
+    return `${day}, ${withTime.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+  };
+
+  const createEvent = async () => {
+    const title = pollQuestion.trim();
+    if (!title) {
+      toast.error("Please enter an event title");
+      return;
+    }
+    if (!eventDate) {
+      toast.error("Please pick a date for the event");
+      return;
+    }
+    const place = eventPlace.trim();
+    const question = `📅 ${title} · ${formatEventWhen(eventDate, eventTime)}${
+      place ? ` · ${place}` : ""
+    }`;
+    // Same wire format as a poll — flagged with [EVENT] and shipping the
+    // three fixed RSVP tokens, which every language translates on render.
+    const eventText =
+      `📊 **POLL: ${question}**\n` +
+      `${EVENT_MARKER}\n` +
+      EVENT_RSVP_OPTIONS.map((opt, i) => `${i + 1}. ${opt}`).join("\n");
+    const ok = await sendMessage({ spaceId: space.id, kind: "text", text: eventText });
+    if (ok) {
+      const queued = isOffline();
+      setShowPollModal(false);
+      setEventMode(false);
+      setPollQuestion("");
+      setEventDate("");
+      setEventTime("");
+      setEventPlace("");
+      if (queued) {
+        toast.info("Event saved offline — will post on reconnect");
+      } else {
+        toast.success("Event created!");
+        playChime("send", mutedSound || !soundEffectsEnabled);
+      }
+    } else {
+      toast.error(isOffline() ? "You're offline — event not saved" : "Couldn't create event");
     }
   };
 
@@ -5940,6 +6011,17 @@ export function ChatPanel({
                     icon: <BarChart2 className="size-4" />,
                   },
                   {
+                    label: "Event",
+                    action: () => {
+                      setEventMode(true);
+                      setEventDate("");
+                      setEventTime("");
+                      setEventPlace("");
+                      setShowPollModal(true);
+                    },
+                    icon: <CalendarDays className="size-4" />,
+                  },
+                  {
                     label: "Soundboard",
                     action: toggleSoundboard,
                     icon: <Music className="size-4" />,
@@ -6231,6 +6313,18 @@ export function ChatPanel({
             </IconBtn>
             <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
               <BarChart2 className="size-4" />
+            </IconBtn>
+            <IconBtn
+              label="Create event"
+              onClick={() => {
+                setEventMode(true);
+                setEventDate("");
+                setEventTime("");
+                setEventPlace("");
+                setShowPollModal(true);
+              }}
+            >
+              <CalendarDays className="size-4" />
             </IconBtn>
             <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
               <Pencil className="size-4" />
@@ -6998,12 +7092,21 @@ export function ChatPanel({
           <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto thin-scroll rounded-2xl bg-card border border-border p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
-                <BarChart2 className="size-5 text-primary" />
-                <h3 className="font-bold text-sm">Create a Space Poll</h3>
+                {eventMode ? (
+                  <CalendarDays className="size-5 text-primary" />
+                ) : (
+                  <BarChart2 className="size-5 text-primary" />
+                )}
+                <h3 className="font-bold text-sm">
+                  {eventMode ? t("event.title") : "Create a Space Poll"}
+                </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPollModal(false)}
+                onClick={() => {
+                  setShowPollModal(false);
+                  setEventMode(false);
+                }}
                 className="rounded-full p-1 text-muted-foreground hover:text-foreground"
               >
                 <X className="size-4" />
@@ -7015,142 +7118,191 @@ export function ChatPanel({
                 htmlFor="poll-question"
                 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider"
               >
-                Question
+                {eventMode ? t("event.nameLabel") : "Question"}
               </label>
               <input
                 id="poll-question"
                 type="text"
                 value={pollQuestion}
                 onChange={(e) => setPollQuestion(e.target.value)}
-                placeholder="e.g. What time should we call?"
+                placeholder={eventMode ? t("event.titlePh") : "e.g. What time should we call?"}
                 className="mt-1 w-full rounded-xl bg-background px-3 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
               />
             </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Options
-              </p>
-              {pollOptions.map((opt, i) => (
-                <div key={i} className="flex gap-2 items-center">
-                  {pollQuiz && (
-                    <button
-                      type="button"
-                      onClick={() => setPollCorrect(i)}
-                      aria-label={`Mark option ${i + 1} as the correct answer`}
-                      aria-pressed={pollCorrect === i}
-                      title="This is the right answer"
-                      className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-[0.625rem] font-bold transition-colors ${
-                        pollCorrect === i
-                          ? "border-emerald-500 bg-emerald-500 text-white"
-                          : "border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-500"
-                      }`}
-                    >
-                      {pollCorrect === i ? "✓" : i + 1}
-                    </button>
-                  )}
+            {eventMode && (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <label className="min-w-0 flex-1">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                      {t("event.date")}
+                    </span>
+                    <input
+                      type="date"
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-background px-3 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
+                    />
+                  </label>
+                  <label className="min-w-0 flex-1">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                      {t("event.time")}
+                    </span>
+                    <input
+                      type="time"
+                      value={eventTime}
+                      onChange={(e) => setEventTime(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-background px-3 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
+                    />
+                  </label>
+                </div>
+                <label>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {t("event.place")}
+                  </span>
                   <input
                     type="text"
-                    value={opt}
-                    aria-label={`Poll option ${i + 1}`}
-                    onChange={(e) => {
-                      const copy = [...pollOptions];
-                      copy[i] = e.target.value;
-                      setPollOptions(copy);
-                    }}
-                    placeholder={`Option ${i + 1}`}
-                    className="flex-1 rounded-xl bg-background px-3 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
+                    value={eventPlace}
+                    onChange={(e) => setEventPlace(e.target.value)}
+                    className="mt-1 w-full rounded-xl bg-background px-3 py-2 text-sm outline-none ring-1 ring-input focus:ring-primary"
                   />
-                  {pollOptions.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => setPollOptions(pollOptions.filter((_, idx) => idx !== i))}
-                      className="text-muted-foreground hover:text-destructive text-xs"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {pollOptions.length < 5 && (
-                <button
-                  type="button"
-                  onClick={() => setPollOptions([...pollOptions, ""])}
-                  className="text-xs font-semibold text-primary hover:underline mt-1"
-                >
-                  + Add Option
-                </button>
-              )}
-            </div>
+                </label>
+              </div>
+            )}
 
-            {pollQuiz && (
+            {!eventMode && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Options
+                </p>
+                {pollOptions.map((opt, i) => (
+                  <div key={i} className="flex gap-2 items-center">
+                    {pollQuiz && (
+                      <button
+                        type="button"
+                        onClick={() => setPollCorrect(i)}
+                        aria-label={`Mark option ${i + 1} as the correct answer`}
+                        aria-pressed={pollCorrect === i}
+                        title="This is the right answer"
+                        className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-[0.625rem] font-bold transition-colors ${
+                          pollCorrect === i
+                            ? "border-emerald-500 bg-emerald-500 text-white"
+                            : "border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-500"
+                        }`}
+                      >
+                        {pollCorrect === i ? "✓" : i + 1}
+                      </button>
+                    )}
+                    <input
+                      type="text"
+                      value={opt}
+                      aria-label={`Poll option ${i + 1}`}
+                      onChange={(e) => {
+                        const copy = [...pollOptions];
+                        copy[i] = e.target.value;
+                        setPollOptions(copy);
+                      }}
+                      placeholder={`Option ${i + 1}`}
+                      className="flex-1 rounded-xl bg-background px-3 py-2 text-xs outline-none ring-1 ring-input focus:ring-primary"
+                    />
+                    {pollOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions(pollOptions.filter((_, idx) => idx !== i))}
+                        className="text-muted-foreground hover:text-destructive text-xs"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {pollOptions.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setPollOptions([...pollOptions, ""])}
+                    className="text-xs font-semibold text-primary hover:underline mt-1"
+                  >
+                    + Add Option
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!eventMode && pollQuiz && (
               <p className="text-[0.6875rem] font-medium text-emerald-500/90">
                 🎯 Tap the number beside the right answer — voters see ✅/❌ after they pick.
               </p>
             )}
 
-            <label
-              className={`flex items-center gap-2 text-xs ${
-                pollQuiz
-                  ? "cursor-not-allowed text-muted-foreground/50"
-                  : "cursor-pointer text-muted-foreground"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={pollMultiple && !pollQuiz}
-                disabled={pollQuiz}
-                onChange={(e) => setPollMultiple(e.target.checked)}
-                className="size-4 accent-primary"
-              />
-              Allow multiple answers{pollQuiz ? " (off in quiz mode)" : ""}
-            </label>
+            {!eventMode && (
+              <>
+                <label
+                  className={`flex items-center gap-2 text-xs ${
+                    pollQuiz
+                      ? "cursor-not-allowed text-muted-foreground/50"
+                      : "cursor-pointer text-muted-foreground"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={pollMultiple && !pollQuiz}
+                    disabled={pollQuiz}
+                    onChange={(e) => setPollMultiple(e.target.checked)}
+                    className="size-4 accent-primary"
+                  />
+                  Allow multiple answers{pollQuiz ? " (off in quiz mode)" : ""}
+                </label>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={pollQuiz}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  setPollQuiz(on);
-                  // One right answer per person: force single-answer and
-                  // pre-mark the first row so Create Poll is never blocked.
-                  if (on) {
-                    setPollMultiple(false);
-                    setPollCorrect((current) => current ?? 0);
-                  } else {
-                    setPollCorrect(null);
-                  }
-                }}
-                className="size-4 accent-primary"
-              />
-              🎯 Quiz mode — one option is correct
-            </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={pollQuiz}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setPollQuiz(on);
+                      // One right answer per person: force single-answer and
+                      // pre-mark the first row so Create Poll is never blocked.
+                      if (on) {
+                        setPollMultiple(false);
+                        setPollCorrect((current) => current ?? 0);
+                      } else {
+                        setPollCorrect(null);
+                      }
+                    }}
+                    className="size-4 accent-primary"
+                  />
+                  🎯 Quiz mode — one option is correct
+                </label>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={pollAnonymous}
-                onChange={(e) => setPollAnonymous(e.target.checked)}
-                className="size-4 accent-primary"
-              />
-              Anonymous votes — nobody sees who picked what
-            </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={pollAnonymous}
+                    onChange={(e) => setPollAnonymous(e.target.checked)}
+                    className="size-4 accent-primary"
+                  />
+                  Anonymous votes — nobody sees who picked what
+                </label>
+              </>
+            )}
 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowPollModal(false)}
+                onClick={() => {
+                  setShowPollModal(false);
+                  setEventMode(false);
+                }}
                 className="rounded-xl px-4 py-2 text-xs font-semibold text-muted-foreground hover:bg-secondary"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => void createPoll()}
+                onClick={() => (eventMode ? void createEvent() : void createPoll())}
                 className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-transform hover:scale-105"
               >
-                Create Poll
+                {eventMode ? t("event.title") : "Create Poll"}
               </button>
             </div>
           </div>

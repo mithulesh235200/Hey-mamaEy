@@ -15,6 +15,13 @@ export const POLL_ANONYMOUS_MARKER = "[ANONYMOUS]";
 export const POLL_CLOSED_MARKER = "[CLOSED]";
 
 /**
+ * Optional marker line: this poll is an EVENT — its options are the fixed
+ * RSVP tokens from rsvp.ts (`event:going` / `event:maybe` / `event:cant`)
+ * and each language renders its own label at read time.
+ */
+export const EVENT_MARKER = "[EVENT]";
+
+/**
  * Quiz marker line: `[QUIZ:<n>]` where `<n>` is the 1-based position of the
  * correct option (matching the numbers shown in the poll). The bare
  * `[QUIZ]` form (no number) still flags a quiz with nothing to reveal.
@@ -53,6 +60,8 @@ export function readPoll(text: string) {
   const multiple = !quiz && markers.includes(POLL_MULTIPLE_MARKER);
   const closed = markers.includes(POLL_CLOSED_MARKER);
   const anonymous = markers.includes(POLL_ANONYMOUS_MARKER);
+  // An event is a flagged poll: its options are fixed RSVP tokens.
+  const event = markers.includes(EVENT_MARKER);
   const options = lines
     .slice(1)
     .map((line) => line.match(/^\d+\.\s*(.+)$/)?.[1])
@@ -61,7 +70,7 @@ export function readPoll(text: string) {
   // that as "quiz without a known answer" rather than a wrong highlight.
   if (correctIndex !== null && correctIndex >= options.length) correctIndex = null;
   return options.length >= 2
-    ? { question: match[1], options, multiple, closed, anonymous, quiz, correctIndex }
+    ? { question: match[1], options, multiple, closed, anonymous, quiz, correctIndex, event }
     : null;
 }
 

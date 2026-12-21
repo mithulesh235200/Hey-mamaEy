@@ -575,6 +575,15 @@ const EN: Dict = {
   "search.chatFallback": "Chat",
   "search.byDay": "Search by date",
   "search.clearDay": "Clear day",
+  "event.title": "Create event",
+  "event.nameLabel": "Title",
+  "event.titlePh": "e.g. Birthday party",
+  "event.date": "Date",
+  "event.time": "Time",
+  "event.place": "Place",
+  "rsvp.going": "Going",
+  "rsvp.maybe": "Maybe",
+  "rsvp.cant": "Can't make it",
 
   // ---- Message context menu ----
   "msg.moreOptions": "More options (Copy, Star, Pin, Delete)",
@@ -1151,6 +1160,15 @@ const HI: Dict = {
   "search.chatFallback": "चैट",
   "search.byDay": "तारीख से खोजें",
   "search.clearDay": "तारीख हटाएँ",
+  "event.title": "इवेंट बनाएँ",
+  "event.nameLabel": "शीर्षक",
+  "event.titlePh": "जैसे: जन्मदिन पार्टी",
+  "event.date": "तारीख",
+  "event.time": "समय",
+  "event.place": "स्थान",
+  "rsvp.going": "जा रहा हूँ",
+  "rsvp.maybe": "शायद",
+  "rsvp.cant": "नहीं आ पाऊँगा",
 
   // ---- Message context menu ----
   "msg.moreOptions": "और विकल्प (कॉपी, स्टार, पिन, हटाएँ)",
@@ -1741,6 +1759,15 @@ const TA: Dict = {
   "search.chatFallback": "சாட்",
   "search.byDay": "தேதியால் தேடு",
   "search.clearDay": "தேதியை நீக்கு",
+  "event.title": "நிகழ்வை உருவாக்கு",
+  "event.nameLabel": "தலைப்பு",
+  "event.titlePh": "எ.கா.: பிறந்தநாள் விருந்து",
+  "event.date": "தேதி",
+  "event.time": "நேரம்",
+  "event.place": "இடம்",
+  "rsvp.going": "செல்கிறேன்",
+  "rsvp.maybe": "ஒருவேளை",
+  "rsvp.cant": "வர முடியாது",
 
   // ---- Message context menu ----
   "msg.moreOptions": "மேலும் விருப்பங்கள் (நகல், நட்சத்திரம், பின், நீக்கு)",

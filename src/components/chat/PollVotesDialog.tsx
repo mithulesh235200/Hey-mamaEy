@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { BarChart2, CheckCheck, Users, X } from "lucide-react";
 import { type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
+import { pollOptionLabel } from "@/lib/rsvp";
 
 type Props = {
   /** The poll message itself (question + option order come from its text). */
@@ -128,7 +129,7 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
               <div key={`${index}-${group.label}`}>
                 <p className="flex items-center justify-between gap-2 text-[0.6875rem] font-semibold text-foreground">
                   <span className="min-w-0 truncate">
-                    {group.label}
+                    {pollOptionLabel(group.label)}
                     {revealQuiz && poll?.quiz && poll.correctIndex === index ? " ✅" : ""}
                   </span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">
