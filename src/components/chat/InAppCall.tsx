@@ -77,6 +77,13 @@ const ICE_SERVERS: RTCConfiguration = {
   iceCandidatePoolSize: 10,
 };
 
+// WhatsApp-style reconnect: a network wobble never kills the call. While
+// the connection is down we flag "Reconnecting…", have the original caller
+// re-offer with an ICE restart every few seconds (the callee just answers
+// it), and only give up after this long without the link coming back.
+const RECONNECT_RETRY_MS = 4_000;
+const RECONNECT_GRACE_MS = 60_000;
+
 export function InAppCall({
   spaceCode,
   userId,
@@ -102,7 +109,9 @@ export function InAppCall({
   const peerUserIdRef = useRef<string | null>(null);
   const pendingOfferRef = useRef<CallSignal | null>(null);
   const offerRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Guards a single in-flight ICE-restart offer while reconnecting.
+  const reofferingRef = useRef(false);
   const connectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Answer re-send timers (acceptCall) — tracked so clearTimers() releases them.
   const resendTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -119,6 +128,9 @@ export function InAppCall({
   const [mode, setMode] = useState<CallMode>("video");
   const [incoming, setIncoming] = useState<CallSignal | null>(null);
   const [connected, setConnected] = useState(false);
+  // True while the peer connection dropped and we are waiting for it to
+  // come back — the UI shows "Reconnecting…" instead of a dead "Connected".
+  const [reconnecting, setReconnecting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [sharingScreen, setSharingScreen] = useState(false);
@@ -145,10 +157,11 @@ export function InAppCall({
       clearInterval(offerRetryTimerRef.current);
       offerRetryTimerRef.current = null;
     }
-    if (disconnectTimerRef.current) {
-      clearTimeout(disconnectTimerRef.current);
-      disconnectTimerRef.current = null;
+    if (reconnectTimerRef.current) {
+      clearInterval(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
     }
+    reofferingRef.current = false;
     if (connectionTimeoutRef.current) {
       clearTimeout(connectionTimeoutRef.current);
       connectionTimeoutRef.current = null;
@@ -190,6 +203,7 @@ export function InAppCall({
     activeRef.current = false;
     incomingRef.current = null;
     setConnected(false);
+    setReconnecting(false);
     setActive(false);
     setSharingScreen(false);
     setMuted(false);
@@ -298,43 +312,68 @@ export function InAppCall({
       }
     };
 
+    const stopReconnect = () => {
+      if (reconnectTimerRef.current) {
+        clearInterval(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      reofferingRef.current = false;
+    };
+
     peer.onconnectionstatechange = () => {
       const state = peer.connectionState;
       if (state === "connected") {
         setConnected(true);
-        if (disconnectTimerRef.current) {
-          clearTimeout(disconnectTimerRef.current);
-          disconnectTimerRef.current = null;
-        }
+        setReconnecting(false);
+        stopReconnect();
         if (connectionTimeoutRef.current) {
           clearTimeout(connectionTimeoutRef.current);
           connectionTimeoutRef.current = null;
         }
-      } else if (state === "disconnected") {
-        if (!disconnectTimerRef.current) {
-          disconnectTimerRef.current = setTimeout(() => {
-            if (peer.connectionState !== "connected") {
-              closePeer();
-              setError("Call disconnected due to network failure.");
-            }
-          }, 15000);
-        }
-      } else if (state === "failed") {
-        try {
-          if (typeof peer.restartIce === "function") {
-            peer.restartIce();
+      } else if (state === "disconnected" || state === "failed") {
+        // Never kill the call on a wobble: flag Reconnecting, keep poking
+        // the link, and only give up after RECONNECT_GRACE_MS. The original
+        // caller drives recovery by re-offering with an ICE restart (the
+        // callee's call-offer handler renegotiates); both sides also run
+        // their own grace timer, so a dead peer ends the call eventually.
+        setReconnecting(true);
+        if (reconnectTimerRef.current) return;
+        const startedAt = Date.now();
+        const attempt = () => {
+          if (peer.connectionState === "connected") {
+            stopReconnect();
+            return;
           }
-        } catch {
-          /* ignore restart error */
-        }
-        if (!disconnectTimerRef.current) {
-          disconnectTimerRef.current = setTimeout(() => {
-            if (peer.connectionState !== "connected") {
-              closePeer();
-              setError("Connection failed. Please check network and try again.");
-            }
-          }, 12000);
-        }
+          if (isCallerRef.current && !reofferingRef.current && peer.signalingState === "stable") {
+            reofferingRef.current = true;
+            void (async () => {
+              try {
+                const offer = await peer.createOffer({ iceRestart: true });
+                await peer.setLocalDescription(offer);
+                await send("call-offer", {
+                  callId,
+                  from: userId,
+                  to: remoteUserId ?? peerUserIdRef.current ?? undefined,
+                  mode: latestCallStateRef.current.mode,
+                  offer,
+                });
+              } catch {
+                /* network still down — the next tick retries */
+              } finally {
+                reofferingRef.current = false;
+              }
+            })();
+          }
+          if (Date.now() - startedAt >= RECONNECT_GRACE_MS) {
+            stopReconnect();
+            // Tell the peer we gave up so THEIR ring/reconnect stops too.
+            void send("call-end", { callId, from: userId });
+            closePeer();
+            setError("Connection lost — the call ended.");
+          }
+        };
+        attempt();
+        reconnectTimerRef.current = setInterval(attempt, RECONNECT_RETRY_MS);
       } else if (state === "closed") {
         closePeer();
       }
@@ -523,18 +562,43 @@ export function InAppCall({
       .on("broadcast", { event: "call-offer" }, async ({ payload }: { payload: CallSignal }) => {
         if (payload.from === userId) return;
 
-        // If we are already in this call as the answerer, reply with our current answer
+        // Already in this call as the answerer. An ICE-restart offer (the
+        // caller's network dropped and came back) must be renegotiated —
+        // set it and answer fresh; a plain retransmit of the original offer
+        // just gets a fresh answer too, which the caller ignores once stable.
         if (
           activeRef.current &&
           payload.callId === callIdRef.current &&
           peerRef.current?.localDescription
         ) {
-          await send("call-answer", {
-            callId: payload.callId,
-            from: userId,
-            to: payload.from,
-            answer: peerRef.current.localDescription,
-          });
+          const peer = peerRef.current;
+          if (payload.offer && peer.signalingState === "stable") {
+            try {
+              await peer.setRemoteDescription(payload.offer);
+              await processQueuedCandidates();
+              const restartAnswer = await peer.createAnswer();
+              await peer.setLocalDescription(restartAnswer);
+              await send("call-answer", {
+                callId: payload.callId,
+                from: userId,
+                to: payload.from,
+                answer: restartAnswer,
+              });
+              return;
+            } catch {
+              // Fall back to echoing the current answer below — harmless
+              // for duplicate offers and the caller retries restarts itself.
+            }
+          }
+          const currentAnswer = peer.localDescription;
+          if (currentAnswer) {
+            await send("call-answer", {
+              callId: payload.callId,
+              from: userId,
+              to: payload.from,
+              answer: currentAnswer,
+            });
+          }
           return;
         }
 
@@ -798,7 +862,11 @@ export function InAppCall({
                 {mode === "voice" ? "Voice Call" : "Video Call"}
               </p>
               <p className="text-xs text-muted-foreground font-mono">
-                {connected ? `Connected • ${formatTimer(duration)}` : "Ringing / Connecting..."}
+                {connected
+                  ? reconnecting
+                    ? "Reconnecting…"
+                    : `Connected • ${formatTimer(duration)}`
+                  : "Ringing / Connecting..."}
               </p>
             </div>
             <button
@@ -830,7 +898,7 @@ export function InAppCall({
                   <Phone className="size-12" />
                 </div>
                 <p className="text-xs font-mono text-muted-foreground">
-                  {connected ? "Voice Active" : "Calling..."}
+                  {connected ? (reconnecting ? "Reconnecting…" : "Voice Active") : "Calling..."}
                 </p>
               </div>
             )}
