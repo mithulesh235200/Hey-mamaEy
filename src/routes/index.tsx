@@ -10,6 +10,7 @@ import { LockScreen } from "@/components/chat/LockScreen";
 import { ChatLockGate } from "@/components/chat/ChatLockGate";
 import { SearchOverlay } from "@/components/chat/SearchOverlay";
 import { ConfirmHost } from "@/components/chat/ConfirmHost";
+import { GlobalCallRing } from "@/components/chat/GlobalCallRing";
 import { Sidebar } from "@/components/chat/Sidebar";
 import {
   filterRetained,
@@ -735,6 +736,18 @@ function Index() {
           onNavigate={navigateFromSearch}
         />
       )}
+      {/* App-wide ring: an incoming call rings on EVERY screen (Home, other
+          chats). Answer jumps to the called chat, whose call UI consumes the
+          armed callId and accepts with no second prompt. Mounted after the
+          dialogs above so the ring paints over them. */}
+      <GlobalCallRing
+        userId={state.userId}
+        onAnswer={(spaceId) => {
+          setActiveSpace(spaceId);
+          setMobileOpen(false);
+          setMobileTab("spaces");
+        }}
+      />
       {/* Gap: unified confirm dialog — mounted LAST so the focus trap and
           paint order treat it as the top of the dialog stack. */}
       <ConfirmHost />

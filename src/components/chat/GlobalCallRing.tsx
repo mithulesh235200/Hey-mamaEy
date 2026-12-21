@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState } from "react";
+import { Phone, Video } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useChatState } from "@/lib/heymama";
+import { isCallActive, setPendingCallAccept } from "@/lib/callAccept";
+import { startRingtone } from "@/lib/ringtone";
+
+type CallMode = "voice" | "video";
+
+type CallSignal = {
+  callId: string;
+  from: string;
+  to?: string | undefined;
+  mode?: CallMode | undefined;
+  offer?: RTCSessionDescriptionInit | undefined;
+  answer?: RTCSessionDescriptionInit | undefined;
+  candidate?: RTCIceCandidateInit | undefined;
+};
+
+type Ringing = { spaceId: string; spaceName: string; signal: CallSignal };
+
+/**
+ * App-wide incoming-call ring (WhatsApp behavior): listen on every room's
+ * call channel from the app shell so a call rings on Home, other chats —
+ * every screen except the chat that owns the call (that one rings itself).
+ *
+ * Answer arms the callId (callAccept.ts) and jumps to the space; the
+ * in-chat InAppCall hears the caller's retransmitted offer, consumes the
+ * arm and accepts with no second card. Decline / a give-up from the
+ * caller (call-end) stops the ring here too.
+ */
+export function GlobalCallRing({
+  userId,
+  onAnswer,
+}: {
+  userId: string;
+  /** Open the called space (and close mobile overlays) so its call UI mounts. */
+  onAnswer: (spaceId: string) => void;
+}) {
+  const { spaces, activeSpaceId } = useChatState();
+  const [incoming, setIncoming] = useState<Ringing | null>(null);
+
+  // Read in the channel handler without re-subscribing on every space switch.
+  const activeSpaceIdRef = useRef(activeSpaceId);
+  activeSpaceIdRef.current = activeSpaceId;
+  const incomingRef = useRef<Ringing | null>(null);
+  const channelsRef = useRef(new Map<string, ReturnType<typeof supabase.channel>>());
+  // CallIds already declined or timed out here — a late retransmit must
+  // never start the ring again (bounded, oldest dropped first).
+  const dismissedRef = useRef<Set<string>>(new Set());
+
+  const dismiss = (callId: string) => {
+    if (dismissedRef.current.size > 20) {
+      const oldest = dismissedRef.current.values().next().value;
+      if (oldest) dismissedRef.current.delete(oldest);
+    }
+    dismissedRef.current.add(callId);
+    incomingRef.current = null;
+    setIncoming(null);
+  };
+
+  // Join every room's call channel once per spaces/user change. The active
+  // space's offers are ignored — its own chat UI rings (no double ring).
+  useEffect(() => {
+    if (!userId) return;
+    const channels = new Map<string, ReturnType<typeof supabase.channel>>();
+    for (const space of spaces) {
+      const channel = supabase.channel(`in-app-call:${space.code}`, {
+        config: { broadcast: { self: false } },
+      });
+      channel
+        .on("broadcast", { event: "call-offer" }, ({ payload }: { payload: CallSignal }) => {
+          if (!payload.offer || payload.from === userId) return;
+          if (space.id === activeSpaceIdRef.current) return; // the open chat rings itself
+          if (isCallActive()) return; // already calling / ringing elsewhere
+          if (incomingRef.current) return; // one ring at a time
+          if (dismissedRef.current.has(payload.callId)) return;
+          const ring: Ringing = { spaceId: space.id, spaceName: space.name, signal: payload };
+          incomingRef.current = ring;
+          setIncoming(ring);
+        })
+        .on("broadcast", { event: "call-end" }, ({ payload }: { payload: CallSignal }) => {
+          if (payload.from === userId) return;
+          if (incomingRef.current?.signal.callId !== payload.callId) return;
+          dismiss(payload.callId);
+        })
+        .subscribe();
+      channels.set(space.id, channel);
+    }
+    channelsRef.current = channels;
+    return () => {
+      for (const channel of channels.values()) channel.unsubscribe();
+      channelsRef.current = new Map();
+      incomingRef.current = null;
+      setIncoming(null);
+    };
+  }, [userId, spaces]);
+
+  // Ring while an unanswered call is showing, and stop ringing after 45s —
+  // if the caller gave up without us ever hearing their call-end (tab
+  // closed mid-ring), the phone must not ring forever.
+  useEffect(() => {
+    if (!incoming) return;
+    const stop = startRingtone();
+    const timeout = window.setTimeout(() => dismiss(incoming.signal.callId), 45_000);
+    return () => {
+      stop();
+      window.clearTimeout(timeout);
+    };
+  }, [incoming]);
+
+  const decline = () => {
+    if (!incoming) return;
+    const { spaceId, signal } = incoming;
+    dismiss(signal.callId);
+    // Tell the caller nobody wants the call — they hang up and write the
+    // missed-call row, exactly like declining from inside the chat.
+    void channelsRef.current.get(spaceId)?.send({
+      type: "broadcast",
+      event: "call-end",
+      payload: { callId: signal.callId, from: userId },
+    });
+  };
+
+  const answer = () => {
+    if (!incoming) return;
+    const { spaceId, signal } = incoming;
+    setPendingCallAccept(signal.callId);
+    incomingRef.current = null;
+    setIncoming(null);
+    onAnswer(spaceId);
+  };
+
+  if (!incoming) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm animate-in fade-in duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Incoming ${incoming.signal.mode ?? "video"} call`}
+        className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 text-center shadow-2xl"
+      >
+        <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/15 text-primary animate-pulse">
+          {incoming.signal.mode === "voice" ? (
+            <Phone className="size-7" aria-hidden="true" />
+          ) : (
+            <Video className="size-7" aria-hidden="true" />
+          )}
+        </div>
+        <h2 className="mt-4 text-lg font-semibold text-foreground">
+          Incoming {incoming.signal.mode ?? "video"} call
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">{incoming.spaceName}</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={decline}
+            className="flex-1 rounded-xl bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground hover:opacity-90 transition-opacity"
+          >
+            Decline
+          </button>
+          <button
+            type="button"
+            onClick={answer}
+            className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+          >
+            Answer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

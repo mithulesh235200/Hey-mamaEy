@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { isCallActive, setCallActive, takePendingCallAccept } from "@/lib/callAccept";
+import { startRingtone } from "@/lib/ringtone";
 
 type CallMode = "voice" | "video";
 
@@ -75,60 +77,6 @@ const ICE_SERVERS: RTCConfiguration = {
   iceCandidatePoolSize: 10,
 };
 
-function startRingtone(): () => void {
-  if (typeof window === "undefined") return () => {};
-  try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return () => {};
-    const ctx = new AudioContextClass();
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
-    }
-    let playing = true;
-
-    const chime = () => {
-      if (!playing || ctx.state === "closed") return;
-      try {
-        const osc1 = ctx.createOscillator();
-        const osc2 = ctx.createOscillator();
-        const gain = ctx.createGain();
-
-        osc1.type = "sine";
-        osc2.type = "sine";
-        osc1.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
-        osc2.frequency.setValueAtTime(659.25, ctx.currentTime); // E5
-
-        gain.gain.setValueAtTime(0.08, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.2);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ctx.destination);
-
-        osc1.start();
-        osc2.start();
-        osc1.stop(ctx.currentTime + 1.2);
-        osc2.stop(ctx.currentTime + 1.2);
-      } catch {
-        /* ignore audio error */
-      }
-    };
-
-    chime();
-    const interval = setInterval(chime, 2500);
-
-    return () => {
-      playing = false;
-      clearInterval(interval);
-      void ctx.close().catch(() => {});
-    };
-  } catch {
-    return () => {};
-  }
-}
-
 export function InAppCall({
   spaceCode,
   userId,
@@ -176,6 +124,10 @@ export function InAppCall({
   const [sharingScreen, setSharingScreen] = useState(false);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState("");
+  // Armed by the app-wide ring overlay's Answer tap (callAccept.ts): accept
+  // this callId silently when the retransmitted offer arrives here — the
+  // user already answered once, no second Decline/Answer card.
+  const [autoAccept, setAutoAccept] = useState<string | null>(null);
 
   const activeRef = useRef(false);
   const incomingRef = useRef<CallSignal | null>(null);
@@ -463,6 +415,9 @@ export function InAppCall({
 
       connectionTimeoutRef.current = setTimeout(() => {
         if (peerRef.current?.connectionState !== "connected") {
+          // Announce the give-up: every callee (including the app-wide ring
+          // overlay) must stop ringing even though we never connected.
+          void send("call-end", { callId, from: userId });
           closePeer();
           setError("Call unanswered or connection blocked by firewall.");
         }
@@ -587,6 +542,9 @@ export function InAppCall({
           pendingOfferRef.current = payload;
           incomingRef.current = payload;
           setIncoming(payload);
+          // Answer was already tapped on another screen — consume the arm
+          // so the effect below accepts instead of ringing again here.
+          if (takePendingCallAccept(payload.callId)) setAutoAccept(payload.callId);
         }
       })
       .on("broadcast", { event: "call-answer" }, async ({ payload }: { payload: CallSignal }) => {
@@ -671,6 +629,16 @@ export function InAppCall({
     return () => stopRingtone();
   }, [incoming, active]);
 
+  // Consume an Answer tap made on another screen: the offer that armed it
+  // has just arrived here (the caller retransmits every 1.5s), so accept
+  // without showing the Decline/Answer card a second time.
+  useEffect(() => {
+    if (!autoAccept || incoming?.callId !== autoAccept) return;
+    setAutoAccept(null);
+    void acceptCall();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAccept, incoming]);
+
   useEffect(() => {
     if (!connected) {
       setDuration(0);
@@ -679,6 +647,13 @@ export function InAppCall({
     const timer = setInterval(() => setDuration((d) => d + 1), 1000);
     return () => clearInterval(timer);
   }, [connected]);
+
+  // Tell the app-wide ring overlay this UI owns ringing/calling now, so a
+  // second room's incoming call can never stack a ring on top of this one.
+  useEffect(() => {
+    setCallActive(active || incoming !== null);
+    return () => setCallActive(false);
+  }, [active, incoming]);
 
   // Keep the report ref in step with the latest render (no deps → every
   // render, flushed before any browser event can reach reportCallEnd).
