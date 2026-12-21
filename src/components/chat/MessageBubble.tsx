@@ -64,7 +64,7 @@ import {
 import { useContactPhotos } from "@/lib/contactPhotos";
 import { useProfilePhotos } from "@/lib/profilePhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
-import { isDataSaverOn } from "@/lib/dataSaver";
+import { getAutoDownloadMode, onNetworkChange, shouldHoldMedia } from "@/lib/dataSaver";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
 import {
   LANGUAGES,
@@ -825,19 +825,25 @@ export function MessageBubble({
   const myReminder = reminders.find((entry) => entry.messageId === message.id) ?? null;
   const [speaking, setSpeaking] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Data saver: hold the photo behind a "Tap to load" box. The flag only
-  // ever releases (turning the setting off shows images right away), so a
-  // photo already on screen never disappears mid-conversation.
-  const [holdImage, setHoldImage] = useState(() => isDataSaverOn());
+  // Auto-download: hold the photo behind a "Tap to load" box while the
+  // setting (or the current network) says so. The flag only ever releases
+  // (turning the setting off, or joining Wi-Fi, shows images right away),
+  // so a photo already on screen never disappears mid-conversation.
+  const [holdImage, setHoldImage] = useState(() => shouldHoldMedia());
   // A dead/expired video URL used to leave a black player that silently
   // refused to play — flip to an honest "couldn't load" panel instead.
   const [videoFailed, setVideoFailed] = useState(false);
   useEffect(() => {
     const sync = () => {
-      if (!isDataSaverOn()) setHoldImage(false);
+      if (!shouldHoldMedia()) setHoldImage(false);
     };
     window.addEventListener("heymamaey:preferences-updated", sync);
-    return () => window.removeEventListener("heymamaey:preferences-updated", sync);
+    // "Wi-Fi only": crossing onto Wi-Fi releases held photos immediately.
+    const offNetwork = onNetworkChange(sync);
+    return () => {
+      window.removeEventListener("heymamaey:preferences-updated", sync);
+      offNetwork();
+    };
   }, []);
   const actionsRef = useRef<HTMLDivElement>(null);
   // The reaction-chip popover lives OUTSIDE the action bar, so the
@@ -1902,16 +1908,18 @@ export function MessageBubble({
           {message.kind === "image" && message.dataUrl && !message.viewOnce && (
             <div className="space-y-1">
               {holdImage ? (
-                /* Data saver: don't download the photo until asked. */
+                /* Auto-download off (or on mobile data): don't download until asked. */
                 <button
                   type="button"
                   onClick={() => setHoldImage(false)}
-                  title="Load photo (data saver is on)"
+                  title="Load photo"
                   className="flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border bg-muted/40 px-3 text-center"
                 >
                   <ImageIcon className="size-5 text-muted-foreground" />
                   <span className="text-[0.6875rem] font-semibold">Tap to load</span>
-                  <span className="text-[0.625rem] text-muted-foreground">Data saver is on</span>
+                  <span className="text-[0.625rem] text-muted-foreground">
+                    {getAutoDownloadMode() === "wifi" ? "On mobile data" : "Auto-download off"}
+                  </span>
                 </button>
               ) : (
                 <>
@@ -1962,8 +1970,9 @@ export function MessageBubble({
                 <video
                   src={message.dataUrl}
                   controls
-                  // Data saver: nothing downloads until play is pressed.
-                  preload={isDataSaverOn() ? "none" : "metadata"}
+                  // Auto-download off / on mobile data: nothing downloads
+                  // until play is pressed.
+                  preload={shouldHoldMedia() ? "none" : "metadata"}
                   onError={() => setVideoFailed(true)}
                   className="max-h-64 w-full rounded-xl bg-black"
                 />

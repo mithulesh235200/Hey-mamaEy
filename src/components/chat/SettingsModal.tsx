@@ -72,6 +72,7 @@ import {
 } from "@/lib/theme";
 import { enablePushForUser, disableWebPush, flushPushToken } from "@/lib/push";
 import { setLinkPreviewPref } from "@/lib/linkPreview";
+import { getAutoDownloadMode, type AutoDownloadMode } from "@/lib/dataSaver";
 import { confirmAction } from "@/lib/confirm";
 import { getQuietHours, isQuietNow, setQuietHours, type QuietHours } from "@/lib/quietHours";
 import {
@@ -610,10 +611,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return localStorage.getItem("heymamaey.mobileBar") !== "false";
   });
 
-  // Data saver: photos wait for a tap instead of loading themselves.
-  const [dataSaver, setDataSaver] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("heymamaey.dataSaver") === "true";
+  // Media auto-download: when do photos/videos load themselves?
+  // "always" | "wifi" (hold on mobile data) | "never" (always hold).
+  const [autoDl, setAutoDl] = useState<AutoDownloadMode>(() => {
+    if (typeof window === "undefined") return "always";
+    return getAutoDownloadMode();
   });
 
   // Gap I: link previews off = plain links, nothing fetched (privacy +
@@ -684,8 +686,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   }, [mobileBottomBar]);
 
   useEffect(() => {
-    savePreference("heymamaey.dataSaver", String(dataSaver));
-  }, [dataSaver]);
+    savePreference("heymamaey.autoDownload", autoDl);
+  }, [autoDl]);
 
   useEffect(() => {
     // Single writer: persists AND pings mounted preview cards.
@@ -1653,31 +1655,43 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                   </div>
                 </div>
 
-                {/* DATA SAVER — photos wait for a tap */}
+                {/* MEDIA AUTO-DOWNLOAD — always / Wi-Fi only / never */}
                 <div className="border-t border-border pt-4">
-                  <div className="flex items-center justify-between rounded-xl border border-border p-3.5 bg-muted/20">
+                  <div className="rounded-xl border border-border p-3.5 bg-muted/20">
                     <div className="pr-3">
                       <p className="text-xs font-semibold text-foreground">{t("set.dataSaver")}</p>
                       <p className="text-[0.625rem] text-muted-foreground">
                         {t("set.dataSaverSub")}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={dataSaver}
-                      aria-label="Data saver"
-                      onClick={() => setDataSaver(!dataSaver)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                        dataSaver ? "bg-primary" : "bg-muted"
-                      }`}
+                    <div
+                      className="mt-3 grid grid-cols-3 gap-2"
+                      role="radiogroup"
+                      aria-label={t("set.dataSaver")}
                     >
-                      <span
-                        className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                          dataSaver ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
+                      {(["always", "wifi", "never"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          role="radio"
+                          aria-checked={autoDl === mode}
+                          onClick={() => setAutoDl(mode)}
+                          className={`rounded-lg border px-2 py-2 text-[0.6875rem] font-semibold transition-colors ${
+                            autoDl === mode
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {t(
+                            mode === "always"
+                              ? "set.autoDlAlways"
+                              : mode === "wifi"
+                                ? "set.autoDlWifi"
+                                : "set.autoDlNever",
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 

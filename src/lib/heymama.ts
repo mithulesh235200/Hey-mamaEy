@@ -3904,6 +3904,7 @@ const DEVICE_PREF_PREFIXES = [
   "heymamaey.notifications",
   "heymamaey.mobileBar",
   "heymamaey.dataSaver",
+  "heymamaey.autoDownload", // media auto-download: always / wifi / never
   "heymamaey.linkPreview", // gap I: link previews on/off
   "heymamaey.ephemeral",
   "heymamaey.translateTarget",

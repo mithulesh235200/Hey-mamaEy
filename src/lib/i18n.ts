@@ -293,9 +293,12 @@ const EN: Dict = {
   "set.readReceipts": "Send read receipts",
   "set.readReceiptsSub":
     "Others can see when you've read their messages (Message Info). Turn it off to stay “Sent” only — your own chat badge still clears normally.",
-  "set.dataSaver": "Data saver",
+  "set.dataSaver": "Media auto-download",
   "set.dataSaverSub":
-    "Chat photos show a “Tap to load” box instead of downloading themselves — handy on slow or limited networks. Videos only load when you press play.",
+    "Choose when photos and videos download by themselves. Held media shows a “Tap to load” box, and videos wait for the play button.",
+  "set.autoDlAlways": "Always",
+  "set.autoDlWifi": "Wi-Fi only",
+  "set.autoDlNever": "Never",
   "set.linkPrev": "Link previews",
   "set.linkPrevSub":
     "When on, links show a title, description and thumbnail (fetched once per link). When off, links stay plain text and nothing is fetched.",
@@ -878,9 +881,12 @@ const HI: Dict = {
   "set.readReceipts": "रीड रसीद भेजें",
   "set.readReceiptsSub":
     "दूसरे देख सकते हैं कि आपने उनके मैसेज पढ़ लिए (मैसेज इन्फ़ो)। इसे बंद करने पर सिर्फ़ “भेजा गया” दिखता है — आपका अपना चैट बैज वैसे ही साफ़ होता है।",
-  "set.dataSaver": "डेटा सेवर",
+  "set.dataSaver": "मीडिया ऑटो-डाउनलोड",
   "set.dataSaverSub":
-    "चैट फ़ोटो अपने आप डाउनलोड करने के बजाय “टैप करके लोड करें” बॉक्स दिखाती हैं — धीमे या सीमित नेटवर्क पर काम का। वीडियो सिर्फ़ प्ले दबाने पर लोड होते हैं।",
+    "चुनें कि फ़ोटो और वीडियो कब अपने-आप डाउनलोड हों। रोकी गई मीडिया “टैप करके लोड करें” बॉक्स दिखाती है, और वीडियो प्ले बटन का इंतज़ार करते हैं।",
+  "set.autoDlAlways": "हमेशा",
+  "set.autoDlWifi": "केवल वाई-फ़ाई",
+  "set.autoDlNever": "कभी नहीं",
   "set.linkPrev": "लिंक प्रीव्यू",
   "set.linkPrevSub":
     "चालू होने पर लिंक में शीर्षक, विवरण और थंबनेल दिखता है (हर लिंक एक बार लोड)। बंद होने पर लिंक सादे टेक्स्ट रहते हैं, कुछ लोड नहीं होता।",
@@ -1470,9 +1476,12 @@ const TA: Dict = {
   "set.readReceipts": "படித்த ரசீதுகளை அனுப்பு",
   "set.readReceiptsSub":
     "நீங்கள் அவர்களின் செய்திகளைப் படித்ததை மற்றவர்கள் பார்க்க முடியும் (மெசேஜ் இன்ஃபோ). அதை அணைத்தால் “அனுப்பப்பட்டது” மட்டுமே தெரியும் — உங்கள் சாட் பேஜ் வழக்கம் போலவே தெளிவாகும்.",
-  "set.dataSaver": "டேடா சேவர்",
+  "set.dataSaver": "மீடியா தானா-பதிவிறக்கம்",
   "set.dataSaverSub":
-    "சாட் புகைப்படங்கள் தானாவே டவுன்லோடாகாமல் “தட்டி ஏற்று” பெட்டியைக் காட்டும் — மெதுவான அல்லது வரம்புள்ள நெட்வொர்க்குகளுக்கு ஏற்றது. வீடியோக்கள் பிளே அழுத்தினால் மட்டுமே ஏற்றப்படும்.",
+    "புகைப்படங்கள் மற்றும் வீடியோக்கள் எப்போது தானாகப் பதிவிறக்கம் செய்யப்பட வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும். தடுக்கப்பட்ட மீடியா “தட்டி ஏற்று” பெட்டியைக் காட்டும், வீடியோக்கள் பிளே பொத்தானைக் காத்திருக்கும்.",
+  "set.autoDlAlways": "எப்போதும்",
+  "set.autoDlWifi": "வை-ஃபை மட்டும்",
+  "set.autoDlNever": "ஒருபோதும் இல்லை",
   "set.linkPrev": "லிங்க் முன்னோட்டங்கள்",
   "set.linkPrevSub":
     "இயக்கத்தில் இருந்தால் லிங்கில் தலைப்பு, விவரம், சிறுபடம் தெரியும் (ஒவ்வொரு லிங்கும் ஒருமுறை ஏற்றப்படும்). அணைத்தால் லிங்க்கள் சாதாரண உரையாக இருக்கும், எதுவும் ஏற்றப்படாது.",
