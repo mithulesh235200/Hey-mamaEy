@@ -10,6 +10,7 @@ import {
   useContacts,
   type Contact,
 } from "@/lib/contacts";
+import { t } from "@/lib/i18n";
 
 type SearchOverlayProps = {
   onClose: () => void;
@@ -145,7 +146,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search chats, people & messages"
+            placeholder={t("search.placeholder")}
             aria-label="Search all chats"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             autoComplete="off"
@@ -162,7 +163,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            title="Close"
+            title={t("search.close")}
             className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <X className="size-4" aria-hidden="true" />
@@ -173,18 +174,18 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {!active && (
             <p className="px-4 py-8 text-center text-sm leading-relaxed text-muted-foreground">
-              Type at least 2 characters to search your chats, people and messages.
+              {t("search.typeHint")}
             </p>
           )}
           {nothingYet && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No results for “{query.trim()}”.
+              {t("search.noResults").replace("{q}", query.trim())}
             </p>
           )}
 
           {matchedSpaces.length > 0 && (
             <>
-              {sectionTitle("Chats")}
+              {sectionTitle(t("search.chats"))}
               {matchedSpaces.map((s) => (
                 <button
                   key={s.id}
@@ -206,7 +207,7 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
 
           {matchedContacts.length > 0 && (
             <>
-              {sectionTitle("People")}
+              {sectionTitle(t("mob.people"))}
               {matchedContacts.map((c) => (
                 <button
                   key={c.id}
@@ -231,10 +232,10 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
 
           {messageHits.length > 0 && (
             <>
-              {sectionTitle("Messages")}
+              {sectionTitle(t("search.messages"))}
               {messageHits.map((m) => {
                 const space = spaces.find((s) => s.id === m.spaceId);
-                const label = space ? chatTitleFor(space, contacts) : "Chat";
+                const label = space ? chatTitleFor(space, contacts) : t("search.chatFallback");
                 return (
                   <button
                     key={m.id}

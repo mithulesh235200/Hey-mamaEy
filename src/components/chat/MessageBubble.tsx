@@ -77,6 +77,7 @@ import {
   type ShownTranslation,
 } from "@/lib/translate";
 import { isStickerName } from "@/lib/stickers";
+import { t } from "@/lib/i18n";
 import {
   formatClockTime,
   formatLiveCountdown,
@@ -1124,9 +1125,9 @@ export function MessageBubble({
   // Presets are computed per render so "in 1 hour" stays honest even if
   // the menu has been sitting open for a while.
   const remindPresets: Array<[string, number]> = [
-    ["In 15 minutes", Date.now() + 15 * 60_000],
-    ["In 1 hour", Date.now() + 60 * 60_000],
-    ["Tomorrow 9:00", tomorrowNine()],
+    [t("msg.preset15m"), Date.now() + 15 * 60_000],
+    [t("msg.preset1h"), Date.now() + 60 * 60_000],
+    [t("msg.presetTomorrow"), tomorrowNine()],
   ];
   const poll = message.kind === "text" && message.text ? readPoll(message.text) : null;
   // Vote tallying scans allMessages — only do it for actual polls, otherwise
@@ -2279,7 +2280,7 @@ export function MessageBubble({
               setShowReactions(false);
               setShowMenu((v) => !v);
             }}
-            title="More options (Copy, Star, Pin, Delete)"
+            title={t("msg.moreOptions")}
             aria-label="More message options"
             aria-expanded={showMenu}
             className="rounded-full bg-card p-1.5 text-muted-foreground hover:text-foreground shadow-xs border border-border/50"
@@ -2334,15 +2335,18 @@ export function MessageBubble({
                     onClick={() => setShowRemindPicker(false)}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <ArrowLeft className="size-4 text-primary" /> Remind me
+                    <ArrowLeft className="size-4 text-primary" /> {t("msg.remindMe")}
                   </button>
                   <p className="px-2.5 pb-1 text-[0.625rem] text-muted-foreground">
                     {myReminder
-                      ? `Current: ${new Date(myReminder.at).toLocaleString([], {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}`
-                      : "Ping me when it's time"}
+                      ? t("msg.remindCurrent").replace(
+                          "{when}",
+                          new Date(myReminder.at).toLocaleString([], {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          }),
+                        )
+                      : t("msg.remindPing")}
                   </p>
                   {remindPresets.map(([label, at]) => (
                     <button
@@ -2356,7 +2360,7 @@ export function MessageBubble({
                   ))}
                   <div className="border-t border-border px-2.5 pt-1.5 pb-2">
                     <span className="text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
-                      Custom
+                      {t("msg.custom")}
                     </span>
                     <input
                       type="datetime-local"
@@ -2371,7 +2375,7 @@ export function MessageBubble({
                       onClick={setCustomReminder}
                       className="mt-1.5 w-full rounded-lg bg-primary px-2 py-1.5 text-[0.6875rem] font-bold text-primary-foreground transition-opacity hover:opacity-90"
                     >
-                      Set reminder
+                      {t("msg.setReminder")}
                     </button>
                   </div>
                   {myReminder && (
@@ -2384,7 +2388,7 @@ export function MessageBubble({
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <Trash2 className="size-4 text-muted-foreground" /> Remove reminder
+                      <Trash2 className="size-4 text-muted-foreground" /> {t("msg.removeReminder")}
                     </button>
                   )}
                 </>
@@ -2395,10 +2399,10 @@ export function MessageBubble({
                     onClick={() => setShowLangPicker(false)}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <ArrowLeft className="size-4 text-primary" /> Back
+                    <ArrowLeft className="size-4 text-primary" /> {t("set.back")}
                   </button>
                   <p className="px-2.5 pb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
-                    Translate to
+                    {t("msg.translateTo")}
                   </p>
                   <div className="max-h-56 overflow-y-auto">
                     {LANGUAGES.map((lang) => (
@@ -2426,17 +2430,17 @@ export function MessageBubble({
                     onClick={() => setShowReportPicker(false)}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <ArrowLeft className="size-4 text-primary" /> Back
+                    <ArrowLeft className="size-4 text-primary" /> {t("set.back")}
                   </button>
                   <p className="px-2.5 pb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
-                    Report reason
+                    {t("msg.reportReason")}
                   </p>
                   {(
                     [
-                      { id: "spam", label: "Spam or scam" },
-                      { id: "abuse", label: "Abuse or harassment" },
-                      { id: "inappropriate", label: "Inappropriate content" },
-                      { id: "other", label: "Something else" },
+                      { id: "spam", label: t("msg.reportSpam") },
+                      { id: "abuse", label: t("msg.reportAbuse") },
+                      { id: "inappropriate", label: t("msg.reportInappropriate") },
+                      { id: "other", label: t("msg.reportOther") },
                     ] as const
                   ).map((reason) => (
                     <button
@@ -2457,7 +2461,7 @@ export function MessageBubble({
                       onClick={() => void copyText()}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <Copy className="size-4 text-primary" /> Copy text
+                      <Copy className="size-4 text-primary" /> {t("msg.copyText")}
                     </button>
                   )}
                   {translatable && (
@@ -2471,16 +2475,16 @@ export function MessageBubble({
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                       >
                         <Globe className="size-4 text-emerald-400" />{" "}
-                        {translation ? "Translate again" : "Translate"}
+                        {translation ? t("msg.translateAgain") : t("msg.translate")}
                       </button>
                       <p className="px-2.5 pb-1 text-[0.625rem] text-muted-foreground">
-                        to {languageLabel(getTargetLang())} ·{" "}
+                        {t("msg.translateToLine").replace("{lang}", languageLabel(getTargetLang()))}{" "}
                         <button
                           type="button"
                           onClick={() => setShowLangPicker(true)}
                           className="font-semibold text-primary hover:underline"
                         >
-                          Change
+                          {t("msg.change")}
                         </button>
                       </p>
                     </>
@@ -2493,7 +2497,7 @@ export function MessageBubble({
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <Reply className="size-4 text-sky-400" /> Reply quote
+                    <Reply className="size-4 text-sky-400" /> {t("msg.replyQuote")}
                   </button>
                   {onStartSelect && (
                     <button
@@ -2504,7 +2508,7 @@ export function MessageBubble({
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <ListChecks className="size-4 text-primary" /> Select
+                      <ListChecks className="size-4 text-primary" /> {t("msg.select")}
                     </button>
                   )}
                   {mine && onShowInfo && (
@@ -2516,7 +2520,7 @@ export function MessageBubble({
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <Info className="size-4 text-sky-400" /> Message info
+                      <Info className="size-4 text-sky-400" /> {t("msg.info")}
                     </button>
                   )}
                   {onOpenThread && (
@@ -2528,7 +2532,7 @@ export function MessageBubble({
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <MessageSquare className="size-4 text-amber-400" /> Reply in thread
+                      <MessageSquare className="size-4 text-amber-400" /> {t("msg.replyThread")}
                     </button>
                   )}
                   <button
@@ -2540,7 +2544,7 @@ export function MessageBubble({
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary hover:text-amber-400 transition-colors"
                   >
                     <Star className="size-4 text-amber-400" />{" "}
-                    {isStarred ? "Unstar message" : "Star message"}
+                    {isStarred ? t("msg.unstar") : t("msg.star")}
                   </button>
                   <button
                     type="button"
@@ -2550,7 +2554,7 @@ export function MessageBubble({
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <Pin className="size-4 text-purple-400" /> Pin message
+                    <Pin className="size-4 text-purple-400" /> {t("msg.pin")}
                   </button>
                   <button
                     type="button"
@@ -2560,7 +2564,7 @@ export function MessageBubble({
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <Forward className="size-4 text-emerald-400" /> Forward
+                    <Forward className="size-4 text-emerald-400" /> {t("msg.forward")}
                   </button>
 
                   {!message.queued && (
@@ -2573,7 +2577,7 @@ export function MessageBubble({
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
                       <AlarmClock className="size-4 text-rose-400" />{" "}
-                      {myReminder ? "Change reminder" : "Remind me"}
+                      {myReminder ? t("msg.changeReminder") : t("msg.remindMe")}
                     </button>
                   )}
 
@@ -2586,7 +2590,7 @@ export function MessageBubble({
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                     >
-                      <Volume2 className="size-4 text-indigo-400" /> Read aloud
+                      <Volume2 className="size-4 text-indigo-400" /> {t("msg.readAloud")}
                     </button>
                   )}
 
@@ -2605,14 +2609,15 @@ export function MessageBubble({
                         }}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
                       >
-                        <Ban className="size-4" /> Block {message.authorName || "sender"}
+                        <Ban className="size-4" />{" "}
+                        {t("msg.block").replace("{name}", message.authorName || "sender")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowReportPicker(true)}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                       >
-                        <Flag className="size-4 text-amber-400" /> Report
+                        <Flag className="size-4 text-amber-400" /> {t("msg.report")}
                       </button>
                     </>
                   )}
@@ -2625,7 +2630,7 @@ export function MessageBubble({
                     }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                   >
-                    <Trash2 className="size-4 text-muted-foreground" /> Delete for me
+                    <Trash2 className="size-4 text-muted-foreground" /> {t("msg.deleteForMe")}
                   </button>
 
                   {mine && (
@@ -2641,7 +2646,7 @@ export function MessageBubble({
                           }}
                           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
                         >
-                          <Pencil className="size-4 text-blue-400" /> Edit
+                          <Pencil className="size-4 text-blue-400" /> {t("msg.edit")}
                         </button>
                       )}
                       <button
@@ -2652,7 +2657,7 @@ export function MessageBubble({
                         }}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
                       >
-                        <Trash2 className="size-4" /> Delete for everyone
+                        <Trash2 className="size-4" /> {t("msg.deleteEveryone")}
                       </button>
                     </>
                   )}

@@ -39,6 +39,7 @@ import {
   useDmRequests,
   type DmRequest,
 } from "@/lib/dmRequests";
+import { t } from "@/lib/i18n";
 import { FriendQrModal } from "./FriendQrModal";
 import { ScanAddModal } from "./ScanAddModal";
 
@@ -84,7 +85,7 @@ function RenameEditor({
         type="button"
         onClick={onSave}
         aria-label="Save name"
-        title="Save"
+        title={t("set.save")}
         className="rounded-lg p-1.5 text-emerald-400 transition-colors hover:bg-secondary"
       >
         <Check className="size-3.5" />
@@ -93,7 +94,7 @@ function RenameEditor({
         type="button"
         onClick={onCancel}
         aria-label="Cancel rename"
-        title="Cancel"
+        title={t("set.cancel")}
         className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary"
       >
         <X className="size-3.5" />
@@ -323,13 +324,11 @@ export function People({ userId, variant, onDone }: PeopleProps) {
             </div>
             <div className="min-w-0">
               <p className="truncate font-mono text-sm font-semibold">{userId}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Share once — friends add you, no links needed.
-              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("people.shareNote")}</p>
             </div>
           </div>
           <button type="button" onClick={() => void copyOwnCode()} className="mobile-subtle-button">
-            <Copy className="size-4" aria-hidden="true" /> Copy
+            <Copy className="size-4" aria-hidden="true" /> {t("people.copy")}
           </button>
         </section>
 
@@ -339,8 +338,8 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               <UserPlus className="size-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 id="mobile-add-title">Add a friend</h2>
-              <p>Scan their code or enter it once.</p>
+              <h2 id="mobile-add-title">{t("people.addTitle")}</h2>
+              <p>{t("people.addSub")}</p>
             </div>
           </div>
           <div className="mb-2 flex gap-2">
@@ -349,31 +348,31 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               onClick={() => setShowScan(true)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
             >
-              <ScanLine className="size-4" aria-hidden="true" /> Scan QR
+              <ScanLine className="size-4" aria-hidden="true" /> {t("set.scanQr")}
             </button>
             <button
               type="button"
               onClick={() => setShowMyQr(true)}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2.5 text-xs font-bold text-secondary-foreground transition-colors hover:text-foreground"
             >
-              <QrCode className="size-4" aria-hidden="true" /> My QR
+              <QrCode className="size-4" aria-hidden="true" /> {t("people.myQr")}
             </button>
           </div>
           <div className="mobile-form-card">
             <label htmlFor="mobile-friend-name" className="mobile-field-label">
-              Nickname
+              {t("people.nickname")}
             </label>
             <input
               id="mobile-friend-name"
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
-              placeholder="e.g. Amma"
+              placeholder={t("people.nicknamePh")}
               maxLength={40}
               autoComplete="off"
               className="mobile-input"
             />
             <label htmlFor="mobile-friend-id" className="mobile-field-label mt-2">
-              Identity code
+              {t("people.idLabel")}
             </label>
             <div className="mobile-field-row">
               <input
@@ -392,7 +391,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 disabled={actionBusy}
                 className="mobile-primary-button"
               >
-                <Check className="size-4" aria-hidden="true" /> Add
+                <Check className="size-4" aria-hidden="true" /> {t("people.add")}
               </button>
             </div>
           </div>
@@ -409,8 +408,10 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 <Inbox className="size-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 id="mobile-requests-title">Requests ({dmRequests.length})</h2>
-                <p>Review who wants to chat with you.</p>
+                <h2 id="mobile-requests-title">
+                  {t("people.requestsCount").replace("{n}", String(dmRequests.length))}
+                </h2>
+                <p>{t("people.requestsSub")}</p>
               </div>
             </div>
             <div className="mobile-space-list">
@@ -427,7 +428,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       {req.requester}
                     </span>
                     <span className="mt-0.5 block truncate text-[0.625rem] text-muted-foreground">
-                      Wants to start a chat
+                      {t("people.wantsChat")}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
@@ -436,7 +437,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       onClick={() => void handleAccept(req)}
                       disabled={actionBusy}
                       aria-label={`Accept request from ${requestLabel(req)}`}
-                      title="Accept"
+                      title={t("people.accept")}
                       className="mobile-icon-button text-emerald-400"
                     >
                       <Check className="size-4" aria-hidden="true" />
@@ -446,7 +447,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       onClick={() => void handleDecline(req)}
                       disabled={actionBusy}
                       aria-label={`Decline request from ${requestLabel(req)}`}
-                      title="Decline"
+                      title={t("people.decline")}
                       className="mobile-icon-button text-destructive"
                     >
                       <X className="size-4" aria-hidden="true" />
@@ -462,9 +463,13 @@ export function People({ userId, variant, onDone }: PeopleProps) {
           <div className="mobile-spaces-heading">
             <div className="min-w-0 flex-1">
               <h2 id="mobile-people-title" className="truncate">
-                Your people
+                {t("people.title")}
               </h2>
-              <p>{contacts.length === 1 ? "1 friend" : `${contacts.length} friends`}</p>
+              <p>
+                {contacts.length === 1
+                  ? t("people.friendOne")
+                  : t("people.friendsMany").replace("{n}", String(contacts.length))}
+              </p>
             </div>
           </div>
           {contacts.length === 0 ? (
@@ -472,8 +477,8 @@ export function People({ userId, variant, onDone }: PeopleProps) {
               <div className="mobile-empty-icon">
                 <Users className="size-6" aria-hidden="true" />
               </div>
-              <h3>No friends yet</h3>
-              <p>Add someone with their identity code — chat ever after, no links.</p>
+              <h3>{t("people.emptyTitle")}</h3>
+              <p>{t("people.emptyBody")}</p>
             </div>
           ) : (
             <div className="mobile-space-list">
@@ -508,14 +513,14 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                     <span className="mt-0.5 block truncate text-[0.625rem]">
                       {c.keyChanged ? (
                         <span className="font-semibold text-destructive">
-                          ⚠ Security key changed — confirm it's them
+                          {t("people.keyChanged")}
                         </span>
                       ) : c.keyprint ? (
                         <span className="text-emerald-400">
-                          ✓ Verified key {c.keyprint.slice(0, 9)}
+                          {t("people.keyVerified").replace("{key}", c.keyprint.slice(0, 9))}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground">Key not verified yet</span>
+                        <span className="text-muted-foreground">{t("people.keyUnverified")}</span>
                       )}
                     </span>
                   </span>
@@ -524,7 +529,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       type="button"
                       onClick={() => startRename(c)}
                       aria-label={`Rename ${c.nickname}`}
-                      title="Rename"
+                      title={t("people.renameTip")}
                       className="mobile-icon-button"
                     >
                       <Pencil className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -534,7 +539,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       onClick={() => void handleChat(c)}
                       disabled={actionBusy}
                       aria-label={`Chat with ${c.nickname}`}
-                      title="Chat"
+                      title={t("people.chatTip")}
                       className="mobile-icon-button"
                     >
                       <MessageCircle className="size-4 text-primary" aria-hidden="true" />
@@ -544,7 +549,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       onClick={() => void handleInvite(c)}
                       disabled={actionBusy}
                       aria-label={`Invite ${c.nickname}`}
-                      title="Send invite"
+                      title={t("people.inviteTip")}
                       className="mobile-icon-button"
                     >
                       <Send className="size-4 text-emerald-400" aria-hidden="true" />
@@ -553,7 +558,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                       type="button"
                       onClick={() => handleRemove(c)}
                       aria-label={`Remove ${c.nickname}`}
-                      title="Remove"
+                      title={t("set.removeBtn")}
                       className="mobile-icon-button"
                     >
                       <Trash2 className="size-4 text-destructive" aria-hidden="true" />
@@ -576,18 +581,22 @@ export function People({ userId, variant, onDone }: PeopleProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
           <Users className="size-3" />
-          <span>People{contacts.length > 0 ? ` (${contacts.length})` : ""}</span>
+          <span>
+            {contacts.length > 0
+              ? t("people.headerCount").replace("{n}", String(contacts.length))
+              : t("mob.people")}
+          </span>
         </div>
       </div>
       <button
         type="button"
         onClick={() => void copyOwnCode()}
-        title="Copy your identity code"
+        title={t("people.copyCodeTip")}
         className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg bg-background px-2.5 py-2 ring-1 ring-input hover:ring-accent"
       >
         <span className="min-w-0">
           <span className="block text-left text-[0.625rem] text-muted-foreground">
-            Your code — share once
+            {t("people.codeSub")}
           </span>
           <span className="block truncate text-left font-mono text-xs font-semibold tracking-widest">
             {userId}
@@ -599,25 +608,25 @@ export function People({ userId, variant, onDone }: PeopleProps) {
         <button
           type="button"
           onClick={() => setShowScan(true)}
-          title="Scan a friend's QR code to add them"
+          title={t("people.scanTip")}
           className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary/10 px-2 py-1.5 text-[0.6875rem] font-bold text-primary transition-colors hover:bg-primary/20"
         >
-          <ScanLine className="size-3.5" aria-hidden="true" /> Scan QR
+          <ScanLine className="size-3.5" aria-hidden="true" /> {t("set.scanQr")}
         </button>
         <button
           type="button"
           onClick={() => setShowMyQr(true)}
-          title="Show your QR code so a friend can scan it"
+          title={t("people.myQrTip")}
           className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-[0.6875rem] font-bold text-secondary-foreground transition-colors hover:text-foreground"
         >
-          <QrCode className="size-3.5" aria-hidden="true" /> My QR
+          <QrCode className="size-3.5" aria-hidden="true" /> {t("people.myQr")}
         </button>
       </div>
       <div className="mt-2 flex gap-1.5">
         <input
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
-          placeholder="Nickname"
+          placeholder={t("people.nickname")}
           maxLength={40}
           autoComplete="off"
           aria-label="Friend nickname"
@@ -647,7 +656,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
         <div className="mt-3" data-testid="dm-requests">
           <p className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             <Inbox className="size-3" />
-            <span>Requests ({dmRequests.length})</span>
+            <span>{t("people.requestsCount").replace("{n}", String(dmRequests.length))}</span>
           </p>
           <div className="mt-1.5 space-y-1">
             {dmRequests.map((req) => (
@@ -668,20 +677,20 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                   onClick={() => void handleAccept(req)}
                   disabled={actionBusy}
                   aria-label={`Accept request from ${requestLabel(req)}`}
-                  title="Accept"
+                  title={t("people.accept")}
                   className="shrink-0 rounded-lg bg-primary px-2 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
-                  Accept
+                  {t("people.accept")}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleDecline(req)}
                   disabled={actionBusy}
                   aria-label={`Decline request from ${requestLabel(req)}`}
-                  title="Decline"
+                  title={t("people.decline")}
                   className="shrink-0 rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
                 >
-                  Decline
+                  {t("people.decline")}
                 </button>
               </div>
             ))}
@@ -730,11 +739,15 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                     </span>
                     <span className="block truncate text-[0.625rem]">
                       {c.keyChanged ? (
-                        <span className="font-semibold text-destructive">⚠ Key changed</span>
+                        <span className="font-semibold text-destructive">
+                          {t("people.keyChangedShort")}
+                        </span>
                       ) : c.keyprint ? (
-                        <span className="text-emerald-400">✓ {c.keyprint.slice(0, 9)}</span>
+                        <span className="text-emerald-400">
+                          {t("people.keyShort").replace("{key}", c.keyprint.slice(0, 9))}
+                        </span>
                       ) : (
-                        <span className="text-muted-foreground">Unverified</span>
+                        <span className="text-muted-foreground">{t("people.unverified")}</span>
                       )}
                     </span>
                   </span>
@@ -744,7 +757,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 type="button"
                 onClick={() => startRename(c)}
                 aria-label={`Rename ${c.nickname}`}
-                title="Rename"
+                title={t("people.renameTip")}
                 className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary"
               >
                 <Pencil className="size-3.5" />
@@ -754,7 +767,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 onClick={() => void handleChat(c)}
                 disabled={actionBusy}
                 aria-label={`Chat with ${c.nickname}`}
-                title="Chat"
+                title={t("people.chatTip")}
                 className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary disabled:opacity-50"
               >
                 <MessageCircle className="size-3.5" />
@@ -764,7 +777,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 onClick={() => void handleInvite(c)}
                 disabled={actionBusy}
                 aria-label={`Invite ${c.nickname}`}
-                title="Send invite push"
+                title={t("people.invitePushTip")}
                 className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-emerald-400 disabled:opacity-50"
               >
                 <Send className="size-3.5" />
@@ -773,7 +786,7 @@ export function People({ userId, variant, onDone }: PeopleProps) {
                 type="button"
                 onClick={() => handleRemove(c)}
                 aria-label={`Remove ${c.nickname}`}
-                title="Remove"
+                title={t("set.removeBtn")}
                 className="rounded-lg p-1.5 transition-colors hover:bg-destructive/10 hover:text-destructive"
               >
                 <Trash2 className="size-3.5" />

@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { lastSeenLabel } from "@/lib/lastSeen";
+import { t } from "@/lib/i18n";
 
 export function ChatInfoDialog({
   open,
@@ -97,7 +98,7 @@ export function ChatInfoDialog({
         className="thin-scroll max-h-[85vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-4 py-3">
-          <h2 className="text-sm font-semibold">Chat info</h2>
+          <h2 className="text-sm font-semibold">{t("info.title")}</h2>
           <button type="button" onClick={onClose} aria-label="Close chat info">
             <X className="size-4 text-muted-foreground" />
           </button>
@@ -116,34 +117,34 @@ export function ChatInfoDialog({
           <button
             type="button"
             onClick={() => void copyCode()}
-            title="Copy chat code"
+            title={t("info.copyCode")}
             className="rounded-full bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
           >
             {code}
           </button>
           <div className="flex flex-wrap justify-center gap-1.5 pt-0.5">
             <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-400">
-              🔒 E2E encrypted
+              {t("info.e2e")}
             </span>
             {hasPassword && (
               <span className="whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-400">
-                🔑 Password protected
+                {t("info.pwBadge")}
               </span>
             )}
           </div>
           <p className="max-w-[36ch] pt-1 text-[0.6875rem] leading-snug text-muted-foreground">
-            Messages are encrypted in your browser — the database only stores ciphertext.
+            {t("info.encNote")}
           </p>
         </div>
 
         {/* Shared media */}
         <div className="border-t border-border px-3 py-3">
           <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-            Media
+            {t("info.media")}
           </p>
           <button type="button" onClick={onViewMedia} className={row}>
             <ImageIcon className="size-4 shrink-0 text-sky-400" aria-hidden="true" />
-            <span className="flex-1 text-left">Shared media</span>
+            <span className="flex-1 text-left">{t("info.sharedMedia")}</span>
             <span className="text-xs text-muted-foreground">{mediaCount}</span>
           </button>
         </div>
@@ -151,7 +152,7 @@ export function ChatInfoDialog({
         {/* Members: me + everyone who has spoken or is present */}
         <div className="border-t border-border px-3 py-3">
           <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-            Members ({members.length + 1})
+            {t("info.members").replace("{n}", String(members.length + 1))}
           </p>
           <div className="space-y-1">
             <div className={row}>
@@ -159,9 +160,9 @@ export function ChatInfoDialog({
                 Y
               </span>
               <span className="min-w-0 flex-1 truncate">
-                You
+                {t("info.you")}
                 <span className="ml-1.5 text-[0.625rem] font-normal text-muted-foreground">
-                  this device
+                  {t("info.thisDevice")}
                 </span>
               </span>
             </div>
@@ -179,7 +180,7 @@ export function ChatInfoDialog({
                       }`}
                     >
                       {m.online
-                        ? "online"
+                        ? t("info.online")
                         : typeof m.lastSeenAt === "number"
                           ? lastSeenLabel(m.lastSeenAt)
                           : ""}
@@ -189,9 +190,7 @@ export function ChatInfoDialog({
               </div>
             ))}
             {members.length === 0 && (
-              <p className="px-1 pt-1 text-xs text-muted-foreground">
-                Only you here — share the code or invite link to bring people in.
-              </p>
+              <p className="px-1 pt-1 text-xs text-muted-foreground">{t("info.onlyYou")}</p>
             )}
           </div>
         </div>
@@ -199,7 +198,7 @@ export function ChatInfoDialog({
         {/* Actions */}
         <div className="border-t border-border px-3 py-3">
           <p className="px-1 pb-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-            Actions
+            {t("info.actions")}
           </p>
           <div className="space-y-1">
             <button type="button" onClick={onMuteToggle} className={row}>
@@ -208,27 +207,27 @@ export function ChatInfoDialog({
               ) : (
                 <Volume2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               )}
-              <span className="flex-1 text-left">
-                {muted ? "Unmute notifications" : "Mute notifications"}
-              </span>
+              <span className="flex-1 text-left">{muted ? t("info.unmute") : t("info.mute")}</span>
             </button>
             <button type="button" onClick={onShare} className={row}>
               <Share2 className="size-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              <span className="flex-1 text-left">Share chat (QR &amp; invite link)</span>
+              <span className="flex-1 text-left">{t("info.shareChat")}</span>
             </button>
             <button type="button" onClick={onExport} className={row}>
               <FileDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="flex-1 text-left">Export chat backup (.json)</span>
+              <span className="flex-1 text-left">{t("info.export")}</span>
             </button>
             <button type="button" onClick={onClearChat} className={dangerRow}>
               <Eraser className="size-4 shrink-0" aria-hidden="true" />
-              <span className="flex-1 text-left">Clear chat for me</span>
+              <span className="flex-1 text-left">{t("info.clearForMe")}</span>
             </button>
             {directPartner && (
               <button type="button" onClick={onBlockToggle} className={blocked ? row : dangerRow}>
                 <Ban className="size-4 shrink-0" aria-hidden="true" />
                 <span className="flex-1 text-left">
-                  {blocked ? `Unblock ${directPartner.name}` : `Block ${directPartner.name}`}
+                  {blocked
+                    ? t("info.unblock").replace("{name}", directPartner.name)
+                    : t("info.block").replace("{name}", directPartner.name)}
                 </span>
               </button>
             )}
