@@ -120,6 +120,8 @@ import {
   setSpaceSlowMode,
   getLastSendSlowWait,
   isUserBlocked,
+  withoutHidden,
+  filterRetained,
   blockUser,
   unblockUser,
   REPORT_PREFIX,
@@ -793,6 +795,8 @@ export function ChatPanel({
     readTimestamps,
     archivedCodes,
     blockedUsers,
+    hiddenMessageIds,
+    clearedChats,
   } = useChatState();
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   // Mention-only rooms (gap #10): codes held back for everything but an
@@ -1811,6 +1815,10 @@ export function ChatPanel({
       return next;
     });
     clearSelection();
+    // The search box may be holding server hits fetched before the wipe —
+    // clear it too (its effect drops remoteHits), so no stale result
+    // lingers behind the now-empty conversation.
+    setSearchQuery("");
     toast.success(
       `Cleared ${count} message${count === 1 ? "" : "s"} for you only — others can still see them`,
       {
@@ -2468,7 +2476,17 @@ export function ChatPanel({
     let pool = messages;
     if (searchQuery.trim() && remoteHits.length > 0) {
       const known = new Set(messages.map((m) => m.id));
-      const extra = remoteHits.filter((m) => !known.has(m.id));
+      // Remote hits were never in `messages`, so the store's hidden/cleared
+      // pass (which runs in the app shell) never saw them — re-apply it
+      // here, or a "Delete for me" or "Clear chat" would leave stale hits
+      // on screen for as long as the query stays set.
+      const extra = filterRetained(
+        withoutHidden(
+          remoteHits.filter((m) => !known.has(m.id)),
+          hiddenMessageIds,
+          clearedChats,
+        ),
+      );
       if (extra.length > 0) {
         pool = [...messages, ...extra].sort((a, b) => a.createdAt - b.createdAt);
       }
@@ -2488,7 +2506,7 @@ export function ChatPanel({
         m.fileName?.toLowerCase().includes(q)
       );
     });
-  }, [messages, searchQuery, searchFilter, remoteHits]);
+  }, [messages, searchQuery, searchFilter, remoteHits, hiddenMessageIds, clearedChats]);
   // Whether the bulk bar's "Select all" would flip to "Unselect all".
   // Call-log rows render as centered system rows (no tap target), so they
   // are never part of the selection.
