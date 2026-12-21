@@ -1649,6 +1649,9 @@ export function ChatPanel({
   // only. "Delete for everyone" removes your own message from the server.
   const handleDeleteForMe = (message: Message) => {
     if (pinnedMessage?.id === message.id) setPinnedMessage(null);
+    // Drop the star while the message is hidden (the badge must not count
+    // what you can't see) and remember it, so Undo can give it back.
+    const wasStarred = starredIds.has(message.id);
     setStarredIds((prev) => {
       if (!prev.has(message.id)) return prev;
       const next = new Set(prev);
@@ -1664,8 +1667,16 @@ export function ChatPanel({
         action: {
           label: "Undo",
           onClick: () => {
-            if (unhideMessage(message.id)) toast.success("Message restored");
-            else toast.info("That message is already back");
+            if (unhideMessage(message.id)) {
+              if (wasStarred) {
+                setStarredIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(message.id);
+                  return next;
+                });
+              }
+              toast.success("Message restored");
+            } else toast.info("That message is already back");
           },
         },
       });
@@ -1727,6 +1738,9 @@ export function ChatPanel({
       if (pinnedMessage?.id === id) setPinnedMessage(null);
       if (hideMessageForMe(id)) removed += 1;
     }
+    // Stars go while their messages are hidden — remembered so Undo puts
+    // them back together with the messages (same deal as Clear chat).
+    const wereStarred = ids.filter((id) => starredIds.has(id));
     setStarredIds((prev) => {
       const next = new Set(prev);
       for (const id of ids) next.delete(id);
@@ -1742,6 +1756,13 @@ export function ChatPanel({
             label: "Undo",
             onClick: () => {
               const restored = unhideMessages(ids);
+              if (restored > 0 && wereStarred.length > 0) {
+                setStarredIds((prev) => {
+                  const next = new Set(prev);
+                  for (const id of wereStarred) next.add(id);
+                  return next;
+                });
+              }
               toast.success(
                 restored > 0
                   ? `Restored ${restored} message${restored === 1 ? "" : "s"}`
@@ -1815,6 +1836,11 @@ export function ChatPanel({
     }
     const { previous } = clearChatForMe(spaceId);
     if (pinnedMessage) setPinnedMessage(null);
+    // Remember this room's stars before dropping them: the badge must not
+    // count messages you can no longer see, but the wipe is reversible —
+    // so the stars have to be too (the pin banner needs no handling: it
+    // re-resolves from the Space's pinned id when the messages return).
+    const clearedStarred = inRoom.filter((m) => starredIds.has(m.id)).map((m) => m.id);
     setStarredIds((prev) => {
       const next = new Set(prev);
       for (const m of inRoom) next.delete(m.id);
@@ -1833,6 +1859,13 @@ export function ChatPanel({
           label: "Undo",
           onClick: () => {
             undoClearChat(spaceId, previous);
+            if (clearedStarred.length > 0) {
+              setStarredIds((prev) => {
+                const next = new Set(prev);
+                for (const id of clearedStarred) next.add(id);
+                return next;
+              });
+            }
             toast.success("Messages restored");
           },
         },
