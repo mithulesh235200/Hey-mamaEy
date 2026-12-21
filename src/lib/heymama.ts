@@ -139,6 +139,8 @@ type State = {
   clearedChats: Record<string, number>;
   /** MY ROOMS bookmarks, as space CODES (survive id churn + re-joins). */
   pinnedCodes: string[];
+  /** WhatsApp-style Favourites — chats floated to the very top of the list. */
+  favoriteCodes: string[];
   /** Archived chats, as space CODES — hidden from the main list. */
   archivedCodes: string[];
   /**
@@ -174,6 +176,7 @@ const OUTBOX_KEY = "heymamaey.outbox.v1";
 const LAST_SPACE_KEY = "heymamaey.lastSpace";
 const RECENT_SPACES_KEY = "heymamaey.recentSpaces";
 const SPACE_PINS_KEY = "heymamaey.spacePins";
+const FAVORITE_CHATS_KEY = "heymamaey.favoriteChats.v1";
 // Archived chats — same heymamaey.* convention as the pins, so the duress
 // vault sweeps it together with everything else identity-scoped.
 const ARCHIVED_CHATS_KEY = "heymamaey.archivedChats.v1";
@@ -409,6 +412,10 @@ function loadPinnedCodes(): string[] {
   return loadStringList(SPACE_PINS_KEY);
 }
 
+function loadFavoriteCodes(): string[] {
+  return loadStringList(FAVORITE_CHATS_KEY);
+}
+
 function loadArchivedCodes(): string[] {
   return loadStringList(ARCHIVED_CHATS_KEY);
 }
@@ -499,6 +506,11 @@ function forgetSpaceCode(code: string) {
     const pins = state.pinnedCodes.filter((c) => c !== code);
     set({ pinnedCodes: pins });
     saveStringList(SPACE_PINS_KEY, pins);
+  }
+  if (state.favoriteCodes.includes(code)) {
+    const favorites = state.favoriteCodes.filter((c) => c !== code);
+    set({ favoriteCodes: favorites });
+    saveStringList(FAVORITE_CHATS_KEY, favorites);
   }
   if (state.archivedCodes.includes(code)) {
     const archived = state.archivedCodes.filter((c) => c !== code);
@@ -610,6 +622,21 @@ export function togglePin(code: string): boolean {
   set({ pinnedCodes: next });
   saveStringList(SPACE_PINS_KEY, next);
   return !pinned;
+}
+
+/**
+ * Favourite/unfavourite a chat (WhatsApp-style): favourites float to the
+ * very top of the chat list on both desktop and mobile. Device-local like
+ * pins, keyed by space CODE. Returns true when it is a favourite after.
+ */
+export function toggleFavorite(code: string): boolean {
+  const favorite = state.favoriteCodes.includes(code);
+  const next = favorite
+    ? state.favoriteCodes.filter((c) => c !== code)
+    : [...state.favoriteCodes, code];
+  set({ favoriteCodes: next });
+  saveStringList(FAVORITE_CHATS_KEY, next);
+  return !favorite;
 }
 
 /**
@@ -877,6 +904,7 @@ const initialState: State = {
   hiddenMessageIds: [],
   clearedChats: {},
   pinnedCodes: [],
+  favoriteCodes: [],
   archivedCodes: [],
   mutedUntil: {},
   blockedUsers: {},
@@ -2195,6 +2223,7 @@ export function hydrate() {
       hiddenMessageIds: loadHiddenIds(),
       clearedChats: loadClearedChats(),
       pinnedCodes: loadPinnedCodes(),
+      favoriteCodes: loadFavoriteCodes(),
       archivedCodes: loadArchivedCodes(),
       mutedUntil: loadMutedUntil(),
       blockedUsers: loadBlockedUsers(),
@@ -3816,6 +3845,7 @@ export function forgetIdentity() {
     hiddenMessageIds: [],
     clearedChats: {},
     pinnedCodes: [],
+    favoriteCodes: [],
     archivedCodes: [],
     mutedUntil: {},
     unreadMarked: [],

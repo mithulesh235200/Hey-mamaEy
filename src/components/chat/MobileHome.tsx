@@ -26,6 +26,7 @@ import {
   Settings,
   ShieldCheck,
   StickyNote,
+  Star,
   UserRound,
   Users,
   WifiOff,
@@ -48,6 +49,7 @@ import {
   setActiveSpace,
   setDisplayName,
   toggleArchive,
+  toggleFavorite,
   togglePin,
   toggleUnreadMark,
   useChatState,
@@ -137,13 +139,15 @@ export function MobileHome({
   // Which sent broadcast the info screen is showing (null = closed).
   const [broadcastInfo, setBroadcastInfo] = useState<BroadcastRecord | null>(null);
 
-  // MY ROOMS parity on mobile: pinned rooms float to the top of the list
-  // (stable sort keeps the normal recent order within each group).
-  const { pinnedCodes, archivedCodes, mutedUntil, unreadMarked } = useChatState();
+  // MY ROOMS parity on mobile: favourite then pinned rooms float to the
+  // top of the list (stable sort keeps the normal recent order within each
+  // group — same order as the desktop sidebar and Alt+↑/↓).
+  const { pinnedCodes, favoriteCodes, archivedCodes, mutedUntil, unreadMarked } = useChatState();
   // Amber "offline" strip on the mobile chat list (mirrors the in-chat banner).
   const online = useOnline();
   const drafts = useDrafts();
   const pinnedSet = useMemo(() => new Set(pinnedCodes), [pinnedCodes]);
+  const favoriteSet = useMemo(() => new Set(favoriteCodes), [favoriteCodes]);
   const archivedSet = useMemo(() => new Set(archivedCodes), [archivedCodes]);
   // Archived row (WhatsApp-style): collapsed until tapped.
   const [showArchived, setShowArchived] = useState(false);
@@ -219,8 +223,12 @@ export function MobileHome({
       : visibleSpaces;
     return matches
       .filter((space) => spacePassesFilter(space.id, chatFilter, filterIndex))
-      .sort((a, b) => Number(pinnedSet.has(b.code)) - Number(pinnedSet.has(a.code)));
-  }, [query, visibleSpaces, pinnedSet, contacts, chatFilter, filterIndex]);
+      .sort(
+        (a, b) =>
+          Number(favoriteSet.has(b.code)) - Number(favoriteSet.has(a.code)) ||
+          Number(pinnedSet.has(b.code)) - Number(pinnedSet.has(a.code)),
+      );
+  }, [query, visibleSpaces, pinnedSet, favoriteSet, contacts, chatFilter, filterIndex]);
 
   const saveName = () => {
     const value = editingName.trim();
@@ -458,6 +466,7 @@ export function MobileHome({
         <span className="min-w-0 flex-1 text-left">
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {favoriteSet.has(space.code) ? "⭐ " : ""}
               {pinnedSet.has(space.code) ? "📌 " : ""}
               {archivedSet.has(space.code) ? "📦 " : ""}
               {isChatMuted(mutedUntil, space.code) ? "🔕 " : ""}
@@ -1068,6 +1077,26 @@ export function MobileHome({
               >
                 <Pin className="size-4 text-muted-foreground" aria-hidden="true" />
                 {pinnedSet.has(sheetFor.code) ? "Unpin from My Rooms" : "Pin to My Rooms"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const favorite = toggleFavorite(sheetFor.code);
+                  toast.success(favorite ? "Added to Favourites" : "Removed from Favourites");
+                  setSheetFor(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              >
+                <Star
+                  className={
+                    "size-4 " +
+                    (favoriteSet.has(sheetFor.code)
+                      ? "fill-current text-amber-400"
+                      : "text-muted-foreground")
+                  }
+                  aria-hidden="true"
+                />
+                {favoriteSet.has(sheetFor.code) ? "Remove from Favourites" : "Add to Favourites"}
               </button>
               <button
                 type="button"

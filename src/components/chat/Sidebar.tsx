@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Search,
   Smile,
+  Star,
   Users,
   Check,
   CheckCheck,
@@ -44,6 +45,7 @@ import {
   REPORT_PREFIX,
   pruneExpiredMutes,
   toggleArchive,
+  toggleFavorite,
   togglePin,
   toggleUnreadMark,
   useChatState,
@@ -407,9 +409,11 @@ export function Sidebar({
     0,
   );
   const pinnedSet = new Set(chatState.pinnedCodes);
-  // Pin → recent → rest is chatOrder's job so the Alt+↑/↓ switcher walks
-  // the very same list this sidebar renders.
+  const favoriteSet = new Set(chatState.favoriteCodes);
+  // Favourite → pin → recent → rest is chatOrder's job so the Alt+↑/↓
+  // switcher walks the very same list this sidebar renders.
   const {
+    favorite: favoriteSpaces,
     pinned: pinnedSpaces,
     recent: recentSpaces,
     rest: otherSpaces,
@@ -423,6 +427,14 @@ export function Sidebar({
     const pinned = togglePin(s.code);
     const title = chatTitleFor(s, contacts);
     toast.success(pinned ? `Pinned “${title}” to My Rooms` : `Unpinned “${title}”`);
+  };
+
+  const handleToggleFavorite = (s: Space) => {
+    const favorite = toggleFavorite(s.code);
+    const title = chatTitleFor(s, contacts);
+    toast.success(
+      favorite ? `Added “${title}” to Favourites` : `Removed “${title}” from Favourites`,
+    );
   };
 
   const handleToggleArchive = (s: Space) => {
@@ -445,6 +457,7 @@ export function Sidebar({
   const renderSpaceRow = (s: Space) => {
     const unread = getUnreadCount(s.id, messages, userId, chatState.readTimestamps);
     const pinned = pinnedSet.has(s.code);
+    const favorite = favoriteSet.has(s.code);
     const archived = archivedSet.has(s.code);
     const muted = isChatMuted(chatState.mutedUntil, s.code);
     const markedUnread = chatState.unreadMarked.includes(s.code);
@@ -488,6 +501,7 @@ export function Sidebar({
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center justify-between gap-1">
               <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                {favorite ? "⭐ " : ""}
                 {pinned ? "📌 " : ""}
                 {archived ? "📦 " : ""}
                 {muted ? "🔕 " : ""}
@@ -517,6 +531,22 @@ export function Sidebar({
         </button>
         {!archived && (
           <>
+            <button
+              type="button"
+              onClick={() => handleToggleFavorite(s)}
+              aria-label={
+                favorite ? `Remove ${title} from Favourites` : `Add ${title} to Favourites`
+              }
+              title={favorite ? "Remove from Favourites" : "Add to Favourites"}
+              className={
+                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                (favorite
+                  ? "text-amber-400 opacity-100 hover:bg-amber-400/10"
+                  : "text-muted-foreground hover:bg-card hover:text-foreground")
+              }
+            >
+              <Star className={"size-3.5 " + (favorite ? "fill-current" : "")} />
+            </button>
             <button
               type="button"
               onClick={() => handleTogglePin(s)}
@@ -1146,7 +1176,7 @@ export function Sidebar({
             {showArchived && archivedSpaces.map(renderSpaceRow)}
           </div>
         )}
-        {(pinnedSpaces.length > 0 || recentSpaces.length > 0) && (
+        {(favoriteSpaces.length > 0 || pinnedSpaces.length > 0 || recentSpaces.length > 0) && (
           <div className="mb-1">
             <div className="side-heading">
               <span className="side-heading-icon">
@@ -1157,7 +1187,7 @@ export function Sidebar({
                 <p>{t("side.myRoomsSub")}</p>
               </div>
             </div>
-            {[...pinnedSpaces, ...recentSpaces].map(renderSpaceRow)}
+            {[...favoriteSpaces, ...pinnedSpaces, ...recentSpaces].map(renderSpaceRow)}
           </div>
         )}
         {otherSpaces.length > 0 && (
