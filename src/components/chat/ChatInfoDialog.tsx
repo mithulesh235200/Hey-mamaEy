@@ -29,6 +29,7 @@ export function ChatInfoDialog({
   muted,
   directPartner,
   blocked,
+  about,
   onViewMedia,
   onMuteToggle,
   onExport,
@@ -50,6 +51,8 @@ export function ChatInfoDialog({
   /** The single other person in a 1:1-style room — powers Block/Unblock. */
   directPartner: { userId: string; name: string } | null;
   blocked: boolean;
+  /** The partner's synced About line — shown under the title in 1:1 rooms. */
+  about?: string | null;
   onViewMedia: () => void;
   onMuteToggle: () => void;
   onExport: () => void;
@@ -114,6 +117,11 @@ export function ChatInfoDialog({
             )}
           </span>
           <p className="text-base font-bold text-foreground">{title}</p>
+          {about && (
+            <p className="max-w-[36ch] whitespace-pre-wrap break-words text-xs text-muted-foreground">
+              {about}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => void copyCode()}

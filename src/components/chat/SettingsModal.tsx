@@ -87,6 +87,13 @@ import {
 import { fileToContactPhoto } from "@/lib/contactPhotos";
 import { removeProfilePhoto, saveProfilePhoto, useProfilePhoto } from "@/lib/profilePhotos";
 import {
+  ABOUT_MAX,
+  fetchProfileAbouts,
+  removeProfileAbout,
+  saveProfileAbout,
+  useProfileAbout,
+} from "@/lib/profileAbout";
+import {
   clearRevealPasscode,
   hasRevealPasscode,
   setRevealPasscode,
@@ -244,6 +251,11 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     );
   };
   const [editingName, setEditingName] = useState(displayName);
+  // OUR About line: edited in place, saved to the server on demand. The
+  // dirty flag keeps a fresh fetch from clobbering text being typed.
+  const [editingAbout, setEditingAbout] = useState("");
+  const [aboutDirty, setAboutDirty] = useState(false);
+  const [aboutBusy, setAboutBusy] = useState(false);
 
   // Permanent Secret Access Key State
   const [showPermanentKey, setShowPermanentKey] = useState(false);
@@ -262,6 +274,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
   // OUR profile photo — saved on the server so every friend sees it;
   // reactive, so the circle updates the moment the save lands.
   const myPhoto = useProfilePhoto(userId);
+  // OUR About line — same deal: reactive, so the field shows the saved text.
+  const myAbout = useProfileAbout(userId);
   // Reactive blocklist backing the "Blocked people" card (Identity & Code).
   const { blockedUsers } = useChatState();
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -678,6 +692,18 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     setLinkPreviewPref(linkPreviews);
   }, [linkPreviews]);
 
+  useEffect(() => {
+    if (!open || !userId) return;
+    // Re-ask for OUR line each time settings opens — the newest text, even
+    // if it was changed on another linked device.
+    void fetchProfileAbouts([userId], { fresh: true });
+  }, [open, userId]);
+
+  useEffect(() => {
+    // Seed the field from the saved line until the user starts typing.
+    if (!aboutDirty) setEditingAbout(myAbout ?? "");
+  }, [myAbout, aboutDirty]);
+
   if (!open) return null;
 
   const handleSaveName = () => {
@@ -687,6 +713,43 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     }
     setDisplayName(editingName.trim());
     toast.success("Display name updated!");
+  };
+
+  const handleSaveAbout = async () => {
+    setAboutBusy(true);
+    try {
+      const ok = await saveProfileAbout(userId, editingAbout);
+      if (ok) {
+        setAboutDirty(false);
+        toast.success("About updated", {
+          description: "Friends see it the next time they open the app.",
+        });
+      } else {
+        toast.error("Couldn't save your About", {
+          description: "Check your connection and try again.",
+        });
+      }
+    } finally {
+      setAboutBusy(false);
+    }
+  };
+
+  const handleRemoveAbout = async () => {
+    setAboutBusy(true);
+    try {
+      const ok = await removeProfileAbout(userId);
+      if (ok) {
+        setEditingAbout("");
+        setAboutDirty(false);
+        toast.success("About cleared");
+      } else {
+        toast.error("Couldn't clear your About", {
+          description: "Check your connection and try again.",
+        });
+      }
+    } finally {
+      setAboutBusy(false);
+    }
   };
 
   // Pick → resize to the standard 256px circle → store server-side.
@@ -1515,6 +1578,49 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                       {t("set.save")}
                     </button>
                   </div>
+                </div>
+
+                {/* ABOUT — a short line friends see on this chat's info
+                    screen (WhatsApp-style), synced server-side like the
+                    photo above. */}
+                <div>
+                  <h3 className="text-sm font-bold text-foreground mb-1">{t("set.aboutTitle")}</h3>
+                  <p className="text-xs text-muted-foreground mb-3">{t("set.aboutSub")}</p>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={editingAbout}
+                      maxLength={ABOUT_MAX}
+                      onChange={(e) => {
+                        setEditingAbout(e.target.value);
+                        setAboutDirty(true);
+                      }}
+                      placeholder={t("set.aboutPh")}
+                      className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                    <button
+                      onClick={() => void handleSaveAbout()}
+                      disabled={aboutBusy}
+                      className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+                    >
+                      {t("set.save")}
+                    </button>
+                    {myAbout && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveAbout()}
+                        disabled={aboutBusy}
+                        aria-label="Clear About"
+                        className="rounded-xl border border-border px-4 py-2 text-xs font-bold text-destructive transition-colors hover:bg-secondary disabled:opacity-50"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[0.625rem] text-muted-foreground">
+                    {editingAbout.trim().length}/{ABOUT_MAX}
+                  </p>
                 </div>
 
                 {/* PRIVACY — read receipts */}

@@ -11,6 +11,7 @@ import { clearMentionOnly, forgetMentionOnly } from "./mentionOnly";
 import { clearScheduled } from "./scheduled";
 import { clearContactPhotos } from "./contactPhotos";
 import { clearProfilePhotos } from "./profilePhotos";
+import { clearProfileAbouts } from "./profileAbout";
 import { clearBroadcastLog } from "./broadcastLists";
 import { clearSelfSpace } from "./selfSpace";
 import { clearLiveShares } from "./liveLocation";
@@ -3798,6 +3799,9 @@ function wipeStoredIdentity() {
     // fresh identity must start with no picture (server copy: gone with
     // the old code, nobody references it any more).
     clearProfilePhotos();
+    // Same for the About line: it is published under the old identity's
+    // code, which a fresh identity never references again.
+    clearProfileAbouts();
     // Broadcast history quotes real message text — it dies too.
     clearBroadcastLog();
     // The Note to self pointer names a space of THIS identity — a fresh

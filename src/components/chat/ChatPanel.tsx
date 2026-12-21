@@ -255,6 +255,7 @@ import { DrawGuessModal } from "./DrawGuessModal";
 import { ShareContactModal } from "./ShareContactModal";
 import { useContactPhotos } from "@/lib/contactPhotos";
 import { fetchProfilePhotos, useProfilePhotos } from "@/lib/profilePhotos";
+import { fetchProfileAbouts, useProfileAbouts } from "@/lib/profileAbout";
 import { fetchLastSeen, lastSeenLabel, touchLastSeen } from "@/lib/lastSeen";
 
 const InAppCall = lazy(() =>
@@ -417,6 +418,9 @@ export function ChatPanel({
   // THEIR synced profile photo wins over the local one — every avatar on
   // screen re-renders the moment a photo arrives.
   const profilePhotos = useProfilePhotos();
+  // THEIR synced About line, shown on the chat info screen — same store,
+  // same re-render the moment a new line arrives.
+  const profileAbouts = useProfileAbouts();
   // True for a linked 1:1 room — @everyone is a group-only concept.
   const isDirectRoom = !!space && contacts.some((c) => c.spaceCode === space.code);
   // Each time this chat opens, re-ask for the friend's synced photo — their
@@ -425,7 +429,10 @@ export function ChatPanel({
   useEffect(() => {
     if (!openSpaceCode) return;
     const friend = contacts.find((c) => c.spaceCode === openSpaceCode);
-    if (friend) void fetchProfilePhotos([friend.id], { fresh: true });
+    if (friend) {
+      void fetchProfilePhotos([friend.id], { fresh: true });
+      void fetchProfileAbouts([friend.id], { fresh: true });
+    }
   }, [openSpaceCode, contacts]);
   // WhatsApp-style title: OUR saved nickname for this chat's person — each
   // side shows its own name for the other; legacy "Chat with X" rooms
@@ -7137,6 +7144,7 @@ export function ChatPanel({
         muted={spaceMuted}
         directPartner={directPartner}
         blocked={partnerBlocked}
+        about={directPartner ? (profileAbouts[directPartner.userId] ?? null) : null}
         onViewMedia={() => {
           setShowChatInfo(false);
           setShowGalleryModal(true);

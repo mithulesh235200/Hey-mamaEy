@@ -285,6 +285,9 @@ const EN: Dict = {
   "set.nameTitle": "Your Anonymous Display Name",
   "set.nameSub": "Visible to other users inside shared Spaces.",
   "set.namePh": "Enter display name...",
+  "set.aboutTitle": "Your About",
+  "set.aboutSub": "A short line your friends see on your chat info screen.",
+  "set.aboutPh": "Available, busy, or a quick hello...",
 
   // account tab — privacy toggles
   "set.readReceipts": "Send read receipts",
@@ -856,6 +859,9 @@ const HI: Dict = {
   "set.nameTitle": "आपका गुमनाम डिस्प्ले नाम",
   "set.nameSub": "साझा स्पेस के अंदर अन्य उपयोगकर्ताओं को दिखाई देता है।",
   "set.namePh": "डिस्प्ले नाम डालें...",
+  "set.aboutTitle": "आपका अबाउट",
+  "set.aboutSub": "आपके दोस्त इसे आपकी चैट जानकारी स्क्रीन पर देखते हैं।",
+  "set.aboutPh": "उपलब्ध हूँ, व्यस्त हूँ, या एक छोटा नमस्ते...",
 
   // account tab — privacy toggles
   "set.readReceipts": "रीड रसीद भेजें",
@@ -1434,6 +1440,9 @@ const TA: Dict = {
   "set.nameTitle": "உங்கள் கும்பல் காட்டும் பெயர்",
   "set.nameSub": "பகிரப்பட்ட ஸ்பேஸ்களில் மற்ற பயனர்களுக்குத் தெரியும்.",
   "set.namePh": "காட்டும் பெயரை உள்ளிடு...",
+  "set.aboutTitle": "உங்கள் பற்றி",
+  "set.aboutSub": "உங்கள் நண்பர்கள் இதை உங்கள் சேட் தகவல் திரையில் பார்ப்பார்கள்.",
+  "set.aboutPh": "கிடைக்கிறது, பிசியாக இருக்கிறேன், அல்லது ஒரு சிறிய ஹலோ...",
 
   // account tab — privacy toggles
   "set.readReceipts": "படித்த ரசீதுகளை அனுப்பு",

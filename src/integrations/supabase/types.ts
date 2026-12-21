@@ -569,6 +569,17 @@ export type Database = {
           user_id: string;
         }[];
       };
+      get_user_profile_abouts: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          about: string;
+          user_id: string;
+        }[];
+      };
+      set_user_profile_about: {
+        Args: { p_about: string | null; p_user_id: string };
+        Returns: boolean;
+      };
       set_user_profile_photo: {
         Args: { p_photo: string | null; p_user_id: string };
         Returns: boolean;
