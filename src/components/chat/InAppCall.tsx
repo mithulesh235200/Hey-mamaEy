@@ -6,8 +6,11 @@ import {
   MonitorOff,
   Phone,
   PhoneOff,
+  SwitchCamera,
   Video,
   VideoOff,
+  Volume1,
+  Volume2,
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -131,6 +134,14 @@ export function InAppCall({
   // True while the peer connection dropped and we are waiting for it to
   // come back — the UI shows "Reconnecting…" instead of a dead "Connected".
   const [reconnecting, setReconnecting] = useState(false);
+  // Which camera faces the user ("user" = front, "environment" = back).
+  const [facing, setFacing] = useState<"user" | "environment">("user");
+  // Speaker (loud) vs earpiece routing — only offered when the device
+  // actually exposes an earpiece output (phones); hidden on desktops.
+  const [speakerOn, setSpeakerOn] = useState(true);
+  const [hasEarpiece, setHasEarpiece] = useState(false);
+  const earpieceSinkRef = useRef<string | null>(null);
+  const defaultSinkRef = useRef<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [sharingScreen, setSharingScreen] = useState(false);
@@ -539,6 +550,7 @@ export function InAppCall({
     if (callId) {
       await send("call-end", { callId, from: userId });
     }
+    setError(""); // a mid-call error (e.g. flip failed) must not linger as a toast
     reportCallEnd();
     closePeer();
     onClose();
@@ -719,6 +731,13 @@ export function InAppCall({
     return () => setCallActive(false);
   }, [active, incoming]);
 
+  // While a call is up, look for an earpiece output (phones) so the
+  // speaker/earpiece button can be offered. Desktops never get the button.
+  useEffect(() => {
+    if (!active) return;
+    void setupSinks();
+  }, [active]);
+
   // Keep the report ref in step with the latest render (no deps → every
   // render, flushed before any browser event can reach reportCallEnd).
   useEffect(() => {
@@ -754,6 +773,80 @@ export function InAppCall({
     if (!track) return;
     track.enabled = !track.enabled;
     setCameraOff(!track.enabled);
+  };
+
+  // WhatsApp-style flip: swap front/back camera mid-call. The new track
+  // replaces ours on the WebRTC sender, so the other side sees the switch
+  // instantly — no renegotiation needed. Keeps the current on/off state.
+  const flipCamera = async () => {
+    const peer = peerRef.current;
+    const stream = localStreamRef.current;
+    if (!peer || !stream || sharingScreen) return;
+    const next = facing === "user" ? "environment" : "user";
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: next,
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+        },
+      });
+      const newTrack = newStream.getVideoTracks()[0];
+      if (!newTrack) return;
+      const oldTrack = stream.getVideoTracks()[0];
+      newTrack.enabled = oldTrack ? oldTrack.enabled : true;
+      if (oldTrack) {
+        stream.removeTrack(oldTrack);
+        oldTrack.stop();
+      }
+      stream.addTrack(newTrack);
+      const videoSender = peer.getSenders().find((s) => s.track?.kind === "video");
+      if (videoSender) {
+        await videoSender.replaceTrack(newTrack);
+      }
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
+      }
+      setFacing(next);
+    } catch {
+      setError("Could not switch camera — no other camera is available.");
+    }
+  };
+
+  // Phone only: find this device's earpiece output so the speaker button
+  // can jump the call audio between loud speaker and the earpiece.
+  const setupSinks = async () => {
+    const audio = remoteAudioRef.current as
+      (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (!audio || typeof audio.setSinkId !== "function") return;
+    try {
+      const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (d) => d.kind === "audiooutput",
+      );
+      const earpiece = outputs.find((d) => /earpiece|receiver/i.test(d.label));
+      if (!earpiece) return;
+      earpieceSinkRef.current = earpiece.deviceId;
+      defaultSinkRef.current = outputs.find((d) => d.deviceId === "default")?.deviceId ?? "";
+      setHasEarpiece(true);
+    } catch {
+      /* device list unavailable — button stays hidden */
+    }
+  };
+
+  // Toggle call audio between the loud speaker and the earpiece.
+  const toggleSpeaker = async () => {
+    const audio = remoteAudioRef.current as
+      (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (!audio || typeof audio.setSinkId !== "function") return;
+    const target = speakerOn ? earpieceSinkRef.current : defaultSinkRef.current;
+    if (!target) return;
+    try {
+      await audio.setSinkId(target);
+      setSpeakerOn(!speakerOn);
+    } catch {
+      /* routing refused — keep current sink */
+    }
   };
 
   const toggleScreenShare = async () => {
@@ -941,6 +1034,14 @@ export function InAppCall({
                 </button>
                 <button
                   type="button"
+                  onClick={() => void flipCamera()}
+                  aria-label="Switch camera"
+                  className="flex size-12 items-center justify-center rounded-full bg-card hover:text-primary transition-colors border border-border text-foreground"
+                >
+                  <SwitchCamera className="size-5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => void toggleScreenShare()}
                   aria-label={sharingScreen ? "Stop screen share" : "Share screen"}
                   className={
@@ -957,6 +1058,22 @@ export function InAppCall({
                   )}
                 </button>
               </>
+            )}
+
+            {hasEarpiece && (
+              <button
+                type="button"
+                onClick={() => void toggleSpeaker()}
+                aria-label={speakerOn ? "Switch to earpiece" : "Switch to speaker"}
+                className={
+                  "flex size-12 items-center justify-center rounded-full bg-card hover:text-primary transition-colors border border-border " +
+                  (speakerOn
+                    ? "text-foreground"
+                    : "text-primary ring-2 ring-primary border-primary")
+                }
+              >
+                {speakerOn ? <Volume2 className="size-5" /> : <Volume1 className="size-5" />}
+              </button>
             )}
 
             <button
