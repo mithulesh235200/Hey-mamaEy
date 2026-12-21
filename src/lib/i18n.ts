@@ -573,6 +573,8 @@ const EN: Dict = {
   "search.chats": "Chats",
   "search.messages": "Messages",
   "search.chatFallback": "Chat",
+  "search.byDay": "Search by date",
+  "search.clearDay": "Clear day",
 
   // ---- Message context menu ----
   "msg.moreOptions": "More options (Copy, Star, Pin, Delete)",
@@ -1147,6 +1149,8 @@ const HI: Dict = {
   "search.chats": "चैट",
   "search.messages": "संदेश",
   "search.chatFallback": "चैट",
+  "search.byDay": "तारीख से खोजें",
+  "search.clearDay": "तारीख हटाएँ",
 
   // ---- Message context menu ----
   "msg.moreOptions": "और विकल्प (कॉपी, स्टार, पिन, हटाएँ)",
@@ -1735,6 +1739,8 @@ const TA: Dict = {
   "search.chats": "சாட்கள்",
   "search.messages": "செய்திகள்",
   "search.chatFallback": "சாட்",
+  "search.byDay": "தேதியால் தேடு",
+  "search.clearDay": "தேதியை நீக்கு",
 
   // ---- Message context menu ----
   "msg.moreOptions": "மேலும் விருப்பங்கள் (நகல், நட்சத்திரம், பின், நீக்கு)",

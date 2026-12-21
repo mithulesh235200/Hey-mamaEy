@@ -75,6 +75,7 @@ import {
   Bell,
   BellOff,
   BellRing,
+  CalendarDays,
   EyeOff,
   WifiOff,
   Upload,
@@ -441,6 +442,10 @@ export function ChatPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [searchFilter, setSearchFilter] = useState<SearchFilterId>("all");
+  // "Search by date" (WhatsApp-style): a picked calendar day narrows the
+  // in-chat search to messages sent that day — with or without a query.
+  const [searchDay, setSearchDay] = useState<number | null>(null);
+  const [showDayPicker, setShowDayPicker] = useState(false);
   // @mention picker: null = closed, otherwise the text typed after "@".
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -484,6 +489,9 @@ export function ChatPanel({
     }
     setSearchQuery("");
     setSearchFilter("all");
+    // A picked day could hide the jump target — drop it too.
+    setSearchDay(null);
+    setShowDayPicker(false);
     if (jumpPagesRef.current.id !== jumpMessageId) {
       jumpPagesRef.current = { id: jumpMessageId, pages: 0 };
     }
@@ -1855,9 +1863,11 @@ export function ChatPanel({
     });
     clearSelection();
     // The search box may be holding server hits fetched before the wipe —
-    // clear it too (its effect drops remoteHits), so no stale result
-    // lingers behind the now-empty conversation.
+    // clear it and the picked day too (its effect drops remoteHits), so no
+    // stale result lingers behind the now-empty conversation.
     setSearchQuery("");
+    setSearchDay(null);
+    setShowDayPicker(false);
     toast.success(
       `Cleared ${count} message${count === 1 ? "" : "s"} for you only — others can still see them`,
       {
@@ -2084,6 +2094,8 @@ export function ChatPanel({
     setActiveThreadMessage(null);
     setSearchQuery("");
     setSearchFilter("all");
+    setSearchDay(null);
+    setShowDayPicker(false);
     setShowSearch(false);
     setMentionQuery(null);
     setQrQuery(null);
@@ -2517,24 +2529,41 @@ export function ChatPanel({
   // re-render) don't refilter the whole array on every character. Declared
   // before the early return below so the hook order stays unconditional.
   const filteredMessages = useMemo(() => {
+    // "Search by date": with a day picked, the candidate pool becomes that
+    // day's messages — local midnight to the next midnight — so an empty
+    // query still lists the whole day, and server hits merged below are
+    // narrowed to the same window.
+    let pool = messages;
+    let dayFrom = 0;
+    let dayTo = 0;
+    if (searchDay !== null) {
+      const dayStart = new Date(searchDay);
+      dayStart.setHours(0, 0, 0, 0);
+      dayFrom = dayStart.getTime();
+      dayTo = dayFrom + 86_400_000;
+      pool = pool.filter((m) => m.createdAt >= dayFrom && m.createdAt < dayTo);
+    }
     // Gap F: merge in older matches the server found (they aren't in
     // `messages`), deduped by id, so the in-chat search sees full history.
-    let pool = messages;
     if (searchQuery.trim() && remoteHits.length > 0) {
-      const known = new Set(messages.map((m) => m.id));
+      const known = new Set(pool.map((m) => m.id));
       // Remote hits were never in `messages`, so the store's hidden/cleared
       // pass (which runs in the app shell) never saw them — re-apply it
       // here, or a "Delete for me" or "Clear chat" would leave stale hits
       // on screen for as long as the query stays set.
       const extra = filterRetained(
         withoutHidden(
-          remoteHits.filter((m) => !known.has(m.id)),
+          remoteHits.filter(
+            (m) =>
+              !known.has(m.id) &&
+              (dayFrom === 0 || (m.createdAt >= dayFrom && m.createdAt < dayTo)),
+          ),
           hiddenMessageIds,
           clearedChats,
         ),
       );
       if (extra.length > 0) {
-        pool = [...messages, ...extra].sort((a, b) => a.createdAt - b.createdAt);
+        pool = [...pool, ...extra].sort((a, b) => a.createdAt - b.createdAt);
       }
     }
     return pool.filter((m) => {
@@ -2556,6 +2585,7 @@ export function ChatPanel({
     messages,
     searchQuery,
     searchFilter,
+    searchDay,
     remoteHits,
     hiddenMessageIds,
     clearedChats,
@@ -4448,8 +4478,13 @@ export function ChatPanel({
           <button
             type="button"
             onClick={() => {
-              // Closing the bar also drops any active type filter.
-              if (showSearch) setSearchFilter("all");
+              // Closing the bar also drops any active type filter and the
+              // picked day — the next search starts clean.
+              if (showSearch) {
+                setSearchFilter("all");
+                setSearchDay(null);
+                setShowDayPicker(false);
+              }
               setShowSearch((v) => !v);
             }}
             title="Search messages"
@@ -4733,6 +4768,64 @@ export function ChatPanel({
                 {t("common.clear")}
               </button>
             )}
+            {/* Search by date (WhatsApp-style): pick a calendar day and the
+                results become that day's messages, query or no query. */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowDayPicker((v) => !v)}
+                aria-expanded={showDayPicker}
+                aria-label={
+                  searchDay !== null
+                    ? `Day: ${new Date(searchDay).toDateString()} — change day`
+                    : "Search by date"
+                }
+                title="Search by date"
+                className={`flex h-6 items-center rounded-lg px-1.5 transition-colors ${
+                  searchDay !== null
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <CalendarDays className="size-3.5" />
+              </button>
+              {showDayPicker && (
+                <div className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-border bg-card p-2.5 shadow-2xl">
+                  <p className="mb-1.5 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+                    {t("search.byDay")}
+                  </p>
+                  <input
+                    type="date"
+                    value={
+                      searchDay !== null ? new Date(searchDay).toLocaleDateString("en-CA") : ""
+                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      const parts = value.split("-").map(Number);
+                      const y = parts[0];
+                      const m = parts[1];
+                      const d = parts[2];
+                      if (!y || !m || !d) return;
+                      setSearchDay(new Date(y, m - 1, d).getTime());
+                      setShowDayPicker(false);
+                    }}
+                    className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                  {searchDay !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchDay(null);
+                        setShowDayPicker(false);
+                      }}
+                      className="mt-1.5 w-full rounded-lg bg-secondary px-2 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/80"
+                    >
+                      {t("search.clearDay")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
         {showSearch && (
@@ -5456,7 +5549,7 @@ export function ChatPanel({
         )}
         {filteredMessages.length === 0 && (
           <p className="py-10 text-center text-xs text-muted-foreground">
-            {searchQuery || searchFilter !== "all"
+            {searchQuery || searchFilter !== "all" || searchDay !== null
               ? "No messages matching your search."
               : syncError
                 ? "Couldn't reach the server — your messages will appear as soon as the connection is back."
