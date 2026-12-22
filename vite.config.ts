@@ -20,6 +20,15 @@ export default defineConfig(() => ({
             // one index-*.js). Long-lived chunks also cache independently.
             manualChunks(id: string) {
               if (!id.includes("node_modules")) return undefined;
+              // The on-device speech stack (voice-note transcription) is
+              // dynamic-imported and must load ONLY on the first "Show
+              // text" tap — never fold it into an eager vendor chunk.
+              if (
+                id.includes("node_modules/@huggingface/") ||
+                id.includes("node_modules/onnxruntime-")
+              ) {
+                return undefined;
+              }
               if (
                 id.includes("node_modules/react-dom") ||
                 id.includes("node_modules/react/") ||

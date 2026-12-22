@@ -20,6 +20,7 @@ import {
   Forward,
   Globe,
   Info,
+  Languages,
   Image as ImageIcon,
   MoreVertical,
   Pencil,
@@ -65,6 +66,7 @@ import { useContactPhotos } from "@/lib/contactPhotos";
 import { useProfilePhotos } from "@/lib/profilePhotos";
 import { saveAttachmentToDevice } from "@/lib/attachments";
 import { getAutoDownloadMode, onNetworkChange, shouldHoldMedia } from "@/lib/dataSaver";
+import { getCachedTranscript, transcribeVoiceNote } from "@/lib/transcribe";
 import { addReminder, cancelReminder, useReminders } from "@/lib/reminders";
 import {
   LANGUAGES,
@@ -845,6 +847,40 @@ export function MessageBubble({
       offNetwork();
     };
   }, []);
+  // On-device transcription ("Show text" under a voice note): free, the
+  // audio never leaves the device, and each transcript is cached per
+  // message so a note is never processed twice.
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [transcribePhase, setTranscribePhase] = useState<"idle" | "working" | "failed" | "empty">(
+    "idle",
+  );
+  const toggleTranscript = (audioUrl: string | undefined) => {
+    if (showTranscript) {
+      setShowTranscript(false);
+      return;
+    }
+    setShowTranscript(true);
+    const cached = getCachedTranscript(message.id);
+    if (cached) {
+      setTranscript(cached);
+      setTranscribePhase("idle");
+      return;
+    }
+    if (!audioUrl) return;
+    setTranscript(null);
+    setTranscribePhase("working");
+    void transcribeVoiceNote(message.id, audioUrl)
+      .then((text) => {
+        if (text) {
+          setTranscript(text);
+          setTranscribePhase("idle");
+        } else {
+          setTranscribePhase("empty");
+        }
+      })
+      .catch(() => setTranscribePhase("failed"));
+  };
   const actionsRef = useRef<HTMLDivElement>(null);
   // The reaction-chip popover lives OUTSIDE the action bar, so the
   // outside-click guard below needs to know about its subtree too.
@@ -1993,6 +2029,39 @@ export function MessageBubble({
           {message.kind === "audio" && message.dataUrl && (
             <div className="space-y-1">
               <AudioMessage dataUrl={message.dataUrl} mine={mine} />
+              {/* On-device transcript: tap to read the note as text. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleTranscript(message.dataUrl)}
+                  className={`flex items-center gap-1 text-[0.6875rem] font-semibold hover:underline ${
+                    mine ? "text-primary-foreground underline-offset-2" : "text-primary"
+                  }`}
+                >
+                  <Languages className="size-3" />
+                  {showTranscript ? t("voice.hideText") : t("voice.showText")}
+                </button>
+                {showTranscript && transcribePhase === "working" && (
+                  <span className="text-[0.6875rem] font-medium text-muted-foreground">
+                    {t("voice.transcribing")}
+                  </span>
+                )}
+                {showTranscript && transcribePhase === "failed" && (
+                  <span className="text-[0.6875rem] font-medium text-destructive">
+                    {t("voice.fail")}
+                  </span>
+                )}
+                {showTranscript && transcribePhase === "empty" && (
+                  <span className="text-[0.6875rem] font-medium text-muted-foreground">
+                    {t("voice.noSpeech")}
+                  </span>
+                )}
+              </div>
+              {showTranscript && transcript && (
+                <p className="whitespace-pre-wrap rounded-lg border border-border bg-background/50 p-2 text-[0.75rem] leading-relaxed text-foreground">
+                  {transcript}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => void saveFile()}
