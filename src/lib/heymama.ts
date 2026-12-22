@@ -1268,6 +1268,7 @@ type MessageRow = {
   mime_type: string | null;
   forwarded: boolean;
   read_at?: string | null;
+  edited_at?: string | null;
   sig?: string | null;
   reply_to?: string | null;
   thread_parent_id?: string | null;
@@ -1383,6 +1384,7 @@ const toMessage = (r: MessageRow): Message => {
     ...(r.mime_type !== null && { mimeType: r.mime_type }),
     forwarded: r.forwarded,
     ...(r.read_at != null && { isRead: true, readAt: new Date(r.read_at).getTime() }),
+    ...(r.edited_at != null && { editedAt: new Date(r.edited_at).getTime() }),
     ...(latitude !== undefined && { latitude }),
     ...(longitude !== undefined && { longitude }),
     ...(locationName !== undefined && { locationName }),
@@ -2312,11 +2314,11 @@ export function hydrate() {
     }, POLL_MS);
   }
 
-  // WEBSOCKET PUSH: an INSERT into `messages` (already in the realtime
-  // publication) wakes the sync immediately instead of waiting for the next
-  // 10 s poll. The poll stays as the safety net — realtime can silently
-  // drop. Note RLS on messages is wide open (every client sees every
-  // insert), so we only wake for rooms THIS identity is actually in.
+  // WEBSOCKET PUSH: an INSERT or UPDATE into `messages` (already in the
+  // realtime publication) wakes the sync immediately instead of waiting
+  // for the next 10 s poll. The poll stays as the safety net — realtime
+  // can silently drop. Note RLS on messages is wide open (every client
+  // sees every change), so we only wake for rooms THIS identity is in.
   if (!dbPushAttached) {
     dbPushAttached = true;
     try {
@@ -2339,17 +2341,27 @@ export function hydrate() {
           void flushOutbox(); // an arriving message proves the network is up
         }, 1000);
       };
+      // UPDATEs reach us too: an edit rewrites the row, and without this
+      // the other side only saw it on the next 10 s poll. UPDATE also
+      // fires for read/delivery stamps, but those marks are idempotent —
+      // each event costs at most one (debounced) refresh pass.
+      const onRowChange = (payload: { new: unknown }) => {
+        const rec = payload.new as { space_id?: unknown } | null;
+        const sid = rec && typeof rec === "object" ? rec.space_id : undefined;
+        if (typeof sid !== "string") return;
+        if (!state.spaces.some((s) => s.id === sid)) return;
+        wake(sid);
+      };
       channel
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "messages" },
-          (payload) => {
-            const rec = payload.new as { space_id?: unknown } | null;
-            const sid = rec && typeof rec === "object" ? rec.space_id : undefined;
-            if (typeof sid !== "string") return;
-            if (!state.spaces.some((s) => s.id === sid)) return;
-            wake(sid);
-          },
+          onRowChange,
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "messages" },
+          onRowChange,
         )
         .subscribe();
     } catch {

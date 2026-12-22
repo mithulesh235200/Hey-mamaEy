@@ -2204,7 +2204,11 @@ export function MessageBubble({
                 <CheckCheck className="size-3 text-emerald-400" />
               </span>
             )}
-            {message.editedAt && <span className="italic opacity-80">(edited)</span>}
+            {/* Only plain text shows the mark — poll/game/location edits
+                rewrite their own payloads and aren't "edited text". */}
+            {message.editedAt && message.kind === "text" && !poll && !game && !watch && !dng && (
+              <span className="italic opacity-80">{t("msg.edited")}</span>
+            )}
             {message.queued && (
               <span
                 title="Saved offline — will send when you reconnect"

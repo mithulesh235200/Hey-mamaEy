@@ -629,6 +629,7 @@ const EN: Dict = {
   "msg.report": "Report",
   "msg.deleteForMe": "Delete for me",
   "msg.edit": "Edit",
+  "msg.edited": "(edited)",
   "msg.deleteEveryone": "Delete for everyone",
 };
 
@@ -1222,6 +1223,7 @@ const HI: Dict = {
   "msg.report": "रिपोर्ट करें",
   "msg.deleteForMe": "मेरे लिए हटाएँ",
   "msg.edit": "संपादित करें",
+  "msg.edited": "(संपादित)",
   "msg.deleteEveryone": "सभी के लिए हटाएँ",
 };
 
@@ -1829,6 +1831,7 @@ const TA: Dict = {
   "msg.report": "புகார்",
   "msg.deleteForMe": "எனக்காக நீக்கு",
   "msg.edit": "திருத்து",
+  "msg.edited": "(திருத்தியது)",
   "msg.deleteEveryone": "அனைவருக்கும் நீக்கு",
 };
 
