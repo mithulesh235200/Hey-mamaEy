@@ -71,7 +71,9 @@ export function GlobalCallRing({
       });
       channel
         .on("broadcast", { event: "call-offer" }, ({ payload }: { payload: CallSignal }) => {
-          if (!payload.offer || payload.from === userId) return;
+          // Invites carry no SDP; SDP offers are targeted pair traffic (to:)
+          // inside an ongoing call and must never ring this overlay.
+          if (payload.offer || payload.from === userId) return;
           if (space.id === activeSpaceIdRef.current) return; // the open chat rings itself
           if (isCallActive()) return; // already calling / ringing elsewhere
           if (incomingRef.current) return; // one ring at a time
@@ -87,7 +89,11 @@ export function GlobalCallRing({
         })
         .on("broadcast", { event: "call-end" }, ({ payload }: { payload: CallSignal }) => {
           if (payload.from === userId) return;
+          if (payload.to && payload.to !== userId) return;
           if (incomingRef.current?.signal.callId !== payload.callId) return;
+          // Only the person who INVITED us ending the call stops our ring —
+          // in a group call, another invitee's hang-up must keep it ringing.
+          if (payload.from !== incomingRef.current?.signal.from) return;
           dismiss(payload.callId);
         })
         .subscribe();
@@ -146,11 +152,12 @@ export function GlobalCallRing({
     if (!incoming) return;
     const { spaceId, signal } = incoming;
     dismiss(signal.callId);
-    // Tell the caller nobody wants the call — they hang up and write the
-    // missed-call row, exactly like declining from inside the chat.
+    // Tell the room we're not joining: the caller gives up (and writes the
+    // missed-call row) if nobody else answers, while any other invitee in a
+    // group call keeps ringing — exactly like declining from inside the chat.
     void channelsRef.current.get(spaceId)?.send({
       type: "broadcast",
-      event: "call-end",
+      event: "call-decline",
       payload: { callId: signal.callId, from: userId },
     });
   };

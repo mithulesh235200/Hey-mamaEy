@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useChatState } from "@/lib/heymama";
 import { isCallActive, setCallActive, takePendingCallAccept } from "@/lib/callAccept";
 import { closeCallNotification, showCallNotification } from "@/lib/callNotify";
 import { startRingtone } from "@/lib/ringtone";
@@ -47,7 +48,28 @@ type CallSignal = {
   offer?: RTCSessionDescriptionInit | undefined;
   answer?: RTCSessionDescriptionInit | undefined;
   candidate?: RTCIceCandidateInit | undefined;
+  /** Display name of the sender — labels the participant tiles. */
+  name?: string | undefined;
 };
+
+// One mesh link per remote participant: a group call is a full mesh, so
+// every pair of members holds its own RTCPeerConnection and its own
+// signaling addressed with `to`.
+type PeerEntry = {
+  pc: RTCPeerConnection;
+  name?: string | undefined;
+  /** This side sent the pair's first offer — it drives ICE-restart re-offers. */
+  initiator: boolean;
+  /** An offer for this pair is in flight (guards duplicate sends). */
+  offering: boolean;
+  reoffering: boolean;
+  reconnectTimer: ReturnType<typeof setInterval> | null;
+  /** The pair connected at least once (distinguishes first connect from a drop). */
+  everConnected: boolean;
+  remoteStream: MediaStream | null;
+};
+
+type RoutableAudio = HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
 
 // TURN is required when carrier-grade NAT or firewalls prevent a direct peer connection.
 const ICE_SERVERS: RTCConfiguration = {
@@ -105,20 +127,26 @@ export function InAppCall({
   /** Caller side only, once per call: parent drops a call row in the chat. */
   onCallEnded?: (info: { mode: CallMode; seconds: number }) => void;
 }) {
+  const { displayName } = useChatState();
+  // Read in channel handlers without re-subscribing on a rename.
+  const displayNameRef = useRef(displayName);
+  displayNameRef.current = displayName;
+
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const channelSubscribedRef = useRef(false);
-  const peerRef = useRef<RTCPeerConnection | null>(null);
+  // Full-mesh links: one RTCPeerConnection per remote participant.
+  const peersRef = useRef(new Map<string, PeerEntry>());
   const localStreamRef = useRef<MediaStream | null>(null);
-  const remoteStreamRef = useRef<MediaStream | null>(null);
-  const iceCandidatesQueueRef = useRef<RTCIceCandidateInit[]>([]);
-  const earlyIceCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  // Held ICE candidates, keyed `${callId}|${peerId}` until that pair exists.
+  const iceQueuesRef = useRef(new Map<string, RTCIceCandidateInit[]>());
   const callIdRef = useRef<string | null>(null);
-  const peerUserIdRef = useRef<string | null>(null);
+  // Who started the call we're ringing for / in (stopping our ring on their end).
+  const callerIdRef = useRef<string | null>(null);
   const pendingOfferRef = useRef<CallSignal | null>(null);
   const offerRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const reconnectTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // Guards a single in-flight ICE-restart offer while reconnecting.
-  const reofferingRef = useRef(false);
+  const joinRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const declineGraceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Answer re-send timers (acceptCall) — tracked so clearTimers() releases them.
   const resendTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -126,8 +154,8 @@ export function InAppCall({
   // user switch) so in-flight setup can detect it and release the camera.
   const callSessionRef = useRef(0);
   const unmountedRef = useRef(false);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  // One hidden <audio> per peer (video tiles are muted — a single audio path).
+  const audioElsRef = useRef(new Map<string, HTMLAudioElement>());
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
 
@@ -155,6 +183,9 @@ export function InAppCall({
   // this callId silently when the retransmitted offer arrives here — the
   // user already answered once, no second Decline/Answer card.
   const [autoAccept, setAutoAccept] = useState<string | null>(null);
+  // Bumped by syncTiles() whenever peersRef changes so the participant grid
+  // re-renders (peer/stream data itself lives in the ref — not React state).
+  const [peerVersion, setPeerVersion] = useState(0);
 
   const activeRef = useRef(false);
   const incomingRef = useRef<CallSignal | null>(null);
@@ -172,17 +203,21 @@ export function InAppCall({
       clearInterval(offerRetryTimerRef.current);
       offerRetryTimerRef.current = null;
     }
-    if (reconnectTimerRef.current) {
-      clearInterval(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+    if (joinRetryTimerRef.current) {
+      clearInterval(joinRetryTimerRef.current);
+      joinRetryTimerRef.current = null;
     }
-    reofferingRef.current = false;
+    if (declineGraceRef.current) {
+      clearTimeout(declineGraceRef.current);
+      declineGraceRef.current = null;
+    }
     if (connectionTimeoutRef.current) {
       clearTimeout(connectionTimeoutRef.current);
       connectionTimeoutRef.current = null;
     }
     for (const timer of resendTimersRef.current) clearTimeout(timer);
     resendTimersRef.current = [];
+    for (const entry of peersRef.current.values()) stopPeerReconnect(entry);
   };
 
   const send = async (event: string, payload: CallSignal) => {
@@ -200,23 +235,32 @@ export function InAppCall({
       screenTrackRef.current.stop();
       screenTrackRef.current = null;
     }
-    peerRef.current?.close();
-    peerRef.current = null;
+    screenStreamRef.current = null;
+    for (const entry of peersRef.current.values()) {
+      // Null the handler first so pc.close()'s "closed" event can't re-enter
+      // removePeer while we're already tearing the map down.
+      entry.pc.onconnectionstatechange = null;
+      try {
+        entry.pc.close();
+      } catch {
+        /* already closed */
+      }
+    }
+    peersRef.current.clear();
+    audioElsRef.current.clear();
+    iceQueuesRef.current.clear();
+    syncTiles();
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
     }
-    remoteStreamRef.current = null;
-    iceCandidatesQueueRef.current = [];
-    earlyIceCandidatesRef.current.clear();
 
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
-    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
-    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
 
     activeRef.current = false;
     incomingRef.current = null;
+    callerIdRef.current = null;
     setConnected(false);
     setReconnecting(false);
     setActive(false);
@@ -225,36 +269,88 @@ export function InAppCall({
     setCameraOff(false);
     setIncoming(null);
     callIdRef.current = null;
-    peerUserIdRef.current = null;
     pendingOfferRef.current = null;
   };
 
-  const processQueuedCandidates = async () => {
-    const peer = peerRef.current;
-    if (!peer || !peer.remoteDescription) return;
-    const queue = [...iceCandidatesQueueRef.current];
-    iceCandidatesQueueRef.current = [];
+  const syncTiles = () => setPeerVersion((v) => v + 1);
+
+  const anyPeerConnected = () =>
+    [...peersRef.current.values()].some((e) => e.pc.connectionState === "connected");
+
+  // Global call status for the header/timer: `connected` sticks once any pair
+  // is up (the duration must not reset on a wobble), `reconnecting` shows
+  // when every pair is down but at least one had connected before.
+  const syncConnected = () => {
+    const entries = [...peersRef.current.values()];
+    const anyConnected = entries.some((e) => e.pc.connectionState === "connected");
+    const anyPending = entries.some(
+      (e) =>
+        e.pc.connectionState === "connecting" ||
+        e.pc.connectionState === "new" ||
+        e.pc.connectionState === "disconnected" ||
+        e.pc.connectionState === "failed",
+    );
+    const anyEver = entries.some((e) => e.everConnected);
+    setConnected((prev) => prev || anyConnected);
+    setReconnecting(!anyConnected && anyPending && anyEver);
+  };
+
+  const iceKey = (callId: string, peerId: string) => `${callId}|${peerId}`;
+
+  const stashIce = (key: string, candidate: RTCIceCandidateInit) => {
+    const queue = iceQueuesRef.current.get(key) ?? [];
+    if (queue.length >= 64) return;
+    queue.push(candidate);
+    iceQueuesRef.current.set(key, queue);
+    if (iceQueuesRef.current.size > 16) {
+      const oldest = iceQueuesRef.current.keys().next().value;
+      if (oldest) iceQueuesRef.current.delete(oldest);
+    }
+  };
+
+  // Flush everything held for a pair — called right after its remote
+  // description is set (the only moment candidates can be applied).
+  const drainIce = async (peerId: string) => {
+    const callId = callIdRef.current;
+    const entry = peersRef.current.get(peerId);
+    if (!callId || !entry) return;
+    const queue = iceQueuesRef.current.get(iceKey(callId, peerId));
+    if (!queue) return;
+    iceQueuesRef.current.delete(iceKey(callId, peerId));
     for (const candidate of queue) {
+      if (!entry.pc.remoteDescription) return;
       try {
-        if (candidate && candidate.candidate) {
-          await peer.addIceCandidate(candidate);
-        }
+        if (candidate.candidate) await entry.pc.addIceCandidate(candidate);
       } catch {
         /* ignore invalid candidate */
       }
     }
   };
 
-  const attachRemoteStream = (stream: MediaStream) => {
-    remoteStreamRef.current = stream;
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = stream;
-      remoteAudioRef.current.play().catch(() => {});
+  const stopPeerReconnect = (entry: PeerEntry) => {
+    if (entry.reconnectTimer) {
+      clearInterval(entry.reconnectTimer);
+      entry.reconnectTimer = null;
     }
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = stream;
-      remoteVideoRef.current.play().catch(() => {});
+    entry.reoffering = false;
+  };
+
+  // Drop ONE mesh link (that peer left, or the pair died). The call survives
+  // while other pairs remain — the "nothing left" case is closePeer().
+  const removePeer = (peerId: string) => {
+    const entry = peersRef.current.get(peerId);
+    if (!entry) return;
+    stopPeerReconnect(entry);
+    entry.remoteStream = null;
+    audioElsRef.current.delete(peerId);
+    peersRef.current.delete(peerId);
+    try {
+      entry.pc.close();
+    } catch {
+      /* already closed */
     }
+    syncTiles();
+    syncConnected();
   };
 
   const getUserMediaWithFallback = async (requestedCallMode: CallMode) => {
@@ -294,123 +390,141 @@ export function InAppCall({
     }
   };
 
-  const createPeer = async (
-    callId: string,
-    callMode: CallMode,
-    remoteUserId?: string,
-    isStale?: () => boolean,
-  ) => {
+  // Camera/mic for the whole call — acquired once (caller in startCall,
+  // callee in acceptCall) and shared as senders across every mesh link.
+  const ensureLocalStream = async (callMode: CallMode): Promise<MediaStream> => {
+    if (localStreamRef.current) return localStreamRef.current;
     const stream = await getUserMediaWithFallback(callMode);
-    // The call was torn down while the camera/mic permission prompt was open:
-    // release the tracks immediately so the indicator never stays on after
-    // the user leaves the space or closes the call UI.
-    if (isStale?.()) {
-      stream.getTracks().forEach((track) => track.stop());
-      throw new Error("Call cancelled.");
-    }
-    const peer = new RTCPeerConnection(ICE_SERVERS);
-    stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+    localStreamRef.current = stream;
+    return stream;
+  };
 
-    peer.ontrack = (event) => {
-      const remoteStream = event.streams[0] ?? new MediaStream([event.track]);
-      attachRemoteStream(remoteStream);
+  // The mesh: one RTCPeerConnection per remote participant. Created lazily —
+  // by the caller on each call-join, by the callee on the caller's targeted
+  // offer. Returns null only when the local stream isn't ready yet (the
+  // joiner's retransmits then trigger another attempt).
+  const ensurePeer = (peerId: string, initiator: boolean): PeerEntry | null => {
+    const existing = peersRef.current.get(peerId);
+    if (existing) return existing;
+    const stream = localStreamRef.current;
+    if (!stream) return null;
+    const pc = new RTCPeerConnection(ICE_SERVERS);
+    // While screen sharing, the display track replaces the camera on links
+    // created mid-share (existing links get it via replaceTrack).
+    stream.getTracks().forEach((track) => {
+      if (track.kind === "video" && screenTrackRef.current) return;
+      pc.addTrack(track, stream);
+    });
+    if (screenTrackRef.current && screenStreamRef.current) {
+      pc.addTrack(screenTrackRef.current, screenStreamRef.current);
+    }
+
+    const entry: PeerEntry = {
+      pc,
+      initiator,
+      offering: false,
+      reoffering: false,
+      reconnectTimer: null,
+      everConnected: false,
+      remoteStream: null,
     };
 
-    peer.onicecandidate = (event) => {
-      if (event.candidate) {
+    pc.ontrack = (event) => {
+      const remoteStream = event.streams[0] ?? new MediaStream([event.track]);
+      if (entry.remoteStream !== remoteStream) {
+        entry.remoteStream = remoteStream;
+        syncTiles();
+      }
+    };
+
+    pc.onicecandidate = (event) => {
+      const cid = callIdRef.current;
+      if (event.candidate && cid) {
         void send("call-ice", {
-          callId,
+          callId: cid,
           from: userId,
-          to: remoteUserId ?? peerUserIdRef.current ?? undefined,
+          to: peerId,
           candidate: event.candidate.toJSON(),
         });
       }
     };
 
-    const stopReconnect = () => {
-      if (reconnectTimerRef.current) {
-        clearInterval(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
-      }
-      reofferingRef.current = false;
-    };
-
-    peer.onconnectionstatechange = () => {
-      const state = peer.connectionState;
+    pc.onconnectionstatechange = () => {
+      const state = pc.connectionState;
       if (state === "connected") {
-        setConnected(true);
-        setReconnecting(false);
-        stopReconnect();
+        entry.everConnected = true;
+        stopPeerReconnect(entry);
+        if (declineGraceRef.current) {
+          clearTimeout(declineGraceRef.current);
+          declineGraceRef.current = null;
+        }
         if (connectionTimeoutRef.current) {
           clearTimeout(connectionTimeoutRef.current);
           connectionTimeoutRef.current = null;
         }
+        syncConnected();
       } else if (state === "disconnected" || state === "failed") {
         // Never kill the call on a wobble: flag Reconnecting, keep poking
-        // the link, and only give up after RECONNECT_GRACE_MS. The original
-        // caller drives recovery by re-offering with an ICE restart (the
-        // callee's call-offer handler renegotiates); both sides also run
-        // their own grace timer, so a dead peer ends the call eventually.
-        setReconnecting(true);
-        if (reconnectTimerRef.current) return;
+        // this pair, and only give up after RECONNECT_GRACE_MS. The pair's
+        // offerer drives recovery with an ICE restart (the other side just
+        // answers it); both sides run their own grace timer, so a dead pair
+        // ends cleanly even if the message never arrives.
+        syncConnected();
+        if (entry.reconnectTimer) return;
         const startedAt = Date.now();
         const attempt = () => {
-          if (peer.connectionState === "connected") {
-            stopReconnect();
+          if (pc.connectionState === "connected") {
+            stopPeerReconnect(entry);
+            syncConnected();
             return;
           }
-          if (isCallerRef.current && !reofferingRef.current && peer.signalingState === "stable") {
-            reofferingRef.current = true;
+          if (entry.initiator && !entry.reoffering && pc.signalingState === "stable") {
+            entry.reoffering = true;
             void (async () => {
               try {
-                const offer = await peer.createOffer({ iceRestart: true });
-                await peer.setLocalDescription(offer);
+                const cid = callIdRef.current;
+                if (!cid) return;
+                const offer = await pc.createOffer({ iceRestart: true });
+                await pc.setLocalDescription(offer);
                 await send("call-offer", {
-                  callId,
+                  callId: cid,
                   from: userId,
-                  to: remoteUserId ?? peerUserIdRef.current ?? undefined,
+                  to: peerId,
                   mode: latestCallStateRef.current.mode,
                   offer,
+                  name: displayNameRef.current,
                 });
               } catch {
                 /* network still down — the next tick retries */
               } finally {
-                reofferingRef.current = false;
+                entry.reoffering = false;
               }
             })();
           }
           if (Date.now() - startedAt >= RECONNECT_GRACE_MS) {
-            stopReconnect();
-            // Tell the peer we gave up so THEIR ring/reconnect stops too.
-            void send("call-end", { callId, from: userId });
-            closePeer();
-            setError("Connection lost — the call ended.");
+            stopPeerReconnect(entry);
+            // Tell ONLY this peer we're out (to:) — the rest of a group
+            // call keeps going; in 1:1 it ends the call for both sides.
+            const cid = callIdRef.current;
+            if (cid) void send("call-end", { callId: cid, from: userId, to: peerId });
+            removePeer(peerId);
+            if (peersRef.current.size === 0 && activeRef.current) {
+              closePeer();
+              setError("Connection lost — the call ended.");
+            }
           }
         };
         attempt();
-        reconnectTimerRef.current = setInterval(attempt, RECONNECT_RETRY_MS);
+        entry.reconnectTimer = setInterval(attempt, RECONNECT_RETRY_MS);
       } else if (state === "closed") {
-        closePeer();
+        removePeer(peerId);
       }
     };
 
-    peerRef.current = peer;
-    localStreamRef.current = stream;
-    const earlyCandidates = earlyIceCandidatesRef.current.get(callId);
-    if (earlyCandidates) {
-      iceCandidatesQueueRef.current.push(...earlyCandidates);
-      earlyIceCandidatesRef.current.delete(callId);
-    }
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = stream;
-      localVideoRef.current.play().catch(() => {});
-    }
-    callIdRef.current = callId;
-    if (remoteUserId) peerUserIdRef.current = remoteUserId;
-    setMode(callMode);
-    activeRef.current = true;
-    setActive(true);
-    return peer;
+    peersRef.current.set(peerId, entry);
+    syncTiles();
+    syncConnected();
+    return entry;
   };
 
   const waitForChannelSubscription = async (): Promise<boolean> => {
@@ -439,14 +553,29 @@ export function InAppCall({
 
     const callId = crypto.randomUUID();
     try {
-      const peer = await createPeer(callId, callMode, undefined, isStale);
-      const offer = await peer.createOffer({
-        offerToReceiveAudio: true,
-        offerToReceiveVideo: callMode === "video",
-      });
-      await peer.setLocalDescription(offer);
+      await ensureLocalStream(callMode);
+      if (isStale()) {
+        // Torn down while the camera/mic prompt was open: release the tracks
+        // so the indicator never stays on after leaving the space.
+        localStreamRef.current?.getTracks().forEach((track) => track.stop());
+        localStreamRef.current = null;
+        return;
+      }
 
-      const payload: CallSignal = { callId, from: userId, mode: callMode, offer };
+      callIdRef.current = callId;
+      callerIdRef.current = userId;
+      setMode(callMode);
+      activeRef.current = true;
+      setActive(true);
+
+      // Invite carries NO SDP: every member rings, and each answerer meshes
+      // in with its own targeted offer/answer exchange (see call-join).
+      const payload: CallSignal = {
+        callId,
+        from: userId,
+        mode: callMode,
+        name: displayNameRef.current,
+      };
       if (!(await send("call-offer", payload))) {
         throw new Error(
           "Could not send the call invitation. Check your internet connection and try again.",
@@ -464,11 +593,13 @@ export function InAppCall({
         })
         .catch(() => {});
 
-      // Re-transmit offer every 1.5s to ensure reception by long-range devices
+      // Re-transmit the invite every 1.5s to ensure reception by long-range
+      // devices — stop once anyone joins (their join drives the pairing) or
+      // after 20 tries.
       let attempts = 0;
       offerRetryTimerRef.current = setInterval(() => {
         attempts++;
-        if (peerRef.current?.connectionState === "connected" || attempts > 20) {
+        if (peersRef.current.size > 0 || attempts > 20) {
           if (offerRetryTimerRef.current) {
             clearInterval(offerRetryTimerRef.current);
             offerRetryTimerRef.current = null;
@@ -479,7 +610,7 @@ export function InAppCall({
       }, 1500);
 
       connectionTimeoutRef.current = setTimeout(() => {
-        if (peerRef.current?.connectionState !== "connected") {
+        if (!anyPeerConnected()) {
           // Announce the give-up: every callee (including the app-wide ring
           // overlay) must stop ringing even though we never connected.
           void send("call-end", { callId, from: userId });
@@ -496,46 +627,55 @@ export function InAppCall({
   };
 
   const acceptCall = async () => {
-    const offerSignal = pendingOfferRef.current;
-    if (!offerSignal?.offer) return;
+    const invite = pendingOfferRef.current;
+    if (!invite) return;
     isCallerRef.current = false;
     setError("");
     const session = callSessionRef.current;
     const isStale = () => unmountedRef.current || session !== callSessionRef.current;
     try {
-      const callMode = offerSignal.mode ?? "video";
-      const peer = await createPeer(offerSignal.callId, callMode, offerSignal.from, isStale);
-      await peer.setRemoteDescription(offerSignal.offer);
-      await processQueuedCandidates();
-      const answer = await peer.createAnswer();
-      await peer.setLocalDescription(answer);
-
-      const answerPayload: CallSignal = {
-        callId: offerSignal.callId,
-        from: userId,
-        to: offerSignal.from,
-        answer,
-      };
-      if (!(await send("call-answer", answerPayload))) {
-        throw new Error(
-          "Could not send the call answer. Check your internet connection and try again.",
-        );
+      const callMode = invite.mode ?? "video";
+      await ensureLocalStream(callMode);
+      if (isStale()) {
+        localStreamRef.current?.getTracks().forEach((track) => track.stop());
+        localStreamRef.current = null;
+        return;
       }
 
-      // Re-send answer twice to guarantee delivery (tracked so clearTimers()
-      // releases them if the call is closed before they fire).
-      resendTimersRef.current.push(
-        setTimeout(() => {
-          if (peerRef.current?.connectionState !== "connected") {
-            void send("call-answer", answerPayload);
+      callIdRef.current = invite.callId;
+      callerIdRef.current = invite.from;
+      setMode(callMode);
+      activeRef.current = true;
+      setActive(true);
+
+      // Join: announce ourselves on the call channel — the caller (and
+      // anyone else already in) answers with a targeted call-offer for our
+      // pair. Our own pair entry appears when that offer lands.
+      const joinPayload: CallSignal = {
+        callId: invite.callId,
+        from: userId,
+        mode: callMode,
+        name: displayNameRef.current,
+      };
+      if (!(await send("call-join", joinPayload))) {
+        throw new Error("Could not join the call. Check your internet connection and try again.");
+      }
+
+      // Re-send the join until someone links up with us (offers can drop on
+      // Realtime exactly like the invite could; each retry re-triggers the
+      // peer's offer for our pair). Tracked so clearTimers() releases it.
+      let attempts = 0;
+      joinRetryTimerRef.current = setInterval(() => {
+        attempts++;
+        if (anyPeerConnected() || attempts > 10) {
+          if (joinRetryTimerRef.current) {
+            clearInterval(joinRetryTimerRef.current);
+            joinRetryTimerRef.current = null;
           }
-        }, 1000),
-        setTimeout(() => {
-          if (peerRef.current?.connectionState !== "connected") {
-            void send("call-answer", answerPayload);
-          }
-        }, 2500),
-      );
+          return;
+        }
+        void send("call-join", joinPayload);
+      }, 1500);
 
       if (isStale()) return; // torn down while the camera prompt was open
       pendingOfferRef.current = null;
@@ -571,6 +711,23 @@ export function InAppCall({
     onClose();
   };
 
+  // Decline: tell the room we're not joining (the caller gives up if no one
+  // else answers) and dismiss our own ring. Nothing is open yet, so unlike
+  // endCall there is no peer or call row to tear down — and unlike a hang-up
+  // this must NOT end the call for anyone else in a group.
+  const declineCall = async () => {
+    const callId = incomingRef.current?.callId ?? pendingOfferRef.current?.callId;
+    if (callId) {
+      await send("call-decline", { callId, from: userId });
+    }
+    setError("");
+    setAutoAccept(null);
+    pendingOfferRef.current = null;
+    incomingRef.current = null;
+    callerIdRef.current = null;
+    setIncoming(null);
+  };
+
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
@@ -588,109 +745,188 @@ export function InAppCall({
     channel
       .on("broadcast", { event: "call-offer" }, async ({ payload }: { payload: CallSignal }) => {
         if (payload.from === userId) return;
+        if (payload.to && payload.to !== userId) return; // addressed to another pair
 
-        // Already in this call as the answerer. An ICE-restart offer (the
-        // caller's network dropped and came back) must be renegotiated —
-        // set it and answer fresh; a plain retransmit of the original offer
-        // just gets a fresh answer too, which the caller ignores once stable.
-        if (
-          activeRef.current &&
-          payload.callId === callIdRef.current &&
-          peerRef.current?.localDescription
-        ) {
-          const peer = peerRef.current;
-          if (payload.offer && peer.signalingState === "stable") {
-            try {
-              await peer.setRemoteDescription(payload.offer);
-              await processQueuedCandidates();
-              const restartAnswer = await peer.createAnswer();
-              await peer.setLocalDescription(restartAnswer);
-              await send("call-answer", {
+        // ---- Targeted pair offer: the answer to our join (1:1), or one leg
+        // of the mesh when several members join a group call.
+        if (payload.offer) {
+          if (!activeRef.current || payload.callId !== callIdRef.current) return;
+          const entry = ensurePeer(payload.from, false);
+          if (!entry) return; // local stream not ready — their retries cover it
+          if (payload.name) entry.name = payload.name;
+          try {
+            if (entry.pc.signalingState === "have-local-offer") {
+              // Glare: both sides offered this pair (simultaneous joins).
+              // The lower userId is polite — roll our offer back and take
+              // theirs; the higher one ignores this message and answers ours.
+              if (userId < payload.from) {
+                try {
+                  await entry.pc.setLocalDescription({ type: "rollback" });
+                } catch {
+                  await entry.pc.setRemoteDescription(payload.offer);
+                }
+              } else {
+                return;
+              }
+            }
+            if (entry.pc.signalingState === "stable") {
+              await entry.pc.setRemoteDescription(payload.offer);
+              await drainIce(payload.from);
+              const answer = await entry.pc.createAnswer();
+              await entry.pc.setLocalDescription(answer);
+              const answerPayload: CallSignal = {
                 callId: payload.callId,
                 from: userId,
                 to: payload.from,
-                answer: restartAnswer,
-              });
-              return;
-            } catch {
-              // Fall back to echoing the current answer below — harmless
-              // for duplicate offers and the caller retries restarts itself.
+                answer,
+              };
+              await send("call-answer", answerPayload);
+
+              // Re-send the answer twice in case it dropped on Realtime
+              // (tracked so clearTimers() releases them on hang-up).
+              resendTimersRef.current.push(
+                setTimeout(() => {
+                  if (peersRef.current.get(payload.from)?.pc.connectionState !== "connected") {
+                    void send("call-answer", answerPayload);
+                  }
+                }, 1000),
+                setTimeout(() => {
+                  if (peersRef.current.get(payload.from)?.pc.connectionState !== "connected") {
+                    void send("call-answer", answerPayload);
+                  }
+                }, 2500),
+              );
             }
-          }
-          const currentAnswer = peer.localDescription;
-          if (currentAnswer) {
-            await send("call-answer", {
-              callId: payload.callId,
-              from: userId,
-              to: payload.from,
-              answer: currentAnswer,
-            });
+            // have-remote-offer: a duplicate/retransmit — already answered.
+          } catch {
+            /* malformed SDP — their retries drive another attempt */
           }
           return;
         }
 
-        if (!activeRef.current && !incomingRef.current) {
-          pendingOfferRef.current = payload;
-          incomingRef.current = payload;
-          setIncoming(payload);
-          // Answer was already tapped on another screen — consume the arm
-          // so the effect below accepts instead of ringing again here.
-          if (takePendingCallAccept(payload.callId)) setAutoAccept(payload.callId);
-        }
+        // ---- Group invite (no SDP): ring, unless this screen is already in
+        // a call or already ringing.
+        if (activeRef.current || incomingRef.current) return;
+        pendingOfferRef.current = payload;
+        incomingRef.current = payload;
+        callerIdRef.current = payload.from;
+        setIncoming(payload);
+        // Answer was already tapped on another screen — consume the arm so
+        // the effect below accepts instead of ringing again here.
+        if (takePendingCallAccept(payload.callId)) setAutoAccept(payload.callId);
       })
       .on("broadcast", { event: "call-answer" }, async ({ payload }: { payload: CallSignal }) => {
         if (payload.from === userId) return;
         if (payload.to && payload.to !== userId) return;
         if (payload.callId !== callIdRef.current || !payload.answer) return;
-        peerUserIdRef.current = payload.from;
-        if (peerRef.current && peerRef.current.signalingState !== "stable") {
-          await peerRef.current.setRemoteDescription(payload.answer);
-          await processQueuedCandidates();
+        const entry = peersRef.current.get(payload.from);
+        if (!entry || entry.pc.signalingState === "stable") return;
+        try {
+          await entry.pc.setRemoteDescription(payload.answer);
+          await drainIce(payload.from);
+        } catch {
+          /* stale answer for an offer we no longer have */
         }
       })
       .on("broadcast", { event: "call-ice" }, async ({ payload }: { payload: CallSignal }) => {
         if (payload.from === userId) return;
         if (payload.to && payload.to !== userId) return;
-        if (!payload.candidate) return;
+        if (!payload.candidate || !payload.callId) return;
 
-        // ICE can arrive before the matching offer over Realtime. Keep it until
-        // the recipient accepts and creates the peer connection.
-        if (!callIdRef.current && !activeRef.current) {
-          const candidates = earlyIceCandidatesRef.current.get(payload.callId) ?? [];
-          if (
-            !earlyIceCandidatesRef.current.has(payload.callId) &&
-            earlyIceCandidatesRef.current.size >= 5
-          ) {
-            const oldestCallId = earlyIceCandidatesRef.current.keys().next().value;
-            if (oldestCallId) earlyIceCandidatesRef.current.delete(oldestCallId);
-          }
-          if (candidates.length < 64) candidates.push(payload.candidate);
-          earlyIceCandidatesRef.current.set(payload.callId, candidates);
-          return;
-        }
-        if (payload.callId !== callIdRef.current) return;
-
-        const peer = peerRef.current;
-        if (peer && peer.remoteDescription) {
+        // ICE can arrive before the matching offer over Realtime. Hold it
+        // keyed by pair until that pair exists with a remote description.
+        const entry =
+          activeRef.current && payload.callId === callIdRef.current
+            ? peersRef.current.get(payload.from)
+            : undefined;
+        if (entry?.pc.remoteDescription) {
           try {
-            await peer.addIceCandidate(payload.candidate);
+            await entry.pc.addIceCandidate(payload.candidate);
           } catch {
             /* ignore invalid candidate */
           }
         } else {
-          iceCandidatesQueueRef.current.push(payload.candidate);
+          stashIce(iceKey(payload.callId, payload.from), payload.candidate);
         }
+      })
+      .on("broadcast", { event: "call-join" }, async ({ payload }: { payload: CallSignal }) => {
+        if (payload.from === userId) return;
+        if (!activeRef.current || payload.callId !== callIdRef.current) return;
+
+        // A new member meshes in: we become the offerer for OUR pair (any
+        // simultaneous-join glare resolves when they answer this offer).
+        const entry = ensurePeer(payload.from, true);
+        if (!entry) return; // our own media isn't ready — their retry covers it
+        if (payload.name) entry.name = payload.name;
+        if (entry.pc.connectionState === "connected") return;
+        if (entry.offering || entry.pc.signalingState !== "stable") return;
+        entry.offering = true;
+        try {
+          const callId = callIdRef.current;
+          if (!callId) return;
+          const offer = await entry.pc.createOffer();
+          await entry.pc.setLocalDescription(offer);
+          await send("call-offer", {
+            callId,
+            from: userId,
+            to: payload.from,
+            mode: latestCallStateRef.current.mode,
+            offer,
+            name: displayNameRef.current,
+          });
+        } catch {
+          /* the joiner's retransmit retries */
+        } finally {
+          entry.offering = false;
+        }
+      })
+      .on("broadcast", { event: "call-decline" }, ({ payload }: { payload: CallSignal }) => {
+        if (payload.from === userId) return;
+        if (payload.callId !== callIdRef.current || !isCallerRef.current) return;
+        if (anyPeerConnected() || declineGraceRef.current) return;
+        // The only invited person said no — in a group someone else may
+        // still be about to answer, so give them a moment before giving up
+        // (the timer is cleared the moment any pair connects).
+        declineGraceRef.current = setTimeout(() => {
+          declineGraceRef.current = null;
+          if (!activeRef.current || anyPeerConnected()) return;
+          reportCallEnd(); // the caller's call row (0s — declined), as before
+          void send("call-end", { callId: payload.callId, from: userId });
+          closePeer();
+          setError("Call declined.");
+          onClose();
+        }, 3000);
       })
       .on("broadcast", { event: "call-end" }, ({ payload }: { payload: CallSignal }) => {
         if (payload.from === userId) return;
+
+        // Ringing for this call: only the caller giving up ends OUR ring —
+        // another invitee's hang-up in a group call must keep it ringing.
+        if (payload.callId === incomingRef.current?.callId && !activeRef.current) {
+          if (payload.from === callerIdRef.current) {
+            closePeer(); // clears the ring state (incoming/pending) too
+            onClose();
+          }
+          return;
+        }
+        if (payload.callId !== callIdRef.current) return;
+        if (payload.to && payload.to !== userId) return; // a pair we're not in
+
+        const hadPeer = peersRef.current.has(payload.from);
+        const addressed = payload.to === userId;
+        if (hadPeer || addressed) removePeer(payload.from);
+
         if (
-          payload.callId === callIdRef.current ||
-          payload.callId === incomingRef.current?.callId
+          peersRef.current.size === 0 &&
+          (hadPeer || addressed || payload.from === callerIdRef.current)
         ) {
+          // Nothing left of the call for us — hang up exactly like a 1:1 end.
           reportCallEnd();
           closePeer();
           onClose();
+          return;
         }
+        if (peersRef.current.size > 0) syncConnected();
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
@@ -775,10 +1011,11 @@ export function InAppCall({
 
   // While a call is up, look for an earpiece output (phones) so the
   // speaker/earpiece button can be offered. Desktops never get the button.
+  // peerVersion: the hidden <audio> elements only exist once peers link up.
   useEffect(() => {
     if (!active) return;
     void setupSinks();
-  }, [active]);
+  }, [active, peerVersion]);
 
   // Keep the screen awake for the whole call: lock while active, release on
   // hang-up, and re-acquire when the tab becomes visible again (the browser
@@ -807,23 +1044,6 @@ export function InAppCall({
     latestCallStateRef.current = { mode, connected, duration };
   });
 
-  useEffect(() => {
-    if (remoteStreamRef.current) {
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStreamRef.current;
-        remoteVideoRef.current.play().catch(() => {});
-      }
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = remoteStreamRef.current;
-        remoteAudioRef.current.play().catch(() => {});
-      }
-    }
-    if (localVideoRef.current && localStreamRef.current && !sharingScreen) {
-      localVideoRef.current.srcObject = localStreamRef.current;
-      localVideoRef.current.play().catch(() => {});
-    }
-  }, [active, mode, connected, sharingScreen]);
-
   const toggleMute = () => {
     const track = localStreamRef.current?.getAudioTracks()[0];
     if (!track) return;
@@ -839,12 +1059,11 @@ export function InAppCall({
   };
 
   // WhatsApp-style flip: swap front/back camera mid-call. The new track
-  // replaces ours on the WebRTC sender, so the other side sees the switch
+  // replaces ours on every WebRTC sender, so each peer sees the switch
   // instantly — no renegotiation needed. Keeps the current on/off state.
   const flipCamera = async () => {
-    const peer = peerRef.current;
     const stream = localStreamRef.current;
-    if (!peer || !stream || sharingScreen) return;
+    if (!stream || sharingScreen) return;
     const next = facing === "user" ? "environment" : "user";
     try {
       const newStream = await navigator.mediaDevices.getUserMedia({
@@ -863,9 +1082,11 @@ export function InAppCall({
         oldTrack.stop();
       }
       stream.addTrack(newTrack);
-      const videoSender = peer.getSenders().find((s) => s.track?.kind === "video");
-      if (videoSender) {
-        await videoSender.replaceTrack(newTrack);
+      for (const entry of peersRef.current.values()) {
+        const videoSender = entry.pc.getSenders().find((s) => s.track?.kind === "video");
+        if (videoSender) {
+          await videoSender.replaceTrack(newTrack);
+        }
       }
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
@@ -880,8 +1101,7 @@ export function InAppCall({
   // Phone only: find this device's earpiece output so the speaker button
   // can jump the call audio between loud speaker and the earpiece.
   const setupSinks = async () => {
-    const audio = remoteAudioRef.current as
-      (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    const audio = [...audioElsRef.current.values()][0] as RoutableAudio | undefined;
     if (!audio || typeof audio.setSinkId !== "function") return;
     try {
       const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(
@@ -897,15 +1117,16 @@ export function InAppCall({
     }
   };
 
-  // Toggle call audio between the loud speaker and the earpiece.
+  // Toggle call audio between the loud speaker and the earpiece — every
+  // peer's audio element follows (a group call has one per participant).
   const toggleSpeaker = async () => {
-    const audio = remoteAudioRef.current as
-      (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-    if (!audio || typeof audio.setSinkId !== "function") return;
+    const els = [...audioElsRef.current.values()] as RoutableAudio[];
+    const sample = els[0];
+    if (!sample || typeof sample.setSinkId !== "function") return;
     const target = speakerOn ? earpieceSinkRef.current : defaultSinkRef.current;
     if (!target) return;
     try {
-      await audio.setSinkId(target);
+      for (const el of els) await el.setSinkId?.(target);
       setSpeakerOn(!speakerOn);
     } catch {
       /* routing refused — keep current sink */
@@ -942,8 +1163,7 @@ export function InAppCall({
   };
 
   const toggleScreenShare = async () => {
-    const peer = peerRef.current;
-    if (!peer || !localStreamRef.current) return;
+    if (!localStreamRef.current) return;
     try {
       if (!sharingScreen) {
         const displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -953,9 +1173,13 @@ export function InAppCall({
         const screenTrack = displayStream.getVideoTracks()[0];
         if (!screenTrack) return;
         screenTrackRef.current = screenTrack;
-        const videoSender = peer.getSenders().find((s) => s.track?.kind === "video");
-        if (videoSender) {
-          await videoSender.replaceTrack(screenTrack);
+        screenStreamRef.current = displayStream;
+        // Same track on every mesh link — replaceTrack needs no renegotiation.
+        for (const entry of peersRef.current.values()) {
+          const videoSender = entry.pc.getSenders().find((s) => s.track?.kind === "video");
+          if (videoSender) {
+            await videoSender.replaceTrack(screenTrack);
+          }
         }
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = displayStream;
@@ -974,11 +1198,10 @@ export function InAppCall({
   };
 
   const stopScreenShare = async () => {
-    const peer = peerRef.current;
     const cameraTrack = localStreamRef.current?.getVideoTracks()[0];
-    if (peer && cameraTrack) {
-      const videoSender = peer.getSenders().find((s) => s.track?.kind === "video");
-      if (videoSender) {
+    for (const entry of peersRef.current.values()) {
+      const videoSender = entry.pc.getSenders().find((s) => s.track?.kind === "video");
+      if (videoSender && cameraTrack) {
         await videoSender.replaceTrack(cameraTrack);
       }
     }
@@ -986,12 +1209,56 @@ export function InAppCall({
       screenTrackRef.current.stop();
       screenTrackRef.current = null;
     }
+    screenStreamRef.current = null;
     if (localVideoRef.current && localStreamRef.current) {
       localVideoRef.current.srcObject = localStreamRef.current;
       localVideoRef.current.play().catch(() => {});
     }
     setSharingScreen(false);
   };
+
+  // Ref callbacks: (re)attach streams whenever the element mounts or the
+  // callback identity changes (it does — plain function, new each render).
+  // The srcObject guard keeps a running stream from ever being re-set.
+  const bindLocalVideo = (el: HTMLVideoElement | null) => {
+    localVideoRef.current = el;
+    if (!el) return;
+    const stream =
+      sharingScreen && screenStreamRef.current ? screenStreamRef.current : localStreamRef.current;
+    if (stream && el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(() => {});
+    }
+  };
+
+  const bindRemoteVideo = (entry: PeerEntry, el: HTMLVideoElement | null) => {
+    if (!el) return;
+    const stream = entry.remoteStream;
+    if (stream && el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(() => {});
+    }
+  };
+
+  // One hidden <audio> per peer — the single audio path for the call (video
+  // tiles stay muted so nothing ever plays twice).
+  const bindRemoteAudio = (peerId: string, el: HTMLAudioElement | null) => {
+    if (!el) {
+      audioElsRef.current.delete(peerId);
+      return;
+    }
+    audioElsRef.current.set(peerId, el);
+    const stream = peersRef.current.get(peerId)?.remoteStream;
+    if (stream && el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(() => {});
+    }
+  };
+
+  // Live view of the mesh for this render — syncTiles() forces the re-render
+  // whenever peersRef changes (streams themselves stay out of React state).
+  const peerRows = [...peersRef.current.entries()];
+  const solo: [string, PeerEntry] | undefined = peerRows.length === 1 ? peerRows[0] : undefined;
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -1001,7 +1268,9 @@ export function InAppCall({
 
   return (
     <>
-      <audio ref={remoteAudioRef} autoPlay playsInline hidden />
+      {peerRows.map(([peerId]) => (
+        <audio key={peerId} ref={(el) => bindRemoteAudio(peerId, el)} autoPlay playsInline hidden />
+      ))}
 
       {incoming && !active && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm animate-in fade-in duration-200">
@@ -1017,12 +1286,14 @@ export function InAppCall({
               Incoming {incoming.mode ?? "video"} call
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Someone in this Space is calling you.
+              {incoming.name
+                ? `${incoming.name} is calling you.`
+                : "Someone in this Space is calling you."}
             </p>
             <div className="mt-6 flex justify-center gap-3">
               <button
                 type="button"
-                onClick={() => void endCall()}
+                onClick={() => void declineCall()}
                 className="flex-1 rounded-xl bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground hover:opacity-90 transition-opacity"
               >
                 Decline
@@ -1050,7 +1321,9 @@ export function InAppCall({
                 {connected
                   ? reconnecting
                     ? "Reconnecting…"
-                    : `Connected • ${formatTimer(duration)}`
+                    : `Connected • ${formatTimer(duration)}${
+                        peerRows.length >= 2 ? ` • ${peerRows.length + 1}` : ""
+                      }`
                   : "Ringing / Connecting..."}
               </p>
             </div>
@@ -1071,13 +1344,37 @@ export function InAppCall({
           )}
 
           <div className="relative mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 items-center justify-center overflow-hidden rounded-2xl bg-card border border-border shadow-2xl">
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className={mode === "video" ? "h-full w-full object-contain" : "hidden"}
-            />
-            {mode === "voice" && (
+            {peerRows.length === 0 && (
+              // Nobody linked yet (caller ringing / callee joining) — the
+              // pulsing placeholder, in either mode.
+              <div className="flex flex-col items-center gap-4">
+                <div className="flex size-28 items-center justify-center rounded-full bg-primary/15 text-primary animate-pulse">
+                  <Phone className="size-12" />
+                </div>
+                <p className="text-xs font-mono text-muted-foreground">Calling...</p>
+              </div>
+            )}
+            {peerRows.length === 0 && mode === "video" && (
+              <video
+                ref={bindLocalVideo}
+                autoPlay
+                muted
+                playsInline
+                className="absolute bottom-4 right-4 z-10 h-28 w-40 rounded-xl bg-background object-cover shadow-2xl border border-border sm:h-36 sm:w-52"
+              />
+            )}
+
+            {/* Exactly one peer → the original 1:1 layout, unchanged. */}
+            {solo && mode === "video" && (
+              <video
+                ref={(el) => bindRemoteVideo(solo[1], el)}
+                autoPlay
+                playsInline
+                muted
+                className="h-full w-full object-contain"
+              />
+            )}
+            {solo && mode === "voice" && (
               <div className="flex flex-col items-center gap-4">
                 <div className="flex size-28 items-center justify-center rounded-full bg-primary/15 text-primary animate-pulse">
                   <Phone className="size-12" />
@@ -1087,14 +1384,72 @@ export function InAppCall({
                 </p>
               </div>
             )}
-            {mode === "video" && (
+            {solo && mode === "video" && (
               <video
-                ref={localVideoRef}
+                ref={bindLocalVideo}
                 autoPlay
                 muted
                 playsInline
                 className="absolute bottom-4 right-4 z-10 h-28 w-40 rounded-xl bg-background object-cover shadow-2xl border border-border sm:h-36 sm:w-52"
               />
+            )}
+
+            {/* Two or more peers → the group grid (self included). */}
+            {peerRows.length >= 2 && (
+              <div
+                className="grid h-full w-full gap-2 p-1"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.ceil(Math.sqrt(peerRows.length + 1))}, minmax(0, 1fr))`,
+                }}
+              >
+                {peerRows.map(([peerId, entry]) => (
+                  <div
+                    key={peerId}
+                    className="relative min-h-0 overflow-hidden rounded-xl border border-border bg-background"
+                  >
+                    {mode === "video" ? (
+                      <video
+                        ref={(el) => bindRemoteVideo(entry, el)}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <div className="flex size-14 items-center justify-center rounded-full bg-primary/15 text-primary sm:size-16">
+                          <Phone className="size-6 sm:size-7" />
+                        </div>
+                      </div>
+                    )}
+                    {entry.name && (
+                      <span className="absolute bottom-1.5 left-2 max-w-[calc(100%-1rem)] truncate rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-foreground">
+                        {entry.name}
+                      </span>
+                    )}
+                  </div>
+                ))}
+                <div className="relative min-h-0 overflow-hidden rounded-xl border border-border bg-background">
+                  {mode === "video" ? (
+                    <video
+                      ref={bindLocalVideo}
+                      autoPlay
+                      muted
+                      playsInline
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <div className="flex size-14 items-center justify-center rounded-full bg-primary/15 text-primary sm:size-16">
+                        <Phone className="size-6 sm:size-7" />
+                      </div>
+                    </div>
+                  )}
+                  <span className="absolute bottom-1.5 left-2 rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-foreground">
+                    You
+                  </span>
+                </div>
+              </div>
             )}
           </div>
 
