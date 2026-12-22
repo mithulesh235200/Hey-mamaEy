@@ -529,11 +529,18 @@ export function InAppCall({
 
   const waitForChannelSubscription = async (): Promise<boolean> => {
     let elapsed = 0;
-    while (!channelSubscribedRef.current && elapsed < 5000) {
+    for (;;) {
+      // An already-joined channel (the app shell subscribed first) never
+      // fires our SUBSCRIBED callback — its state says the same thing, so
+      // read it directly instead of trusting the callback alone.
+      if (channelRef.current?.state === "joined") {
+        channelSubscribedRef.current = true;
+        return true;
+      }
+      if (elapsed >= 5000) return false;
       await new Promise((res) => setTimeout(res, 200));
       elapsed += 200;
     }
-    return channelSubscribedRef.current;
   };
 
   const startCall = async (callMode: CallMode) => {
@@ -933,6 +940,16 @@ export function InAppCall({
           channelSubscribedRef.current = true;
         }
       });
+
+    // GlobalCallRing joins every space's topic from the app shell first, so
+    // supabase.channel() hands back that SAME already-joined channel — and
+    // subscribe() only registers our callback when it performs the join
+    // itself (RealtimeChannel.js: isClosed() gate). SUBSCRIBED would then
+    // never arrive and every call died on the 5s wait. A joined channel is
+    // live right now: read the state directly.
+    if (channel.state === "joined") {
+      channelSubscribedRef.current = true;
+    }
 
     return () => {
       // Invalidate any in-flight startCall/acceptCall awaiting the camera.
