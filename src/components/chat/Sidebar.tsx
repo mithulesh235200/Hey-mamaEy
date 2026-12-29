@@ -732,6 +732,10 @@ export function Sidebar({
           <div className="flex items-center gap-2.5">
             <img
               src="/heymama.jpeg"
+              srcSet="/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w"
+              sizes="40px"
+              width={40}
+              height={40}
               alt="Hey Mama"
               className="size-10 shrink-0 rounded-xl object-cover shadow-sm"
             />

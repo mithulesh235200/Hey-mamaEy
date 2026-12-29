@@ -9,6 +9,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
+import { LANG_LOADED_EVENT } from "@/lib/i18n";
 import {
   PREFERENCES_EVENT,
   isLightTheme,
@@ -99,6 +100,16 @@ export const Route = createRootRoute({
       { rel: "manifest", href: "/manifest.json" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "apple-touch-icon", href: "/heymama.jpeg" },
+      // The splash logo is the LCP element on first load; preload it with
+      // the same srcset/sizes as the <img> so it competes with the JS/CSS
+      // chain instead of queueing behind it.
+      {
+        rel: "preload",
+        as: "image",
+        type: "image/webp",
+        imageSrcSet: "/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w",
+        imageSizes: "80px",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -148,6 +159,16 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  // Hindi/Tamil dictionaries load lazily (i18n.ts). If one lands after this
+  // tree first rendered, re-render so every t() call picks it up — nothing
+  // here is memoized, so one tick reaches the whole app.
+  const [, bumpLangTick] = useState(0);
+  useEffect(() => {
+    const onLangLoaded = () => bumpLangTick((n) => n + 1);
+    window.addEventListener(LANG_LOADED_EVENT, onLangLoaded);
+    return () => window.removeEventListener(LANG_LOADED_EVENT, onLangLoaded);
+  }, []);
+
   // Toaster must follow the active theme (was hard-coded to "dark").
   // "auto" counts as light only when the clock says so.
   const [toastTheme, setToastTheme] = useState<"light" | "dark">(() =>

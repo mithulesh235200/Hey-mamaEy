@@ -120,14 +120,19 @@ export type Density = "comfortable" | "compact";
 export type TextSize = "sm" | "md" | "lg" | "xl";
 
 /** Text-size picker: the "Aa" sample is rem-based so it scales like the UI.
- *  Labels run through t() at module scope — switching languages reloads the
- *  app (see i18n.ts), so these constants re-evaluate in the new language. */
-const TEXT_SIZE_OPTIONS: { value: TextSize; label: string; sample: string }[] = [
-  { value: "sm", label: t("set.ts.sm"), sample: "0.75rem" },
-  { value: "md", label: t("set.ts.md"), sample: "0.875rem" },
-  { value: "lg", label: t("set.ts.lg"), sample: "1rem" },
-  { value: "xl", label: t("set.ts.xl"), sample: "1.125rem" },
+ *  Labels resolve at CALL time (see textSizeLabel) rather than module scope:
+ *  this chunk can evaluate before the lazily-loaded Hindi/Tamil dictionary
+ *  lands, and module-scope t() would freeze these four labels in English. */
+const TEXT_SIZE_OPTIONS: { value: TextSize; sample: string }[] = [
+  { value: "sm", sample: "0.75rem" },
+  { value: "md", sample: "0.875rem" },
+  { value: "lg", sample: "1rem" },
+  { value: "xl", sample: "1.125rem" },
 ];
+
+function textSizeLabel(value: TextSize): string {
+  return t(`set.ts.${value}`);
+}
 
 /** "just now" / "5m ago" / "2h ago" / "3d ago" for the linked-devices list. */
 function lastActiveLabel(iso: string): string {
@@ -1246,7 +1251,7 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                           Aa
                         </span>
                         <span className="mt-1.5 block text-[0.6875rem] font-semibold">
-                          {option.label}
+                          {textSizeLabel(option.value)}
                         </span>
                       </button>
                     ))}

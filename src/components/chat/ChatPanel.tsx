@@ -2914,6 +2914,10 @@ export function ChatPanel({
         </button>
         <img
           src="/heymama.jpeg"
+          srcSet="/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w"
+          sizes="80px"
+          width={80}
+          height={80}
           alt="Hey Mama"
           className="size-20 rounded-3xl object-cover shadow-lg glow-ring"
         />

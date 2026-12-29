@@ -540,6 +540,10 @@ export function MobileHome({
           ) : (
             <img
               src="/heymama.jpeg"
+              srcSet="/heymama-160.webp 160w, /heymama.jpeg 512w"
+              sizes="36px"
+              width={36}
+              height={36}
               alt="HeyMamaEy logo"
               className="size-9 shrink-0 rounded-xl object-cover shadow-sm"
             />

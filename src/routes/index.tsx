@@ -184,22 +184,27 @@ function Index() {
   }, [lockState]);
 
   useEffect(() => {
-    // Warm the Settings chunk WITHOUT competing with first paint. It used to
-    // fire 300 ms after mount — dead centre of hydration and the first
-    // Supabase round-trip — so now we wait for `load` and then take an idle
-    // slot instead. Settings is opened by an explicit click, never at boot.
-    let preloadTimer = 0;
-    let preloadIdle = 0;
+    // Warm the Settings chunk on first USER INTENT, never on a timer. The
+    // old idle preload still fetched 70 kB on every single visit — including
+    // visits that never open Settings — which is exactly what Lighthouse
+    // counts as unused JavaScript. Any real pointer/key/touch input always
+    // precedes a click on Settings, so the chunk is just as warm for anyone
+    // who opens it and costs nothing for everyone else.
     const preloadSettings = () => void import("@/components/chat/SettingsModal");
-    const schedulePreload = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        preloadIdle = window.requestIdleCallback(preloadSettings, { timeout: 4000 });
-      } else {
-        preloadTimer = window.setTimeout(preloadSettings, 3000);
-      }
+    const INTENT_EVENTS = [
+      "pointermove",
+      "pointerdown",
+      "touchstart",
+      "keydown",
+      "focusin",
+    ] as const;
+    const onIntent = () => {
+      for (const ev of INTENT_EVENTS) window.removeEventListener(ev, onIntent);
+      preloadSettings();
     };
-    if (document.readyState === "complete") schedulePreload();
-    else window.addEventListener("load", schedulePreload, { once: true });
+    for (const ev of INTENT_EVENTS) {
+      window.addEventListener(ev, onIntent, { once: true, passive: true });
+    }
     const syncPreferences = () => {
       setMobileQuickBar(localStorage.getItem("heymamaey.mobileBar") !== "false");
       const density = localStorage.getItem("heymamaey.density") || "comfortable";
@@ -215,11 +220,7 @@ function Index() {
     syncPreferences();
     window.addEventListener("heymamaey:preferences-updated", syncPreferences);
     return () => {
-      window.removeEventListener("load", schedulePreload);
-      if (preloadTimer) window.clearTimeout(preloadTimer);
-      if (preloadIdle && typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(preloadIdle);
-      }
+      for (const ev of INTENT_EVENTS) window.removeEventListener(ev, onIntent);
       window.removeEventListener("heymamaey:preferences-updated", syncPreferences);
     };
   }, []);
@@ -659,6 +660,10 @@ function Index() {
         <div className="flex max-w-xs flex-col items-center text-center">
           <img
             src="/heymama.jpeg"
+            srcSet="/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w"
+            sizes="80px"
+            width={80}
+            height={80}
             alt="Hey Mama"
             className="size-20 rounded-3xl object-cover shadow-lg glow-ring"
           />
@@ -825,6 +830,10 @@ function WelcomePanel({
       </button>
       <img
         src="/heymama.jpeg"
+        srcSet="/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w"
+        sizes="80px"
+        width={80}
+        height={80}
         alt=""
         className="size-20 rounded-3xl object-cover shadow-lg glow-ring"
       />

@@ -68,6 +68,10 @@ export function LockScreen({ onUnlocked }: Props) {
       <div className="flex w-full max-w-xs flex-col items-center text-center">
         <img
           src="/heymama.jpeg"
+          srcSet="/heymama-160.webp 160w, /heymama-320.webp 320w, /heymama.jpeg 512w"
+          sizes="64px"
+          width={64}
+          height={64}
           alt=""
           className="size-16 rounded-2xl object-cover shadow-lg glow-ring"
         />
