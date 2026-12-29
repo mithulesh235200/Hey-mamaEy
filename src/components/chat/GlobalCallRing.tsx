@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Phone, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useChatState } from "@/lib/heymama";
+import { useChatState, type Space } from "@/lib/heymama";
 import { isCallActive, setPendingCallAccept } from "@/lib/callAccept";
 import { closeCallNotification, showCallNotification } from "@/lib/callNotify";
 import { startRingtone } from "@/lib/ringtone";
@@ -60,53 +60,94 @@ export function GlobalCallRing({
     setIncoming(null);
   };
 
-  // Join every room's call channel once per spaces/user change. The active
-  // space's offers are ignored — its own chat UI rings (no double ring).
+  // Join a room's call channel with the app-wide handlers. The channel may be
+  // SHARED with the open chat's call UI (supabase reuses a channel object per
+  // topic), so this must be idempotent: re-running never re-attaches handlers
+  // to a channel object we already hold — otherwise the ring would fire twice
+  // per invite after every spaces refresh.
+  const joinRoomCallChannel = (space: Space) => {
+    if (channelsRef.current.has(space.id)) return; // already joined (shared!)
+    const channel = supabase.channel(`in-app-call:${space.code}`, {
+      config: { broadcast: { self: false } },
+    });
+    channel
+      .on("broadcast", { event: "call-offer" }, ({ payload }: { payload: CallSignal }) => {
+        // Invites carry no SDP; SDP offers are targeted pair traffic (to:)
+        // inside an ongoing call and must never ring this overlay.
+        if (payload.offer || payload.from === userId) return;
+        if (space.id === activeSpaceIdRef.current) return; // the open chat rings itself
+        if (isCallActive()) return; // already calling / ringing elsewhere
+        if (incomingRef.current) return; // one ring at a time
+        if (dismissedRef.current.has(payload.callId)) return;
+        const ring: Ringing = {
+          spaceId: space.id,
+          spaceName: space.name,
+          spaceCode: space.code,
+          signal: payload,
+        };
+        incomingRef.current = ring;
+        setIncoming(ring);
+      })
+      .on("broadcast", { event: "call-end" }, ({ payload }: { payload: CallSignal }) => {
+        if (payload.from === userId) return;
+        if (payload.to && payload.to !== userId) return;
+        if (incomingRef.current?.signal.callId !== payload.callId) return;
+        // Only the person who INVITED us ending the call stops our ring —
+        // in a group call, another invitee's hang-up must keep it ringing.
+        if (payload.from !== incomingRef.current?.signal.from) return;
+        dismiss(payload.callId);
+      })
+      .subscribe((status) => {
+        // The open chat's call UI unsubscribes this SHARED topic when you
+        // leave that chat — without a rejoin, that room's app-wide ring was
+        // dead until reload. The map is cleared/updated FIRST by every
+        // intentional teardown (unmount, room removed), so only an outside
+        // teardown like this revives. supabase removes the closed object
+        // from its list before this callback runs, so we get a fresh join.
+        if (status !== "CLOSED") return;
+        if (channelsRef.current.get(space.id) !== channel) return;
+        channelsRef.current.delete(space.id);
+        joinRoomCallChannel(space);
+      });
+    channelsRef.current.set(space.id, channel);
+  };
+
+  // Join every room's call channel — DIFF style: only NEW rooms are joined,
+  // only REMOVED rooms are left. The old teardown-everything-and-rejoin on
+  // every spaces refresh raced supabase's async leave: the rejoin reused the
+  // still-"leaving" channel object, its join never happened, and the call
+  // channel died (calls and the app-wide ring failed from then on).
   useEffect(() => {
     if (!userId) return;
-    const channels = new Map<string, ReturnType<typeof supabase.channel>>();
+    const seen = new Set<string>();
     for (const space of spaces) {
-      const channel = supabase.channel(`in-app-call:${space.code}`, {
-        config: { broadcast: { self: false } },
-      });
-      channel
-        .on("broadcast", { event: "call-offer" }, ({ payload }: { payload: CallSignal }) => {
-          // Invites carry no SDP; SDP offers are targeted pair traffic (to:)
-          // inside an ongoing call and must never ring this overlay.
-          if (payload.offer || payload.from === userId) return;
-          if (space.id === activeSpaceIdRef.current) return; // the open chat rings itself
-          if (isCallActive()) return; // already calling / ringing elsewhere
-          if (incomingRef.current) return; // one ring at a time
-          if (dismissedRef.current.has(payload.callId)) return;
-          const ring: Ringing = {
-            spaceId: space.id,
-            spaceName: space.name,
-            spaceCode: space.code,
-            signal: payload,
-          };
-          incomingRef.current = ring;
-          setIncoming(ring);
-        })
-        .on("broadcast", { event: "call-end" }, ({ payload }: { payload: CallSignal }) => {
-          if (payload.from === userId) return;
-          if (payload.to && payload.to !== userId) return;
-          if (incomingRef.current?.signal.callId !== payload.callId) return;
-          // Only the person who INVITED us ending the call stops our ring —
-          // in a group call, another invitee's hang-up must keep it ringing.
-          if (payload.from !== incomingRef.current?.signal.from) return;
-          dismiss(payload.callId);
-        })
-        .subscribe();
-      channels.set(space.id, channel);
+      seen.add(space.id);
+      joinRoomCallChannel(space);
     }
-    channelsRef.current = channels;
+    for (const [spaceId, channel] of channelsRef.current) {
+      if (seen.has(spaceId)) continue;
+      channel.unsubscribe();
+      channelsRef.current.delete(spaceId);
+      if (incomingRef.current?.spaceId === spaceId) {
+        incomingRef.current = null;
+        setIncoming(null);
+      }
+    }
+    // joinRoomCallChannel reads channelsRef and closes over userId only —
+    // both are covered without re-running the join pass per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, spaces]);
+
+  // Final teardown ONLY (unmount). Spaces/userId changes must never drop the
+  // joined channels — see the diff effect above.
+  useEffect(() => {
     return () => {
-      for (const channel of channels.values()) channel.unsubscribe();
+      for (const channel of channelsRef.current.values()) channel.unsubscribe();
       channelsRef.current = new Map();
       incomingRef.current = null;
       setIncoming(null);
     };
-  }, [userId, spaces]);
+  }, []);
 
   // Ring while an unanswered call is showing, and stop ringing after 45s —
   // if the caller gave up without us ever hearing their call-end (tab

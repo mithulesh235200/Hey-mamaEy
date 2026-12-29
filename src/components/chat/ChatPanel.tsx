@@ -1080,6 +1080,14 @@ export function ChatPanel({
   // Throttle for typing-start broadcasts (one per second max).
   const typingStartSentRef = useRef(0);
   const knownMessageIdsRef = useRef(new Set(messages.map((message) => message.id)));
+  // Newest timestamp already recorded. Scroll-up pagination PREPENDS older rows
+  // (and jump-to-message does the same through a separate call site), so id
+  // tracking alone was never enough: every history page introduced ids the set
+  // had not seen and was therefore treated as a live arrival — firing the
+  // receive chime and the screen-reader announcement for hours-old messages.
+  const latestKnownAtRef = useRef(
+    messages.reduce((max, message) => Math.max(max, message.createdAt), 0),
+  );
   const notificationSpaceIdRef = useRef(space?.id);
 
   useEffect(() => {
@@ -1174,11 +1182,19 @@ export function ChatPanel({
     if (notificationSpaceIdRef.current !== space?.id) {
       notificationSpaceIdRef.current = space?.id;
       knownMessageIdsRef.current = new Set(messages.map((message) => message.id));
+      latestKnownAtRef.current = messages.reduce(
+        (max, message) => Math.max(max, message.createdAt),
+        0,
+      );
       return;
     }
     const newlyReceived = messages.filter(
       (message) =>
         !knownMessageIdsRef.current.has(message.id) &&
+        // Strictly newer than anything already recorded — a row older than the
+        // newest known message is a page of history being scrolled into view,
+        // never something that just arrived.
+        message.createdAt > latestKnownAtRef.current &&
         message.authorId !== userId &&
         !message.text?.startsWith(POLL_VOTE_PREFIX) &&
         !message.text?.startsWith(REPORT_PREFIX) &&
@@ -1186,7 +1202,14 @@ export function ChatPanel({
         !isGameControl(message.text) &&
         !isDrawGuessControl(message.text),
     );
-    messages.forEach((message) => knownMessageIdsRef.current.add(message.id));
+    // Record every id (history included) so a later live arrival cannot
+    // re-announce rows that were already on screen.
+    messages.forEach((message) => {
+      knownMessageIdsRef.current.add(message.id);
+      if (message.createdAt > latestKnownAtRef.current) {
+        latestKnownAtRef.current = message.createdAt;
+      }
+    });
     if (knownMessageIdsRef.current.size > 1000) {
       knownMessageIdsRef.current = new Set(messages.map((message) => message.id));
     }
@@ -2195,6 +2218,14 @@ export function ChatPanel({
         closeLightbox();
         return;
       }
+      // Full-surface tools first: a canvas or player should yield before the
+      // smaller panels underneath it.
+      if (showDoodle) return setShowDoodle(false);
+      if (showDrawTogether) return setShowDrawTogether(false);
+      if (drawGuessCard) return setDrawGuessCard(null);
+      if (watchVideoId) return setWatchVideoId(null);
+      if (showLivePicker) return setShowLivePicker(false);
+      if (showSearch) return setShowSearch(false);
       if (showPollModal) {
         setShowPollModal(false);
         setEventMode(false);
@@ -2213,6 +2244,9 @@ export function ChatPanel({
       setShowDisappearingMenu(false);
       setShowWallpaperMenu(false);
       setShowMuteMenu(false);
+      setShowDayPicker(false);
+      setShowToneMenu(false);
+      setShowColorMenu(false);
       setShowMobileActions(false);
       setShowMobileAttachments(false);
       setShowEmojiPicker(false);
@@ -2237,6 +2271,15 @@ export function ChatPanel({
     dictating,
     qrQuery,
     showQuickReplies,
+    showDoodle,
+    showDrawTogether,
+    drawGuessCard,
+    watchVideoId,
+    showLivePicker,
+    showSearch,
+    showDayPicker,
+    showToneMenu,
+    showColorMenu,
   ]);
 
   const handleTyping = (val: string) => {
@@ -2442,17 +2485,35 @@ export function ChatPanel({
   // switched spaces) — never yank them away from history. Other people's
   // arrivals while scrolled up are counted for the "N new messages" pill;
   // your own send always jumps to show it, like WhatsApp.
-  const prevScrollRef = useRef({ spaceId: space?.id ?? null, total: messages.length });
+  const prevScrollRef = useRef({
+    spaceId: space?.id ?? null,
+    total: messages.length,
+    firstId: messages[0]?.id ?? null,
+  });
   useEffect(() => {
     const prev = prevScrollRef.current;
     const spaceChanged = prev.spaceId !== (space?.id ?? null);
     const grew = messages.length > prev.total;
-    prevScrollRef.current = { spaceId: space?.id ?? null, total: messages.length };
+    // The list grows at the FRONT for a history page and at the BACK for a live
+    // arrival. `slice(prev.total)` assumed the latter, so scrolling up read the
+    // on-screen TAIL as if it had just arrived: that produced a bogus
+    // "N new messages" pill for history the user deliberately loaded, and could
+    // yank them back to the bottom when an old own-message happened to sit in
+    // that tail. Detect the direction from the first row instead.
+    const prepended = grew && messages[0]?.id !== prev.firstId;
+    prevScrollRef.current = {
+      spaceId: space?.id ?? null,
+      total: messages.length,
+      firstId: messages[0]?.id ?? null,
+    };
     if (spaceChanged) {
       // The space-switch reset already put us at the bottom — just land there.
       if (nearBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       return;
     }
+    // A merge from above: the prependComp effect below re-anchors the viewport,
+    // and these rows are not arrivals, so there is nothing to count or follow.
+    if (prepended) return;
     if (!nearBottomRef.current) {
       if (grew) {
         const added = messages.slice(prev.total);
@@ -3356,6 +3417,15 @@ export function ChatPanel({
     filesBusyRef.current = true;
     try {
       await sendPickedFiles(files);
+    } catch (error) {
+      // Per-file failures already toast inside sendPickedFiles, but anything
+      // that escapes it (validation blowing up while reading the bytes) would
+      // otherwise become an unhandled rejection on the fire-and-forget call
+      // sites, or be silently swallowed by a bare `.catch(() => undefined)`.
+      console.error("file send failed", error);
+      toast.error("Couldn't send one of those files", {
+        description: "Something went wrong reading it. Check the file and try again.",
+      });
     } finally {
       filesBusyRef.current = false;
       setAttachProgress(null);
@@ -3877,6 +3947,12 @@ export function ChatPanel({
   };
 
   const handleShareLocation = () => {
+    // Bail before the GPS prompt: `push` would reject this anyway, but the user
+    // should not be asked for location permission just to see "read-only room".
+    if (readOnlyForMe) {
+      toast.error("Read-only room", { description: "Only the host can post here." });
+      return;
+    }
     if (typeof window === "undefined" || !navigator.geolocation) {
       toast.error("Location is not supported on this device");
       return;
@@ -3884,12 +3960,16 @@ export function ChatPanel({
     toast.info("Acquiring GPS location...");
 
     const sendPosition = (pos: GeolocationPosition) => {
+      // `push` reports every failure itself (read-only, offline, send error)
+      // and resolves false, so only confirm when the message really went out —
+      // otherwise a failed share showed an error toast AND "Location shared!".
       void push("location", {
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
         locationName: "Current GPS Location",
+      }).then((sent) => {
+        if (sent && !isOffline()) toast.success("Location shared!");
       });
-      toast.success("Location shared!");
     };
 
     const failFinal = (err: GeolocationPositionError) => {
@@ -7584,7 +7664,7 @@ export function ChatPanel({
         </div>
       )}
       {showSoundboard && (
-        <div className="fixed bottom-24 left-4 z-40 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150">
+        <div className="absolute bottom-24 left-4 z-40 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between border-b border-border pb-2 mb-2">
             <div className="flex items-center gap-1.5 font-bold text-xs">
               <Music className="size-4 text-purple-400" />
@@ -7627,7 +7707,7 @@ export function ChatPanel({
         <div
           role="dialog"
           aria-label="Games"
-          className="fixed bottom-24 left-4 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150"
+          className="absolute bottom-24 left-4 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150"
         >
           <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
             <div className="flex items-center gap-1.5 text-xs font-bold">

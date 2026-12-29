@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -75,12 +75,7 @@ import {
   spacePassesFilter,
   type ChatFilterId,
 } from "@/lib/chatFilters";
-import { ChatLockDialog } from "./ChatLockDialog";
 import { FilterChips } from "./FilterChips";
-import { DeviceLinkModal } from "./DeviceLinkModal";
-import { BroadcastDialog } from "./BroadcastDialog";
-import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
-import { MeetDialog } from "./MeetDialog";
 import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
 import { openSelfSpace, useSelfSpaceId } from "@/lib/selfSpace";
@@ -102,7 +97,83 @@ import {
 } from "@/lib/theme";
 import { People } from "./People";
 
+// These five are only ever mounted from a click (unlock, link-QR, broadcast,
+// meet, broadcast-info). Keeping them dynamic drops ~60 KB of modal code out
+// of the first-paint graph — the desktop sidebar IS the boot path.
+const ChatLockDialog = lazy(() =>
+  import("./ChatLockDialog").then((m) => ({ default: m.ChatLockDialog })),
+);
+const DeviceLinkModal = lazy(() =>
+  import("./DeviceLinkModal").then((m) => ({ default: m.DeviceLinkModal })),
+);
+const BroadcastDialog = lazy(() =>
+  import("./BroadcastDialog").then((m) => ({ default: m.BroadcastDialog })),
+);
+const BroadcastInfoDialog = lazy(() =>
+  import("./BroadcastInfoDialog").then((m) => ({ default: m.BroadcastInfoDialog })),
+);
+const MeetDialog = lazy(() => import("./MeetDialog").then((m) => ({ default: m.MeetDialog })));
+
 const USER_STATUSES = ["🚀 Coding", "🎧 Music", "☕ Break", "💤 Away", "✨ Online"];
+
+/**
+ * A sidebar block that starts as one labelled row and expands in place.
+ *
+ * The desktop column stacked brand → theme → identity → key backup →
+ * create/join → people → chats, putting the first chat row ~1239px down the
+ * page: below the fold at BOTH 1280x800 and 1920x1080, so the chat list —
+ * the actual point of the app — was never on screen. Every block keeps its
+ * content, order and styling; it simply starts compact.
+ */
+function CollapsibleSection({
+  title,
+  icon,
+  className,
+  defaultOpen = false,
+  trailing,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  className?: string | undefined;
+  defaultOpen?: boolean;
+  /**
+   * Controls that stay reachable while folded (accent swatches, status
+   * picker). Folding must hide content, not capability.
+   */
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className={className}>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-secondary/50"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            {icon}
+            <span className="truncate text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+              {title}
+            </span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={
+              "ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform " +
+              (open ? "rotate-180" : "")
+            }
+          />
+        </button>
+        {trailing}
+      </div>
+      {open && children}
+    </div>
+  );
+}
 
 export function Sidebar({
   userId,
@@ -173,6 +244,27 @@ export function Sidebar({
   useEffect(() => {
     applyAccent(accent);
   }, [accent]);
+
+  // The status pill only toggled itself open, so once shown the menu sat over
+  // the name input and identity card until the pill was clicked again. Desktop
+  // has no tap-outside affordance, so wire the two standard dismissals.
+  useEffect(() => {
+    if (!showStatusMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-status-menu]")) return;
+      setShowStatusMenu(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowStatusMenu(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showStatusMenu]);
 
   useEffect(() => {
     const syncAppearance = () => {
@@ -480,7 +572,9 @@ export function Sidebar({
     return (
       <div
         key={s.id}
-        className={"side-chat-card group mb-1.5 " + (s.id === activeSpaceId ? "is-active" : "")}
+        className={
+          "side-chat-card group relative mb-1.5 " + (s.id === activeSpaceId ? "is-active" : "")
+        }
       >
         <button
           type="button"
@@ -529,99 +623,111 @@ export function Sidebar({
             <span className="side-badge shrink-0">{unread > 99 ? "99+" : unread}</span>
           )}
         </button>
-        {!archived && (
-          <>
-            <button
-              type="button"
-              onClick={() => handleToggleFavorite(s)}
-              aria-label={
-                favorite ? `Remove ${title} from Favourites` : `Add ${title} to Favourites`
-              }
-              title={favorite ? "Remove from Favourites" : "Add to Favourites"}
-              className={
-                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
-                (favorite
-                  ? "text-amber-400 opacity-100 hover:bg-amber-400/10"
-                  : "text-muted-foreground hover:bg-card hover:text-foreground")
-              }
-            >
-              <Star className={"size-3.5 " + (favorite ? "fill-current" : "")} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTogglePin(s)}
-              aria-label={pinned ? `Unpin ${title}` : `Pin ${title}`}
-              title={pinned ? "Unpin from My Rooms" : "Pin to My Rooms"}
-              className={
-                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
-                (pinned
-                  ? "text-primary opacity-100 hover:bg-primary/10"
-                  : "text-muted-foreground hover:bg-card hover:text-foreground")
-              }
-            >
-              <Pin className={"size-3.5 " + (pinned ? "fill-current" : "")} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleToggleUnread(s)}
-              aria-label={markedUnread ? `Mark ${title} as read` : `Mark ${title} as unread`}
-              title={markedUnread ? "Mark as read" : "Mark as unread"}
-              className={
-                "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
-                (markedUnread
-                  ? "text-primary opacity-100 hover:bg-primary/10"
-                  : "text-muted-foreground hover:bg-card hover:text-foreground")
-              }
-            >
-              {markedUnread ? <MailOpen className="size-3.5" /> : <Mail className="size-3.5" />}
-            </button>
+        {/* Row actions live OUTSIDE the flow. `md:opacity-0` used to hide them
+            visually only — as flex siblings each still claimed its `min-w-9`
+            (5 × 36px + gaps), which left the main button ~8px and crushed the
+            chat title to 0px on every desktop row. They now overlay the right
+            edge and only intercept clicks while the row is hovered/focused. */}
+        <div className="pointer-events-none absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 group-hover:pointer-events-auto group-focus-within:pointer-events-auto">
+          {!archived && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleToggleFavorite(s)}
+                aria-label={
+                  favorite ? `Remove ${title} from Favourites` : `Add ${title} to Favourites`
+                }
+                title={favorite ? "Remove from Favourites" : "Add to Favourites"}
+                className={
+                  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                  (favorite
+                    ? "text-amber-400 opacity-100 hover:bg-amber-400/10"
+                    : "text-muted-foreground hover:bg-card hover:text-foreground")
+                }
+              >
+                <Star className={"size-3.5 " + (favorite ? "fill-current" : "")} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTogglePin(s)}
+                aria-label={pinned ? `Unpin ${title}` : `Pin ${title}`}
+                title={pinned ? "Unpin from My Rooms" : "Pin to My Rooms"}
+                className={
+                  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                  (pinned
+                    ? "text-primary opacity-100 hover:bg-primary/10"
+                    : "text-muted-foreground hover:bg-card hover:text-foreground")
+                }
+              >
+                <Pin className={"size-3.5 " + (pinned ? "fill-current" : "")} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleUnread(s)}
+                aria-label={markedUnread ? `Mark ${title} as read` : `Mark ${title} as unread`}
+                title={markedUnread ? "Mark as read" : "Mark as unread"}
+                className={
+                  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 " +
+                  (markedUnread
+                    ? "text-primary opacity-100 hover:bg-primary/10"
+                    : "text-muted-foreground hover:bg-card hover:text-foreground")
+                }
+              >
+                {markedUnread ? <MailOpen className="size-3.5" /> : <Mail className="size-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleArchive(s)}
+                aria-label={`Archive ${title}`}
+                title="Archive chat"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-card hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              >
+                <Archive className="size-3.5" />
+              </button>
+            </>
+          )}
+          {archived && (
             <button
               type="button"
               onClick={() => handleToggleArchive(s)}
-              aria-label={`Archive ${title}`}
-              title="Archive chat"
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-card hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              aria-label={`Unarchive ${title}`}
+              title="Unarchive chat"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-primary opacity-100 transition-opacity hover:bg-primary/10 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
             >
-              <Archive className="size-3.5" />
+              <ArchiveRestore className="size-3.5" />
             </button>
-          </>
-        )}
-        {archived && (
+          )}
           <button
             type="button"
-            onClick={() => handleToggleArchive(s)}
-            aria-label={`Unarchive ${title}`}
-            title="Unarchive chat"
-            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg p-1.5 text-primary opacity-100 transition-opacity hover:bg-primary/10 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: `Leave "${title}"?`,
+                message: "You'll need a new invite link or code to come back.",
+                confirmLabel: "Leave",
+                destructive: true,
+              });
+              if (!ok) return;
+              const left = await leaveSpace(s.id);
+              toast[left ? "success" : "error"](left ? `Left ${title}` : "Couldn't leave Space");
+            }}
+            aria-label={`Leave ${title}`}
+            className="opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive min-h-9 min-w-9 inline-flex items-center justify-center"
           >
-            <ArchiveRestore className="size-3.5" />
+            <LogOut className="size-3.5" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={async () => {
-            const ok = await confirmAction({
-              title: `Leave "${title}"?`,
-              message: "You'll need a new invite link or code to come back.",
-              confirmLabel: "Leave",
-              destructive: true,
-            });
-            if (!ok) return;
-            const left = await leaveSpace(s.id);
-            toast[left ? "success" : "error"](left ? `Left ${title}` : "Couldn't leave Space");
-          }}
-          aria-label={`Leave ${title}`}
-          className="opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 rounded-lg p-1.5 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive min-h-9 min-w-9 inline-flex items-center justify-center"
-        >
-          <LogOut className="size-3.5" />
-        </button>
+        </div>
       </div>
     );
   };
 
   return (
-    <aside className="flex h-full w-full flex-col border-r border-border bg-sidebar">
-      <div className="border-b border-border p-4">
+    // The fixed furniture above the list (header + nudge + create + people)
+    // measures ~1165px, which exceeds a 1080p viewport once browser chrome is
+    // counted. With `main` clipping overflow, the list used to get 0px and the
+    // chats were unreachable with no scroll path. The aside is therefore the
+    // scroll container; the brand/search/settings header stays pinned.
+    <aside className="thin-scroll flex h-full w-full flex-col overflow-y-auto overflow-x-hidden border-r border-border bg-sidebar">
+      <div className="sticky top-0 z-20 border-b border-border bg-sidebar p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img
@@ -655,7 +761,10 @@ export function Sidebar({
             >
               <Megaphone className="size-4" />
             </button>
-            {activeUnread > 0 && (
+            {/* markAllSpacesAsRead() stamps EVERY space, archived included,
+                so the gate must count archived too — otherwise badges on
+                archived rooms were visible but had no way to clear them. */}
+            {activeUnread + archivedUnread > 0 && (
               <button
                 type="button"
                 onClick={handleMarkAllRead}
@@ -688,12 +797,18 @@ export function Sidebar({
             <span>{t("common.offline")}</span>
           </div>
         )}
-        <div className="side-card mt-3 space-y-2 p-2.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-              <Palette className="size-3" />
-              <span>{t("side.themeAccent")}</span>
-            </div>
+      </div>
+
+      {/* Theme/accent and identity are ordinary flow — and fold like the
+          blocks below. Only the brand, search and settings row above is
+          pinned, so scrolling down to the chat list leaves the whole
+          viewport for chats instead of losing ~455px to a docked panel. */}
+      <div className="px-4 pb-4">
+        <CollapsibleSection
+          title={t("side.themeAccent")}
+          icon={<Palette className="size-3" />}
+          className="side-card mt-3 space-y-2 p-2.5"
+          trailing={
             <div className="flex items-center gap-1">
               {ACCENTS.map((a) => (
                 <button
@@ -711,8 +826,8 @@ export function Sidebar({
                 />
               ))}
             </div>
-          </div>
-
+          }
+        >
           {/* Six themes now: 3 per row keeps the emoji + label readable. */}
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1 border border-border">
             {THEMES.map((themeDef) => (
@@ -735,19 +850,17 @@ export function Sidebar({
               </button>
             ))}
           </div>
-        </div>
+        </CollapsibleSection>
 
-        <div className="side-card mt-3 p-3.5 glow-ring">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="display-name"
-              className="text-[0.625rem] uppercase tracking-wider text-muted-foreground"
-            >
-              {t("side.yourName")}
-            </label>
+        <CollapsibleSection
+          title={t("side.yourName")}
+          icon={<Smile className="size-3" />}
+          className="side-card mt-3 p-3.5 glow-ring"
+          trailing={
             <div className="relative">
               <button
                 type="button"
+                data-status-menu=""
                 onClick={() => setShowStatusMenu((v) => !v)}
                 className="inline-flex items-center gap-1 rounded-full bg-secondary/80 px-2 py-0.5 text-[0.625rem] font-semibold text-primary transition-colors hover:bg-secondary"
               >
@@ -755,7 +868,10 @@ export function Sidebar({
                 <span>{userStatus}</span>
               </button>
               {showStatusMenu && (
-                <div className="absolute right-0 top-6 z-30 w-32 rounded-xl border border-border bg-card p-1 shadow-2xl animate-in zoom-in-95 duration-150">
+                <div
+                  data-status-menu=""
+                  className="absolute right-0 top-6 z-30 w-32 rounded-xl border border-border bg-card p-1 shadow-2xl animate-in zoom-in-95 duration-150"
+                >
                   {USER_STATUSES.map((st) => (
                     <button
                       key={st}
@@ -769,9 +885,11 @@ export function Sidebar({
                 </div>
               )}
             </div>
-          </div>
+          }
+        >
           <input
             id="display-name"
+            aria-label={t("side.yourName")}
             value={displayName === "You" ? "" : displayName}
             onChange={(event) => setDisplayName(event.target.value)}
             placeholder={t("side.namePh")}
@@ -894,17 +1012,25 @@ export function Sidebar({
               </button>
             </div>
           )}
-        </div>
+        </CollapsibleSection>
       </div>
 
-      <KeyBackupNudge onOpenSettings={onOpenSettings} className="border-b border-border p-3" />
+      <KeyBackupNudge
+        onOpenSettings={onOpenSettings}
+        className="border-b border-border p-3"
+        collapsible
+      />
 
-      <div className="space-y-3 border-b border-border p-3">
+      <CollapsibleSection
+        title={t("side.createSpace")}
+        icon={<Plus className="size-3" />}
+        className="space-y-3 border-b border-border p-3"
+        // With no spaces yet this form is the only thing the user can do,
+        // so it stays open; everyone else gets the chat list first.
+        defaultOpen={spaces.length === 0}
+      >
         <div className="side-card p-3">
-          <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            {t("side.createSpace")}
-          </p>
-          <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-background p-1 ring-1 ring-input">
             <button
               type="button"
               onClick={() => setNewMode("quick")}
@@ -916,8 +1042,7 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              ⚡ {t("side.quick")}{" "}
-              <span className="font-normal opacity-75">{t("side.quickSub")}</span>
+              {t("side.quick")} <span className="font-normal opacity-75">{t("side.quickSub")}</span>
             </button>
             <button
               type="button"
@@ -930,7 +1055,7 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              🔒 {t("side.private")}{" "}
+              {t("side.private")}{" "}
               <span className="font-normal opacity-75">{t("side.privateSub")}</span>
             </button>
           </div>
@@ -1011,11 +1136,11 @@ export function Sidebar({
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </button>
-      </div>
+      </CollapsibleSection>
 
-      <People userId={userId} variant="desktop" onDone={onNavigate} />
+      <People userId={userId} variant="desktop" onDone={onNavigate} collapsible />
 
-      <div className="thin-scroll flex-1 overflow-y-auto p-2">
+      <div className="p-2">
         {spaces.length > 0 && (
           <FilterChips
             value={chatFilter}
@@ -1209,39 +1334,51 @@ export function Sidebar({
       </div>
 
       {showLockDialog && (
-        <ChatLockDialog
-          mode="reveal"
-          codes={pendingHere}
-          onClose={() => setShowLockDialog(false)}
-        />
+        <Suspense fallback={null}>
+          <ChatLockDialog
+            mode="reveal"
+            codes={pendingHere}
+            onClose={() => setShowLockDialog(false)}
+          />
+        </Suspense>
       )}
 
       {showLinkQr && (
-        <DeviceLinkModal
-          onClose={() => {
-            setShowLinkQr(false);
-            setShowRestore(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <DeviceLinkModal
+            onClose={() => {
+              setShowLinkQr(false);
+              setShowRestore(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {showBroadcast && (
-        <BroadcastDialog
-          spaces={spaces}
-          onClose={() => setShowBroadcast(false)}
-          onOpenInfo={(record) => {
-            setShowBroadcast(false);
-            setBroadcastInfo(record);
-          }}
-        />
+        <Suspense fallback={null}>
+          <BroadcastDialog
+            spaces={spaces}
+            onClose={() => setShowBroadcast(false)}
+            onOpenInfo={(record) => {
+              setShowBroadcast(false);
+              setBroadcastInfo(record);
+            }}
+          />
+        </Suspense>
       )}
-      {showMeet && <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />}
+      {showMeet && (
+        <Suspense fallback={null}>
+          <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />
+        </Suspense>
+      )}
       {broadcastInfo && (
-        <BroadcastInfoDialog
-          record={broadcastInfo}
-          spaces={spaces}
-          onClose={() => setBroadcastInfo(null)}
-        />
+        <Suspense fallback={null}>
+          <BroadcastInfoDialog
+            record={broadcastInfo}
+            spaces={spaces}
+            onClose={() => setBroadcastInfo(null)}
+          />
+        </Suspense>
       )}
     </aside>
   );

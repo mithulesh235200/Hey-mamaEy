@@ -35,7 +35,7 @@ export function StickerTray({ onPick, onClose }: StickerTrayProps) {
     <div
       role="dialog"
       aria-label="Stickers"
-      className="fixed bottom-24 left-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150"
+      className="absolute bottom-24 left-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-3 shadow-2xl animate-in zoom-in-95 duration-150"
     >
       <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">

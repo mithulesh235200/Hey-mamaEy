@@ -8,7 +8,6 @@ import { Capacitor } from "@capacitor/core";
 import { MobileHome, type MobileTab } from "@/components/chat/MobileHome";
 import { LockScreen } from "@/components/chat/LockScreen";
 import { ChatLockGate } from "@/components/chat/ChatLockGate";
-import { SearchOverlay } from "@/components/chat/SearchOverlay";
 import { ConfirmHost } from "@/components/chat/ConfirmHost";
 import { GlobalCallRing } from "@/components/chat/GlobalCallRing";
 import { Sidebar } from "@/components/chat/Sidebar";
@@ -55,6 +54,11 @@ const ForwardDialog = lazy(() =>
 );
 const SettingsModal = lazy(() =>
   import("@/components/chat/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+// Search only ever opens on Ctrl+K / the magnifier, so its module (and its
+// deps) stay out of the first-paint graph — same treatment as Settings.
+const SearchOverlay = lazy(() =>
+  import("@/components/chat/SearchOverlay").then((m) => ({ default: m.SearchOverlay })),
 );
 
 export const Route = createFileRoute("/")({
@@ -180,9 +184,22 @@ function Index() {
   }, [lockState]);
 
   useEffect(() => {
-    const settingsPreloadTimer = window.setTimeout(() => {
-      void import("@/components/chat/SettingsModal");
-    }, 300);
+    // Warm the Settings chunk WITHOUT competing with first paint. It used to
+    // fire 300 ms after mount — dead centre of hydration and the first
+    // Supabase round-trip — so now we wait for `load` and then take an idle
+    // slot instead. Settings is opened by an explicit click, never at boot.
+    let preloadTimer = 0;
+    let preloadIdle = 0;
+    const preloadSettings = () => void import("@/components/chat/SettingsModal");
+    const schedulePreload = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        preloadIdle = window.requestIdleCallback(preloadSettings, { timeout: 4000 });
+      } else {
+        preloadTimer = window.setTimeout(preloadSettings, 3000);
+      }
+    };
+    if (document.readyState === "complete") schedulePreload();
+    else window.addEventListener("load", schedulePreload, { once: true });
     const syncPreferences = () => {
       setMobileQuickBar(localStorage.getItem("heymamaey.mobileBar") !== "false");
       const density = localStorage.getItem("heymamaey.density") || "comfortable";
@@ -198,7 +215,11 @@ function Index() {
     syncPreferences();
     window.addEventListener("heymamaey:preferences-updated", syncPreferences);
     return () => {
-      window.clearTimeout(settingsPreloadTimer);
+      window.removeEventListener("load", schedulePreload);
+      if (preloadTimer) window.clearTimeout(preloadTimer);
+      if (preloadIdle && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(preloadIdle);
+      }
       window.removeEventListener("heymamaey:preferences-updated", syncPreferences);
     };
   }, []);
@@ -522,7 +543,7 @@ function Index() {
       window.clearInterval(timer);
       window.removeEventListener("online", poll);
     };
-  }, []);
+  }, [lockState]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -566,18 +587,30 @@ function Index() {
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
 
+    // Only mobile has an overlay for Back to dismiss — there the Spaces list is
+    // a full-screen sheet, whereas on desktop the sidebar is permanently
+    // visible. Pushing a duplicate entry unconditionally made the first TWO
+    // desktop Back presses do nothing at all, and the handler set `mobileOpen`,
+    // which was invisible at the time but later dropped the mobile list over an
+    // open chat after a resize. Settings still closes on Escape, backdrop click
+    // and its own button, so desktop needs no shim entry of its own.
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+
     const backEntry = { heyMamaEyBackEntry: true };
     window.history.pushState(backEntry, "", window.location.href);
 
     const handleBrowserBack = () => {
       const current = backState.current;
+      // Re-check per event: the shim outlives orientation/resize changes, and
+      // opening the mobile overlay from a desktop-sized window is a no-op.
+      const mobileViewport = window.matchMedia("(max-width: 767px)").matches;
       if (current.settingsOpen) {
         setSettingsOpen(false);
-      } else if (current.activeSpace && !current.mobileOpen) {
+      } else if (mobileViewport && current.activeSpace && !current.mobileOpen) {
         // In a chat -> browser Back opens the Spaces list, never Profile.
         setMobileTab("spaces");
         setMobileOpen(true);
-      } else if (current.mobileOpen && current.mobileTab !== "spaces") {
+      } else if (mobileViewport && current.mobileOpen && current.mobileTab !== "spaces") {
         // On the mobile list overlay on Profile -> go to Spaces.
         setMobileTab("spaces");
         setMobileOpen(true);
@@ -639,7 +672,7 @@ function Index() {
   }
 
   return (
-    <main className="flex h-screen h-[100dvh] overflow-hidden bg-background text-foreground">
+    <main className="flex h-[100dvh] overflow-hidden bg-background text-foreground">
       <div className="hidden w-72 shrink-0 md:block border-r border-border lg:w-80">
         <Sidebar
           userId={state.userId}
@@ -730,11 +763,13 @@ function Index() {
         </Suspense>
       )}
       {searchOpen && (
-        <SearchOverlay
-          onClose={() => setSearchOpen(false)}
-          spaces={state.spaces}
-          onNavigate={navigateFromSearch}
-        />
+        <Suspense fallback={null}>
+          <SearchOverlay
+            onClose={() => setSearchOpen(false)}
+            spaces={state.spaces}
+            onNavigate={navigateFromSearch}
+          />
+        </Suspense>
       )}
       {/* App-wide ring: an incoming call rings on EVERY screen (Home, other
           chats). Answer jumps to the called chat, whose call UI consumes the

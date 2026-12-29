@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useEffect,
   useMemo,
   useRef,
@@ -80,14 +82,24 @@ import {
   spacePassesFilter,
   type ChatFilterId,
 } from "@/lib/chatFilters";
-import { ChatLockDialog } from "./ChatLockDialog";
-import { BroadcastDialog } from "./BroadcastDialog";
-import { BroadcastInfoDialog } from "./BroadcastInfoDialog";
-import { MeetDialog } from "./MeetDialog";
 import type { BroadcastRecord } from "@/lib/broadcastLists";
 import { FilterChips } from "./FilterChips";
 import { KeyBackupNudge } from "./KeyBackupNudge";
 import { People } from "./People";
+
+// Mounted only from a tap (unlock, broadcast, meet, broadcast-info) — kept
+// dynamic so these modals never ride along in the first-paint graph. Mirrors
+// the desktop sidebar.
+const ChatLockDialog = lazy(() =>
+  import("./ChatLockDialog").then((m) => ({ default: m.ChatLockDialog })),
+);
+const BroadcastDialog = lazy(() =>
+  import("./BroadcastDialog").then((m) => ({ default: m.BroadcastDialog })),
+);
+const BroadcastInfoDialog = lazy(() =>
+  import("./BroadcastInfoDialog").then((m) => ({ default: m.BroadcastInfoDialog })),
+);
+const MeetDialog = lazy(() => import("./MeetDialog").then((m) => ({ default: m.MeetDialog })));
 
 type MobileHomeProps = {
   userId: string;
@@ -903,11 +915,13 @@ export function MobileHome({
               )}
 
               {showLockDialog && (
-                <ChatLockDialog
-                  mode="reveal"
-                  codes={pendingHere}
-                  onClose={() => setShowLockDialog(false)}
-                />
+                <Suspense fallback={null}>
+                  <ChatLockDialog
+                    mode="reveal"
+                    codes={pendingHere}
+                    onClose={() => setShowLockDialog(false)}
+                  />
+                </Suspense>
               )}
             </section>
           </div>
@@ -1014,22 +1028,30 @@ export function MobileHome({
       </nav>
 
       {showBroadcast && (
-        <BroadcastDialog
-          spaces={spaces}
-          onClose={() => setShowBroadcast(false)}
-          onOpenInfo={(record) => {
-            setShowBroadcast(false);
-            setBroadcastInfo(record);
-          }}
-        />
+        <Suspense fallback={null}>
+          <BroadcastDialog
+            spaces={spaces}
+            onClose={() => setShowBroadcast(false)}
+            onOpenInfo={(record) => {
+              setShowBroadcast(false);
+              setBroadcastInfo(record);
+            }}
+          />
+        </Suspense>
       )}
-      {showMeet && <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />}
+      {showMeet && (
+        <Suspense fallback={null}>
+          <MeetDialog onClose={() => setShowMeet(false)} userId={userId} />
+        </Suspense>
+      )}
       {broadcastInfo && (
-        <BroadcastInfoDialog
-          record={broadcastInfo}
-          spaces={spaces}
-          onClose={() => setBroadcastInfo(null)}
-        />
+        <Suspense fallback={null}>
+          <BroadcastInfoDialog
+            record={broadcastInfo}
+            spaces={spaces}
+            onClose={() => setBroadcastInfo(null)}
+          />
+        </Suspense>
       )}
 
       {/* Long-press action sheet: backdrop (dismiss) → dialog card, the same

@@ -107,6 +107,20 @@ export const Route = createRootRoute({
   errorComponent: ErrorComponent,
 });
 
+// The Supabase origin is only contacted after hydration, so by default the
+// browser pays a fresh TCP+TLS handshake on the very first RPC (Lighthouse
+// measured ~100 ms of it). Resolve the origin once so the shell can warm it
+// during HTML parse; a malformed URL just skips the hint instead of throwing.
+const SUPABASE_PRECONNECT = (() => {
+  const raw = import.meta.env["VITE_SUPABASE_URL"] || import.meta.env["NEXT_PUBLIC_SUPABASE_URL"];
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+})();
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     // suppressHydrationWarning: the theme boot script below legitimately
@@ -117,6 +131,9 @@ function RootShell({ children }: { children: ReactNode }) {
     // are silenced — the subtree still hydrates strictly.
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        {SUPABASE_PRECONNECT && (
+          <link rel="preconnect" href={SUPABASE_PRECONNECT} crossOrigin="anonymous" />
+        )}
         <HeadContent />
         {/* Applies the saved theme/accent before first paint so non-dark
             themes never flash the default dark background on load. */}

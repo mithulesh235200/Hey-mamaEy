@@ -23,9 +23,14 @@ export default defineConfig(() => ({
               // The on-device speech stack (voice-note transcription) is
               // dynamic-imported and must load ONLY on the first "Show
               // text" tap — never fold it into an eager vendor chunk.
+              // Same for QR scanning/generation: jsqr + qrcode.react are
+              // reached only from click-opened modals (scan, my-QR, device
+              // link), all of which are dynamic imports.
               if (
                 id.includes("node_modules/@huggingface/") ||
-                id.includes("node_modules/onnxruntime-")
+                id.includes("node_modules/onnxruntime-") ||
+                id.includes("node_modules/jsqr") ||
+                id.includes("node_modules/qrcode")
               ) {
                 return undefined;
               }

@@ -2,9 +2,10 @@
 // Add a friend once with their code, then chat without sharing space links.
 // Two variants: "desktop" (Sidebar tailwind) and "mobile" (mobile-* classes).
 
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Copy,
   Inbox,
   MessageCircle,
@@ -40,14 +41,27 @@ import {
   type DmRequest,
 } from "@/lib/dmRequests";
 import { t } from "@/lib/i18n";
-import { FriendQrModal } from "./FriendQrModal";
-import { ScanAddModal } from "./ScanAddModal";
+// Both open only from an explicit tap ("My QR" / "Scan"), and between them they
+// drag qrcode.react + jsQR into the first-paint graph — People is imported
+// statically by both the desktop sidebar and the mobile home. Keep them dynamic.
+const FriendQrModal = lazy(() =>
+  import("./FriendQrModal").then((m) => ({ default: m.FriendQrModal })),
+);
+const ScanAddModal = lazy(() =>
+  import("./ScanAddModal").then((m) => ({ default: m.ScanAddModal })),
+);
 
 type PeopleProps = {
   userId: string;
   variant: "desktop" | "mobile";
   /** Called after opening a chat (close panel / navigate). */
   onDone?: (() => void) | undefined;
+  /**
+   * Desktop sidebar only: fold the whole card down to its header row so the
+   * panel stops pushing the chat list ~170px further below the fold. Mobile
+   * (a full-screen tab) keeps the always-expanded card.
+   */
+  collapsible?: boolean;
 };
 
 /**
@@ -103,7 +117,9 @@ function RenameEditor({
   );
 }
 
-export function People({ userId, variant, onDone }: PeopleProps) {
+export function People({ userId, variant, onDone, collapsible = false }: PeopleProps) {
+  // Collapsed by default in the desktop sidebar; always expanded as a mobile tab.
+  const [panelOpen, setPanelOpen] = useState(!collapsible);
   const contacts = useContacts();
   const photos = useContactPhotos();
   // THEIR synced photo wins; the picture you set on this device is the
@@ -115,6 +131,12 @@ export function People({ userId, variant, onDone }: PeopleProps) {
   const avatars: Record<string, string> = {};
   for (const c of contacts) avatars[c.id] = profilePhotos[c.id] ?? photos[c.id] ?? "";
   const dmRequests = useDmRequests();
+  // Pending DM requests are time-sensitive: folding this panel must never
+  // hide them, so the block opens itself when one arrives. Only the count
+  // changing re-runs this — collapsing by hand afterwards still sticks.
+  useEffect(() => {
+    if (collapsible && dmRequests.length > 0) setPanelOpen(true);
+  }, [collapsible, dmRequests.length]);
   const [friendId, setFriendId] = useState("");
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -570,234 +592,276 @@ export function People({ userId, variant, onDone }: PeopleProps) {
           )}
         </section>
 
-        {showMyQr && <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />}
-        {showScan && <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />}
+        {showMyQr && (
+          <Suspense fallback={null}>
+            <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />
+          </Suspense>
+        )}
+        {showScan && (
+          <Suspense fallback={null}>
+            <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />
+          </Suspense>
+        )}
       </div>
     );
   }
 
+  const panelLabel =
+    contacts.length > 0
+      ? t("people.headerCount").replace("{n}", String(contacts.length))
+      : t("mob.people");
+
   return (
     <div className="side-card m-3 p-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-          <Users className="size-3" />
-          <span>
-            {contacts.length > 0
-              ? t("people.headerCount").replace("{n}", String(contacts.length))
-              : t("mob.people")}
-          </span>
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={() => void copyOwnCode()}
-        title={t("people.copyCodeTip")}
-        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg bg-background px-2.5 py-2 ring-1 ring-input hover:ring-accent"
-      >
-        <span className="min-w-0">
-          <span className="block text-left text-[0.625rem] text-muted-foreground">
-            {t("people.codeSub")}
-          </span>
-          <span className="block truncate text-left font-mono text-xs font-semibold tracking-widest">
-            {userId}
-          </span>
-        </span>
-        <Copy className="size-3.5 shrink-0 text-muted-foreground" />
-      </button>
-      <div className="mt-1.5 flex gap-1.5">
+      {collapsible ? (
         <button
           type="button"
-          onClick={() => setShowScan(true)}
-          title={t("people.scanTip")}
-          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary/10 px-2 py-1.5 text-[0.6875rem] font-bold text-primary transition-colors hover:bg-primary/20"
+          onClick={() => setPanelOpen((v) => !v)}
+          aria-expanded={panelOpen}
+          className="-mx-1 flex w-full items-center justify-between gap-2 rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-secondary/50"
         >
-          <ScanLine className="size-3.5" aria-hidden="true" /> {t("set.scanQr")}
+          <span className="flex min-w-0 items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            <Users className="size-3" />
+            <span>{panelLabel}</span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={
+              "size-3.5 shrink-0 text-muted-foreground transition-transform " +
+              (panelOpen ? "rotate-180" : "")
+            }
+          />
         </button>
-        <button
-          type="button"
-          onClick={() => setShowMyQr(true)}
-          title={t("people.myQrTip")}
-          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-[0.6875rem] font-bold text-secondary-foreground transition-colors hover:text-foreground"
-        >
-          <QrCode className="size-3.5" aria-hidden="true" /> {t("people.myQr")}
-        </button>
-      </div>
-      <div className="mt-2 flex gap-1.5">
-        <input
-          value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
-          placeholder={t("people.nickname")}
-          maxLength={40}
-          autoComplete="off"
-          aria-label="Friend nickname"
-          className="min-w-0 w-24 shrink-0 rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-accent"
-        />
-        <input
-          value={friendId}
-          onChange={(e) => setFriendId(e.target.value.toUpperCase())}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="MAMA-1234-EYAB"
-          autoComplete="off"
-          maxLength={64}
-          aria-label="Friend identity code"
-          className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs tracking-widest outline-none ring-1 ring-input focus:ring-accent"
-        />
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={actionBusy}
-          aria-label="Add friend"
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-accent px-2.5 text-xs font-semibold text-accent-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          <UserPlus className="size-3.5" />
-        </button>
-      </div>
-      {dmRequests.length > 0 && (
-        <div className="mt-3" data-testid="dm-requests">
-          <p className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-            <Inbox className="size-3" />
-            <span>{t("people.requestsCount").replace("{n}", String(dmRequests.length))}</span>
-          </p>
-          <div className="mt-1.5 space-y-1">
-            {dmRequests.map((req) => (
-              <div
-                key={`${req.pairKey}:${req.requester}`}
-                className="flex items-center gap-2 rounded-xl bg-background px-2 py-1.5 ring-1 ring-input"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-foreground">
-                    {requestLabel(req)}
-                  </span>
-                  <span className="block truncate font-mono text-[0.625rem] text-muted-foreground">
-                    {req.requester}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleAccept(req)}
-                  disabled={actionBusy}
-                  aria-label={`Accept request from ${requestLabel(req)}`}
-                  title={t("people.accept")}
-                  className="shrink-0 rounded-lg bg-primary px-2 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-                >
-                  {t("people.accept")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDecline(req)}
-                  disabled={actionBusy}
-                  aria-label={`Decline request from ${requestLabel(req)}`}
-                  title={t("people.decline")}
-                  className="shrink-0 rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
-                >
-                  {t("people.decline")}
-                </button>
-              </div>
-            ))}
+      ) : (
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            <Users className="size-3" />
+            <span>{panelLabel}</span>
           </div>
         </div>
       )}
-      {contacts.length > 0 && (
-        <div className="thin-scroll mt-2 max-h-56 space-y-1 overflow-y-auto">
-          {contacts.map((c) => (
-            <div
-              key={c.id}
-              className="group flex items-center gap-2 rounded-xl px-2 py-1.5 text-muted-foreground hover:bg-card hover:text-foreground"
+      {panelOpen && (
+        <>
+          <button
+            type="button"
+            onClick={() => void copyOwnCode()}
+            title={t("people.copyCodeTip")}
+            className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg bg-background px-2.5 py-2 ring-1 ring-input hover:ring-accent"
+          >
+            <span className="min-w-0">
+              <span className="block text-left text-[0.625rem] text-muted-foreground">
+                {t("people.codeSub")}
+              </span>
+              <span className="block truncate text-left font-mono text-xs font-semibold tracking-widest">
+                {userId}
+              </span>
+            </span>
+            <Copy className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+          <div className="mt-1.5 flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowScan(true)}
+              title={t("people.scanTip")}
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary/10 px-2 py-1.5 text-[0.6875rem] font-bold text-primary transition-colors hover:bg-primary/20"
             >
-              {renamingId === c.id ? (
-                // An input can't live inside the row's chat <button>, so the
-                // whole row swaps to the editor while the name is being typed.
-                <div className="min-w-0 flex-1">
-                  <RenameEditor
-                    label={c.nickname}
-                    value={renameValue}
-                    onChange={setRenameValue}
-                    onSave={() => saveRename(c)}
-                    onCancel={() => setRenamingId(null)}
-                  />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleChat(c)}
-                  disabled={actionBusy}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
-                >
-                  {avatars[c.id] && (
-                    <img
-                      src={avatars[c.id]}
-                      alt=""
-                      className="size-8 shrink-0 rounded-full object-cover"
-                    />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-foreground">
-                      {c.nickname}
+              <ScanLine className="size-3.5" aria-hidden="true" /> {t("set.scanQr")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMyQr(true)}
+              title={t("people.myQrTip")}
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-[0.6875rem] font-bold text-secondary-foreground transition-colors hover:text-foreground"
+            >
+              <QrCode className="size-3.5" aria-hidden="true" /> {t("people.myQr")}
+            </button>
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            <input
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder={t("people.nickname")}
+              maxLength={40}
+              autoComplete="off"
+              aria-label="Friend nickname"
+              className="min-w-0 w-24 shrink-0 rounded-lg bg-background px-2.5 py-2 text-xs outline-none ring-1 ring-input focus:ring-accent"
+            />
+            <input
+              value={friendId}
+              onChange={(e) => setFriendId(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              placeholder="MAMA-1234-EYAB"
+              autoComplete="off"
+              maxLength={64}
+              aria-label="Friend identity code"
+              className="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs tracking-widest outline-none ring-1 ring-input focus:ring-accent"
+            />
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={actionBusy}
+              aria-label="Add friend"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-accent px-2.5 text-xs font-semibold text-accent-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <UserPlus className="size-3.5" />
+            </button>
+          </div>
+          {dmRequests.length > 0 && (
+            <div className="mt-3" data-testid="dm-requests">
+              <p className="flex items-center gap-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+                <Inbox className="size-3" />
+                <span>{t("people.requestsCount").replace("{n}", String(dmRequests.length))}</span>
+              </p>
+              <div className="mt-1.5 space-y-1">
+                {dmRequests.map((req) => (
+                  <div
+                    key={`${req.pairKey}:${req.requester}`}
+                    className="flex items-center gap-2 rounded-xl bg-background px-2 py-1.5 ring-1 ring-input"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-foreground">
+                        {requestLabel(req)}
+                      </span>
+                      <span className="block truncate font-mono text-[0.625rem] text-muted-foreground">
+                        {req.requester}
+                      </span>
                     </span>
-                    <span className="block truncate font-mono text-[0.625rem] text-muted-foreground">
-                      {c.id}
-                    </span>
-                    <span className="block truncate text-[0.625rem]">
-                      {c.keyChanged ? (
-                        <span className="font-semibold text-destructive">
-                          {t("people.keyChangedShort")}
-                        </span>
-                      ) : c.keyprint ? (
-                        <span className="text-emerald-400">
-                          {t("people.keyShort").replace("{key}", c.keyprint.slice(0, 9))}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">{t("people.unverified")}</span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => startRename(c)}
-                aria-label={`Rename ${c.nickname}`}
-                title={t("people.renameTip")}
-                className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary"
-              >
-                <Pencil className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleChat(c)}
-                disabled={actionBusy}
-                aria-label={`Chat with ${c.nickname}`}
-                title={t("people.chatTip")}
-                className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary disabled:opacity-50"
-              >
-                <MessageCircle className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleInvite(c)}
-                disabled={actionBusy}
-                aria-label={`Invite ${c.nickname}`}
-                title={t("people.invitePushTip")}
-                className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-emerald-400 disabled:opacity-50"
-              >
-                <Send className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRemove(c)}
-                aria-label={`Remove ${c.nickname}`}
-                title={t("set.removeBtn")}
-                className="rounded-lg p-1.5 transition-colors hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleAccept(req)}
+                      disabled={actionBusy}
+                      aria-label={`Accept request from ${requestLabel(req)}`}
+                      title={t("people.accept")}
+                      className="shrink-0 rounded-lg bg-primary px-2 py-1 text-[0.6875rem] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {t("people.accept")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDecline(req)}
+                      disabled={actionBusy}
+                      aria-label={`Decline request from ${requestLabel(req)}`}
+                      title={t("people.decline")}
+                      className="shrink-0 rounded-lg px-2 py-1 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+                    >
+                      {t("people.decline")}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
+          )}
+          {contacts.length > 0 && (
+            <div className="thin-scroll mt-2 max-h-56 space-y-1 overflow-y-auto">
+              {contacts.map((c) => (
+                <div
+                  key={c.id}
+                  className="group flex items-center gap-2 rounded-xl px-2 py-1.5 text-muted-foreground hover:bg-card hover:text-foreground"
+                >
+                  {renamingId === c.id ? (
+                    // An input can't live inside the row's chat <button>, so the
+                    // whole row swaps to the editor while the name is being typed.
+                    <div className="min-w-0 flex-1">
+                      <RenameEditor
+                        label={c.nickname}
+                        value={renameValue}
+                        onChange={setRenameValue}
+                        onSave={() => saveRename(c)}
+                        onCancel={() => setRenamingId(null)}
+                      />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleChat(c)}
+                      disabled={actionBusy}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
+                    >
+                      {avatars[c.id] && (
+                        <img
+                          src={avatars[c.id]}
+                          alt=""
+                          className="size-8 shrink-0 rounded-full object-cover"
+                        />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-foreground">
+                          {c.nickname}
+                        </span>
+                        <span className="block truncate font-mono text-[0.625rem] text-muted-foreground">
+                          {c.id}
+                        </span>
+                        <span className="block truncate text-[0.625rem]">
+                          {c.keyChanged ? (
+                            <span className="font-semibold text-destructive">
+                              {t("people.keyChangedShort")}
+                            </span>
+                          ) : c.keyprint ? (
+                            <span className="text-emerald-400">
+                              {t("people.keyShort").replace("{key}", c.keyprint.slice(0, 9))}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">{t("people.unverified")}</span>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => startRename(c)}
+                    aria-label={`Rename ${c.nickname}`}
+                    title={t("people.renameTip")}
+                    className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleChat(c)}
+                    disabled={actionBusy}
+                    aria-label={`Chat with ${c.nickname}`}
+                    title={t("people.chatTip")}
+                    className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-primary disabled:opacity-50"
+                  >
+                    <MessageCircle className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleInvite(c)}
+                    disabled={actionBusy}
+                    aria-label={`Invite ${c.nickname}`}
+                    title={t("people.invitePushTip")}
+                    className="rounded-lg p-1.5 transition-colors hover:bg-secondary hover:text-emerald-400 disabled:opacity-50"
+                  >
+                    <Send className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(c)}
+                    aria-label={`Remove ${c.nickname}`}
+                    title={t("set.removeBtn")}
+                    className="rounded-lg p-1.5 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
-      {showMyQr && <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />}
-      {showScan && <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />}
+      {showMyQr && (
+        <Suspense fallback={null}>
+          <FriendQrModal userId={userId} onClose={() => setShowMyQr(false)} />
+        </Suspense>
+      )}
+      {showScan && (
+        <Suspense fallback={null}>
+          <ScanAddModal userId={userId} onClose={() => setShowScan(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
