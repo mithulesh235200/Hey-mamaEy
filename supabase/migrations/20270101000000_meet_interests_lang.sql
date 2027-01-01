@@ -182,11 +182,13 @@ $$;
 
 -- 3. Keep the old signature alive as a wrapper so a client that has not
 --    picked up the new build keeps working through the deploy window
---    (it simply ran with "any language").
+--    (it simply ran with "any language"). The defaults MUST match the
+--    original declaration exactly — CREATE OR REPLACE refuses to REMOVE
+--    parameter defaults from an existing function (error 42P13).
 CREATE OR REPLACE FUNCTION public.meet_join(
   p_me text,
-  p_topic text,
-  p_avoid text
+  p_topic text DEFAULT 'random',
+  p_avoid text DEFAULT ''
 )
 RETURNS jsonb
 LANGUAGE plpgsql
