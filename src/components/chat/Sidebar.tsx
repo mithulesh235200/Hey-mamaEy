@@ -821,7 +821,10 @@ export function Sidebar({
                   onClick={() => setAccent(a.id)}
                   title={t("side.accentTip").replace("{name}", t(`accent.${a.id}`))}
                   className={
-                    "size-4 rounded-full transition-transform " +
+                    // size-6: Lighthouse/WCAG want a 24px target — the old
+                    // size-4 (16px) swatch in gap-1 had its 24px safety
+                    // circle intersecting the neighbour, failing target-size.
+                    "size-6 rounded-full transition-transform " +
                     (accent === a.id
                       ? "scale-125 ring-2 ring-primary ring-offset-1 ring-offset-background"
                       : "hover:scale-110 opacity-75")
@@ -1046,7 +1049,7 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              {t("side.quick")} <span className="font-normal opacity-75">{t("side.quickSub")}</span>
+              {t("side.quick")} <span className="font-normal">{t("side.quickSub")}</span>
             </button>
             <button
               type="button"
@@ -1059,8 +1062,7 @@ export function Sidebar({
                   : "text-muted-foreground hover:text-foreground")
               }
             >
-              {t("side.private")}{" "}
-              <span className="font-normal opacity-75">{t("side.privateSub")}</span>
+              {t("side.private")} <span className="font-normal">{t("side.privateSub")}</span>
             </button>
           </div>
           <div className="mt-1.5 flex gap-2">

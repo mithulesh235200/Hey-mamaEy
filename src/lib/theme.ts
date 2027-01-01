@@ -51,18 +51,22 @@ export const THEMES: ThemeDef[] = [
   },
 ];
 
+// `fg` is the text color ON the accent: cyan/emerald/rose are bright
+// enough that white lands at 2.3–3.6:1 (WCAG AA needs 4.5:1 for the
+// 11–12px button labels), so they take black — same pattern gold has
+// always used. Violet (5.7:1 with white) keeps its light foreground.
 export const ACCENTS: { id: Accent; label: string; color: string; hsl: string; fg: string }[] = [
-  { id: "cyan", label: "Electric Cyan", color: "#06b6d4", hsl: "hsl(188 94% 43%)", fg: "#ffffff" },
+  { id: "cyan", label: "Electric Cyan", color: "#06b6d4", hsl: "hsl(188 94% 43%)", fg: "#000000" },
   {
     id: "emerald",
     label: "Neon Emerald",
     color: "#10b981",
     hsl: "hsl(160 84% 39%)",
-    fg: "#ffffff",
+    fg: "#000000",
   },
   { id: "violet", label: "Ultra Violet", color: "#8b5cf6", hsl: "hsl(262 83% 58%)", fg: "#ffffff" },
   { id: "gold", label: "Solar Gold", color: "#f59e0b", hsl: "hsl(38 92% 48%)", fg: "#000000" },
-  { id: "rose", label: "Vibrant Rose", color: "#f43f5e", hsl: "hsl(343 89% 60%)", fg: "#ffffff" },
+  { id: "rose", label: "Vibrant Rose", color: "#f43f5e", hsl: "hsl(343 89% 60%)", fg: "#000000" },
 ];
 
 function isTheme(value: unknown): value is Theme {
