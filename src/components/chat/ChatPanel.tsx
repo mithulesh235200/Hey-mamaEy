@@ -556,6 +556,22 @@ export function ChatPanel({
     };
   }, [showMobileActions]);
   const [showMobileAttachments, setShowMobileAttachments] = useState(false);
+  // The ＋ panel opens as a dropdown on desktop now, so a press outside it
+  // dismisses it (Escape is already handled by the composer's global key
+  // listener). Works for mobile's inline grid too.
+  const attachPanelRef = useRef<HTMLDivElement>(null);
+  const attachToggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showMobileAttachments) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (attachPanelRef.current?.contains(target)) return;
+      if (attachToggleRef.current?.contains(target)) return;
+      setShowMobileAttachments(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showMobileAttachments]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
   // True while `lightbox` shows view-once media: no download button, no
@@ -5862,151 +5878,9 @@ export function ChatPanel({
       <footer className="border-t border-border bg-sidebar p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         {/* Composer follows the message column (max-w-[72rem]) so Send
             lines up with the chat instead of stretching to the edge on
-            ultrawide screens; the band itself stays full-bleed. */}
-        <div className="mx-auto w-full max-w-[72rem]">
-          <div className="mb-2 hidden items-center justify-between md:flex">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {QUICK_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setText((t) => t + emoji)}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card text-sm transition-transform hover:scale-125 hover:bg-secondary"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {charCount > 0 && (
-                <span className="text-[0.625rem] font-mono text-muted-foreground">
-                  {charCount} chars · {wordCount} words
-                </span>
-              )}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowGifsMenu((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
-                >
-                  <span>🖼️ GIFs & Stickers</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker((v) => !v)}
-                  aria-label="Show emoji picker"
-                  aria-expanded={showEmojiPicker}
-                  className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary hover:bg-secondary transition-colors"
-                >
-                  <span>😀 Emoji</span>
-                </button>
-
-                {showEmojiPicker && (
-                  <div className="absolute bottom-full right-0 z-40 mb-2 hidden w-80 md:block">
-                    <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
-                  </div>
-                )}
-
-                {showGifsMenu && (
-                  <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
-                    <div className="px-2 py-0.5 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                      GIFs & Animated Stickers
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scroll p-1">
-                      {[
-                        {
-                          label: "Party 🎉",
-                          url: "https://media.giphy.com/media/l2JIdnF6aJnAqzmy4/giphy.gif",
-                        },
-                        {
-                          label: "Mindblown 🤯",
-                          url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif",
-                        },
-                        {
-                          label: "High Five 🙌",
-                          url: "https://media.giphy.com/media/3oEJHV0z8S7WM4MwnK/giphy.gif",
-                        },
-                        {
-                          label: "Dance 💃",
-                          url: "https://media.giphy.com/media/l3vRlT2k2L35CboWY/giphy.gif",
-                        },
-                        {
-                          label: "Cat Vibe 🐱",
-                          url: "https://media.giphy.com/media/GeimqsH0TLDt4tScGw/giphy.gif",
-                        },
-                        {
-                          label: "Applause 👏",
-                          url: "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif",
-                        },
-                        {
-                          label: "Cool 😎",
-                          url: "https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif",
-                        },
-                        {
-                          label: "Shocked 😱",
-                          url: "https://media.giphy.com/media/LpLd2NGvOtAXVAkEFz/giphy.gif",
-                        },
-                      ].map((gif) => (
-                        <button
-                          key={gif.url}
-                          type="button"
-                          onClick={() => {
-                            setShowGifsMenu(false);
-                            void push("image", { dataUrl: gif.url, fileName: `${gif.label}.gif` });
-                          }}
-                          className="group relative overflow-hidden rounded-xl border border-border bg-secondary/50 p-1 hover:border-primary transition-all"
-                        >
-                          <SafeImg
-                            src={gif.url}
-                            alt={gif.label}
-                            label="GIF"
-                            className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
-                          />
-                          <span className="mt-0.5 block truncate text-[0.5625rem] font-semibold text-center">
-                            {gif.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowSnippetsMenu((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
-                >
-                  <Zap className="size-3 text-amber-400 fill-amber-400" />
-                  <span>Snippets</span>
-                </button>
-
-                {showSnippetsMenu && (
-                  <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-1">
-                    <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                      Quick Templates
-                    </div>
-                    {DRAFT_TEMPLATES.map((tmpl, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setText(tmpl);
-                          setShowSnippetsMenu(false);
-                        }}
-                        className="w-full text-left rounded-xl px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors truncate"
-                      >
-                        {tmpl}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
+            ultrawide screens; the band itself stays full-bleed. `relative`
+            anchors the ＋ attachment dropdown above the input row. */}
+        <div className="relative mx-auto w-full max-w-[72rem]">
           {typingArray.length > 0 && (
             <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground italic animate-pulse">
               <span className="size-2 rounded-full bg-primary animate-ping" />
@@ -6090,7 +5964,10 @@ export function ChatPanel({
             </div>
           )}
           {showMobileAttachments && (
-            <div className="mb-2 space-y-2 md:hidden">
+            <div
+              ref={attachPanelRef}
+              className="mb-2 space-y-2 md:absolute md:bottom-full md:left-0 md:z-50 md:w-96 md:max-w-[calc(100vw-2rem)] md:rounded-2xl md:border md:border-border md:bg-card/95 md:p-3 md:shadow-2xl md:backdrop-blur-md"
+            >
               {[
                 {
                   label: "Send",
@@ -6413,113 +6290,49 @@ export function ChatPanel({
               ))}
             </div>
           )}
-          {/* Mobile: flex-nowrap so the whole composer stays on ONE line —
-            the buttons are shrink-0 and the textarea gives up width
-            (min-w-0) instead of pushing Send onto a second row. Desktop
-            keeps wrapping: its attach tray is far too wide for one line. */}
-          <div className="flex flex-nowrap items-end gap-1 md:flex-wrap md:gap-2">
-            <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
-              <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
-                <Zap className="size-4 text-emerald-400" />
-              </IconBtn>
-              <IconBtn label="Send image" onClick={() => mediaInputRef.current?.click()}>
-                <ImageIcon className="size-4" />
-              </IconBtn>
-              <IconBtn label="Stickers" onClick={() => openSidePanel("stickers")}>
-                <Sticker className="size-4 text-orange-400" />
-              </IconBtn>
-              <IconBtn
-                label="Send next photo or video as view-once"
-                onClick={() => {
-                  setViewOnce((v) => {
-                    const next = !v;
-                    if (next) toast.info("Next photo or video will be view-once");
-                    return next;
-                  });
-                }}
-                className={viewOnce ? "text-primary ring-1 ring-primary" : ""}
+          {/* One line at every width: the buttons are shrink-0 and the
+            textarea gives up width (min-w-0) instead of pushing Send onto a
+            second row. The old inline 18-button attach tray is gone —
+            desktop opens the same ＋ panel mobile uses, which already carries
+            every tray action (P2P, view-once, HD, poll, doodle, …). */}
+          <div className="flex flex-nowrap items-end gap-1 md:gap-2">
+            <div className="hidden min-w-0 items-center gap-1.5 overflow-x-auto lg:flex">
+              {QUICK_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => setText((t) => t + emoji)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card text-sm transition-transform hover:scale-125 hover:bg-secondary"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowEmojiPicker((value) => !value)}
+                aria-label="Show emoji picker"
+                aria-expanded={showEmojiPicker}
+                className="mobile-icon-button !size-9 shrink-0"
               >
-                <EyeOff className="size-4" />
-              </IconBtn>
-              <IconBtn
-                label={
-                  photoHd
-                    ? "Send photos in HD (tap for standard)"
-                    : "Send photos in standard quality (tap for HD)"
-                }
-                onClick={() => {
-                  const next = !photoHd;
-                  setPhotoHd(next);
-                  setPhotoHdState(next);
-                  toast.info(
-                    next ? "Photos will send in HD" : "Photos will send in standard quality",
-                  );
-                }}
-                className={photoHd ? "text-primary ring-1 ring-primary" : ""}
-              >
-                <Sparkles className="size-4" />
-              </IconBtn>
-              <IconBtn label="Send document" onClick={() => fileInputRef.current?.click()}>
-                <Paperclip className="size-4" />
-              </IconBtn>
-              <IconBtn label="Send audio file" onClick={() => audioInputRef.current?.click()}>
-                <AudioLines className="size-4" />
-              </IconBtn>
-              <IconBtn label="Share Location" onClick={handleShareLocation}>
-                <MapPin className="size-4 text-emerald-400" />
-              </IconBtn>
-              <IconBtn label="Share live location" onClick={() => setShowLivePicker(true)}>
-                <Navigation className="size-4 text-red-400" />
-              </IconBtn>
-              <IconBtn label="Soundboard FX" onClick={toggleSoundboard}>
-                <Music className="size-4 text-purple-400" />
-              </IconBtn>
-              <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
-                <BarChart2 className="size-4" />
-              </IconBtn>
-              <IconBtn
-                label="Create event"
-                onClick={() => {
-                  setEventMode(true);
-                  setEventDate("");
-                  setEventTime("");
-                  setEventPlace("");
-                  setShowPollModal(true);
-                }}
-              >
-                <CalendarDays className="size-4" />
-              </IconBtn>
-              <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
-                <Pencil className="size-4" />
-              </IconBtn>
-              <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
-                <PenLine className="size-4" />
-              </IconBtn>
-              <IconBtn label="Games" onClick={() => openSidePanel("games")}>
-                <Gamepad2 className="size-4 text-indigo-400" />
-              </IconBtn>
-              <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
-                <Paintbrush className="size-4" />
-              </IconBtn>
-              <IconBtn label="Share contact" onClick={() => setShowShareContact(true)}>
-                <UserPlus className="size-4" />
-              </IconBtn>
+                <Smile className="size-5" />
+              </button>
+              {/* Desktop's picker used to hang off the old top strip; it now
+                  anchors to this button (mobile keeps its inline one). */}
+              {showEmojiPicker && (
+                <div className="absolute bottom-full left-0 z-40 mb-2 hidden w-80 md:block">
+                  <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
+                </div>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => setShowEmojiPicker((value) => !value)}
-              aria-label="Show emoji picker"
-              aria-expanded={showEmojiPicker}
-              className="mobile-icon-button !size-9 shrink-0 md:hidden"
-            >
-              <Smile className="size-5" />
-            </button>
-            <button
-              type="button"
+              ref={attachToggleRef}
               onClick={() => setShowMobileAttachments((value) => !value)}
               aria-label="Show attachment options"
               aria-expanded={showMobileAttachments}
-              className="mobile-icon-button !size-9 shrink-0 md:hidden"
+              className="mobile-icon-button !size-9 shrink-0"
             >
               <Plus className="size-5" />
             </button>
@@ -6636,6 +6449,11 @@ export function ChatPanel({
               aria-label={editing ? t("chat.editMsg") : t("chat.message")}
               className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
             />
+            {charCount > 0 && (
+              <span className="hidden shrink-0 text-[0.625rem] font-mono text-muted-foreground md:block">
+                {charCount} chars · {wordCount} words
+              </span>
+            )}
             <IconBtn
               label={dictating ? t("chat.voiceStop") : t("chat.voiceType")}
               onClick={toggleDictation}
@@ -6716,6 +6534,99 @@ export function ChatPanel({
                     Goes out automatically while the app is open. A 🔁 repeat lines up the next one
                     by itself.
                   </p>
+                </div>
+              )}
+            </div>
+            <div className="relative hidden shrink-0 md:block">
+              <IconBtn label="GIFs & Stickers" onClick={() => setShowGifsMenu((v) => !v)}>
+                <span className="text-[0.625rem] font-bold">GIF</span>
+              </IconBtn>
+              {showGifsMenu && (
+                <div className="absolute bottom-full right-0 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
+                  <div className="px-2 py-0.5 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    GIFs & Animated Stickers
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scroll p-1">
+                    {[
+                      {
+                        label: "Party 🎉",
+                        url: "https://media.giphy.com/media/l2JIdnF6aJnAqzmy4/giphy.gif",
+                      },
+                      {
+                        label: "Mindblown 🤯",
+                        url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif",
+                      },
+                      {
+                        label: "High Five 🙌",
+                        url: "https://media.giphy.com/media/3oEJHV0z8S7WM4MwnK/giphy.gif",
+                      },
+                      {
+                        label: "Dance 💃",
+                        url: "https://media.giphy.com/media/l3vRlT2k2L35CboWY/giphy.gif",
+                      },
+                      {
+                        label: "Cat Vibe 🐱",
+                        url: "https://media.giphy.com/media/GeimqsH0TLDt4tScGw/giphy.gif",
+                      },
+                      {
+                        label: "Applause 👏",
+                        url: "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif",
+                      },
+                      {
+                        label: "Cool 😎",
+                        url: "https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif",
+                      },
+                      {
+                        label: "Shocked 😱",
+                        url: "https://media.giphy.com/media/LpLd2NGvOtAXVAkEFz/giphy.gif",
+                      },
+                    ].map((gif) => (
+                      <button
+                        key={gif.url}
+                        type="button"
+                        onClick={() => {
+                          setShowGifsMenu(false);
+                          void push("image", { dataUrl: gif.url, fileName: `${gif.label}.gif` });
+                        }}
+                        className="group relative overflow-hidden rounded-xl border border-border bg-secondary/50 p-1 hover:border-primary transition-all"
+                      >
+                        <SafeImg
+                          src={gif.url}
+                          alt={gif.label}
+                          label="GIF"
+                          className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
+                        />
+                        <span className="mt-0.5 block truncate text-[0.5625rem] font-semibold text-center">
+                          {gif.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="relative hidden shrink-0 md:block">
+              <IconBtn label="Snippets" onClick={() => setShowSnippetsMenu((v) => !v)}>
+                <Zap className="size-4 text-amber-400 fill-amber-400" />
+              </IconBtn>
+              {showSnippetsMenu && (
+                <div className="absolute bottom-full right-0 z-40 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-1">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    Quick Templates
+                  </div>
+                  {DRAFT_TEMPLATES.map((tmpl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setText(tmpl);
+                        setShowSnippetsMenu(false);
+                      }}
+                      className="w-full text-left rounded-xl px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors truncate"
+                    >
+                      {tmpl}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
