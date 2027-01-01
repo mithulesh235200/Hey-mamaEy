@@ -101,7 +101,7 @@
   --secondary-foreground: oklch(0.18 0.02 240);
   --muted: oklch(0.94 0.01 240);
   --muted-foreground: oklch(0.48 0.02 240);
-  --accent: oklch(0.55 0.18 220);
+  --accent: oklch(0.48 0.18 220);
   --accent-foreground: oklch(0.99 0 0);
   --destructive: oklch(0.62 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
@@ -122,6 +122,23 @@
   --chat-texture:
     radial-gradient(circle at 20% 10%, oklch(0.55 0.2 152 / 6%), transparent 45%),
     radial-gradient(circle at 85% 80%, oklch(0.55 0.18 220 / 6%), transparent 50%);
+}
+
+/* Light theme + accent: the boot script inlines the vivid accent as
+   `--primary` (right for buttons — bright bg, black label), but as TEXT on
+   the near-white light surfaces cyan/gold measure ~2.2:1 (WCAG AA needs
+   4.5:1). So text paints a 60%-blackened mix of the SAME accent: every
+   choice lands ≥5.8:1 even over a bg-primary/25 tint on secondary, hue
+   intact. Backgrounds, borders and buttons keep the vivid accent — only
+   glyph color changes. Unlayered + !important so it beats Tailwind's
+   layered utilities, including the three legacy `!text-primary` sites. */
+[data-theme="light"] {
+  --primary-text: color-mix(in srgb, var(--primary) 40%, black);
+}
+[data-theme="light"] .text-primary,
+[data-theme="light"] .hover\:text-primary:hover,
+[data-theme="light"] .\!text-primary {
+  color: var(--primary-text) !important;
 }
 
 [data-theme="cyberpunk"] {
