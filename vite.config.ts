@@ -59,6 +59,14 @@ export default defineConfig(() => ({
   plugins: [
     tanstackStart({
       server: { entry: "server" },
+      // Bake the root document at build time. It renders the same splash
+      // shell for EVERY visitor (no cookies, no loaders, no request-
+      // dependent code in the routes — verified), and Vercel's routing
+      // serves `handle: filesystem` BEFORE the __server function, so this
+      // takes the ~550 ms cold-lambda TTFB out of the LCP chain (it was
+      // 59% of LCP on the live site). crawlLinks off: the splash HTML is
+      // the only page we want, and a dead anchor would fail the build.
+      prerender: { enabled: true, crawlLinks: false },
     }),
     nitro({
       preset: "vercel",
