@@ -382,8 +382,13 @@ export type Database = {
         Returns: Json;
       };
       meet_join: {
-        Args: { p_avoid?: string; p_me: string; p_topic?: string };
-        /** {status:'matched', other, space} | {status:'waiting', waiting} | {status:'busy'}. */
+        Args: { p_avoid?: string; p_lang?: string; p_me: string; p_topic?: string };
+        /** {status:'matched', other, space, mine, theirs} | {status:'waiting', waiting} | {status:'busy'}. mine/theirs are the interest lists behind the match badge (meet v2 migration). */
+        Returns: Json;
+      };
+      meet_pool_counts: {
+        Args: Record<string, never>;
+        /** {interestTag: waitingCount, …} — aggregate counts only, never identities. */
         Returns: Json;
       };
       meet_leave: {
