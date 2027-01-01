@@ -410,6 +410,12 @@ const EN: Dict = {
   "set.tapRemove": "Tap again to remove",
   "set.removeLock": "Remove lock",
 
+  // account tab — retention notice (the real policy lives in heymama.ts
+  // RETENTION_MS: "off" still means a 7-day global default)
+  "set.retTitle": "Data retention",
+  "set.retSub":
+    "Chats auto-delete after 7 days by default — even with auto-destruct Off. A Space can go shorter (24h) or longer (30d) from the ⏱ menu in the chat header. Broadcast read receipts are kept for 7 days.",
+
   // storage tab
   "set.storSub": "What this device keeps for the app — and how to free space when it fills up.",
   "set.storInUse": "App storage in use",
@@ -428,6 +434,12 @@ const EN: Dict = {
 
   // tips tab
   "set.tipsSub": "Every gesture and key the app knows — try a few.",
+  "set.diagTitle": "Diagnostics",
+  "set.diagSub":
+    "Something broken? Copy a report with this device, browser and any recent errors — paste it into your bug report.",
+  "set.diagBtn": "Copy diagnostics",
+  "set.diagDone": "Copied",
+  "set.diagFail": "Couldn't copy — your browser blocked the clipboard.",
   "set.tipS1": "In the message box",
   "set.tipS2": "On a message",
   "set.tipS3": "In the chat list",

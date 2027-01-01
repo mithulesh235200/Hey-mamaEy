@@ -9,6 +9,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
+import { installErrorReporting } from "@/lib/errorReport";
 import { LANG_LOADED_EVENT } from "@/lib/i18n";
 import {
   PREFERENCES_EVENT,
@@ -90,13 +91,22 @@ export const Route = createRootRoute({
       { property: "og:title", content: "HeyMamaEy" },
       { property: "og:description", content: "Anonymous code-based chat and file sharing." },
       { property: "og:type", content: "website" },
+      // Absolute URL + 1200×630 card (public/og.jpg) — link previews in
+      // WhatsApp/Twitter/Discord render nothing without these.
+      { property: "og:url", content: "https://www.heymamey.me/" },
+      { property: "og:image", content: "https://www.heymamey.me/og.jpg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://www.heymamey.me/og.jpg" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
+      // Single route ("/"): the apex host 308s here, so www is canonical.
+      { rel: "canonical", href: "https://www.heymamey.me/" },
       { rel: "manifest", href: "/manifest.json" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "apple-touch-icon", href: "/heymama.jpeg" },
@@ -183,6 +193,10 @@ function RootComponent() {
 
   // "auto" theme: repaint across the 7am/7pm boundary without a reload.
   useEffect(() => startAutoThemeTicker(), []);
+
+  // Uncaught errors + rejected promises go to the diagnostics buffer
+  // (Settings → Help → Copy diagnostics) instead of dying in the console.
+  useEffect(() => installErrorReporting(), []);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;

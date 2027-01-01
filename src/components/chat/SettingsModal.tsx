@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useEscapeClose } from "@/lib/a11y";
+import { buildDiagnostics, getErrorEntries, hasErrorEntries } from "@/lib/errorReport";
 import {
   ArrowLeft,
   X,
@@ -2336,6 +2337,18 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     )}
                   </div>
                 </div>
+
+                {/* DATA RETENTION — the real policy (heymama.ts
+                    RETENTION_MS) deletes everything after 7 days even with
+                    auto-destruct "Off"; users were never told. One
+                    plain-language card where privacy settings live. */}
+                <div className="rounded-2xl border border-border bg-card p-4">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                    <Shield className="size-3.5 text-primary" aria-hidden="true" />
+                    {t("set.retTitle")}
+                  </h4>
+                  <p className="mt-1 text-[0.6875rem] text-muted-foreground">{t("set.retSub")}</p>
+                </div>
               </div>
             )}
 
@@ -2541,6 +2554,8 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
                     </ul>
                   </div>
                 ))}
+
+                <DiagnosticsCard />
               </div>
             )}
           </div>
@@ -2562,6 +2577,77 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
 
       {showScanQr && <ScanLinkModal onClose={() => setShowScanQr(false)} />}
       {showLinkQr && <DeviceLinkModal onClose={() => setShowLinkQr(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Help tab: one-click copy of the client error buffer (errorReport.ts)
+ * plus environment context. The badge shows only when something actually
+ * went wrong this session — a clean run copies a short all-clear report.
+ */
+function DiagnosticsCard() {
+  const [copied, setCopied] = useState(false);
+  const errorCount = getErrorEntries().length;
+
+  const copyDiagnostics = async () => {
+    const text = buildDiagnostics();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // Insecure context / permission denied: fall back to a hidden
+      // textarea + execCommand, which still works in WebViews.
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } else {
+      toast.error(t("set.diagFail"));
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-muted/20 p-3">
+      <p className="mb-1 flex items-center gap-2 text-xs font-bold text-primary">
+        <Copy className="size-3.5" aria-hidden="true" />
+        {t("set.diagTitle")}
+        {hasErrorEntries() && (
+          <span
+            className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-destructive"
+            title={`${errorCount} error${errorCount === 1 ? "" : "s"} captured this session`}
+          >
+            {errorCount}
+          </span>
+        )}
+      </p>
+      <p className="mb-2 text-[0.6875rem] text-muted-foreground">{t("set.diagSub")}</p>
+      <button
+        type="button"
+        onClick={() => void copyDiagnostics()}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-bold text-foreground transition-colors hover:bg-secondary"
+      >
+        {copied ? (
+          <Check className="size-3.5 text-emerald-400" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" aria-hidden="true" />
+        )}
+        {copied ? t("set.diagDone") : t("set.diagBtn")}
+      </button>
     </div>
   );
 }
