@@ -885,6 +885,11 @@ export function MessageBubble({
   // The reaction-chip popover lives OUTSIDE the action bar, so the
   // outside-click guard below needs to know about its subtree too.
   const reactorsRef = useRef<HTMLDivElement>(null);
+  // The ⋯ menu anchors to the action bar; for messages at the top of the
+  // scroll area "up" has no room, so it flips downward instead (measured
+  // in the layout effect below).
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuOpensUp, setMenuOpensUp] = useState(true);
 
   // Entering bulk-select closes any per-bubble popup so no menu, reaction
   // picker or reactor list lingers behind the selection overlay.
@@ -1043,6 +1048,33 @@ export function MessageBubble({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [showMenu, showReactions, showReactionPicker, showReactors]);
+
+  // The menu grows upward from the action bar (bottom-8), which clipped it
+  // to its last two items for messages at the top of the scroll area — the
+  // "half the features missing" report. Measure the nearest clipping
+  // ancestor when it opens (and again when the reminder / report sub-picker
+  // changes its height) and flip it downward when "up" can't fit it.
+  useLayoutEffect(() => {
+    if (!showMenu) return;
+    const el = menuRef.current;
+    const anchor = (el?.offsetParent as HTMLElement | null) ?? null;
+    if (!el || !anchor) return;
+    const need = el.offsetHeight + 32; // 2rem anchor gap: bottom-8 / top-8
+    let clip: HTMLElement | null = null;
+    for (let p: HTMLElement | null = anchor; p; p = p.parentElement) {
+      const style = getComputedStyle(p);
+      if (style.overflowY !== "visible" || style.overflowX !== "visible") {
+        clip = p;
+        break;
+      }
+    }
+    if (!clip) return;
+    const a = anchor.getBoundingClientRect();
+    const c = clip.getBoundingClientRect();
+    const roomUp = a.bottom - c.top - 8;
+    const roomDown = c.bottom - a.top - 8;
+    setMenuOpensUp(roomUp >= need || roomUp >= roomDown);
+  }, [showMenu, showRemindPicker, showReportPicker]);
 
   // No global cancel here: cancelling on every bubble unmount kills readout
   // of other messages when switching spaces / deleting one message.
@@ -2407,9 +2439,10 @@ export function MessageBubble({
 
           {showMenu && (
             <div
-              className={`absolute bottom-8 z-40 w-44 rounded-2xl border border-border bg-card/95 backdrop-blur-md p-1.5 shadow-2xl animate-in zoom-in-95 duration-150 ${
-                mine ? "right-0" : "left-0 sm:left-auto sm:right-0"
-              }`}
+              ref={menuRef}
+              className={`absolute z-40 w-44 rounded-2xl border border-border bg-card/95 backdrop-blur-md p-1.5 shadow-2xl animate-in zoom-in-95 duration-150 ${
+                menuOpensUp ? "bottom-8" : "top-8"
+              } ${mine ? "right-0" : "left-0 sm:left-auto sm:right-0"}`}
             >
               {showRemindPicker ? (
                 <>

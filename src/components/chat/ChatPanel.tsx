@@ -4311,733 +4311,744 @@ export function ChatPanel({
         </div>
       )}
       <header className="relative flex flex-col border-b border-border bg-sidebar px-3 py-2.5 sm:px-4 sm:py-3">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs transition-opacity hover:opacity-90 md:hidden"
-            aria-label="Back to spaces"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowChatInfo(true)}
-            aria-label="Chat info"
-            title="Chat info"
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left transition-colors hover:bg-secondary/60 sm:gap-3"
-          >
-            {headerContact && (
-              <div className="size-10 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
-                {headerPhoto ? (
-                  <img src={headerPhoto} alt="" className="size-full object-cover" />
-                ) : (
-                  <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
-                    {headerContact.nickname.charAt(0).toUpperCase()}
-                  </span>
-                )}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-bold text-foreground">{chatTitle}</h2>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
-                <span className="whitespace-nowrap font-mono font-semibold text-primary">
-                  <span className="hidden min-[400px]:inline">Code: </span>
-                  {space.code}
-                </span>
-                <span
-                  title="Text messages are encrypted in your browser (AES-GCM) before upload; the database only stores ciphertext."
-                  className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
-                >
-                  🔒 E2E
-                </span>
-                {space.hasPassword && (
-                  <span
-                    title="This room is password-protected."
-                    className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-400"
-                  >
-                    <span className="hidden min-[400px]:inline">🔑 Protected</span>
-                    <span className="min-[400px]:hidden" aria-label="Protected">
-                      🔑
+        {/* Same contract as the composer footer: the band stays full-bleed
+            while its content sits in the centered 72rem column the messages
+            use, so the title and tool row stop stretching on wide screens. */}
+        <div className="mx-auto w-full max-w-[72rem]">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={onOpenSidebar}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs transition-opacity hover:opacity-90 md:hidden"
+              aria-label="Back to spaces"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowChatInfo(true)}
+              aria-label="Chat info"
+              title="Chat info"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl text-left transition-colors hover:bg-secondary/60 sm:gap-3"
+            >
+              {headerContact && (
+                <div className="size-10 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
+                  {headerPhoto ? (
+                    <img src={headerPhoto} alt="" className="size-full object-cover" />
+                  ) : (
+                    <span className="flex size-full items-center justify-center text-sm font-bold text-primary">
+                      {headerContact.nickname.charAt(0).toUpperCase()}
                     </span>
-                  </span>
-                )}
-                {directPartner &&
-                membersReady &&
-                (partnerOnline || typeof partnerSeenAt === "number") ? (
-                  <span className="flex min-w-0 items-center gap-1 truncate">
-                    <span
-                      className={`size-1.5 shrink-0 rounded-full ${
-                        partnerOnline ? "bg-emerald-400" : "bg-muted-foreground/60"
-                      }`}
-                    />
-                    <span
-                      className={`truncate ${partnerOnline ? "font-semibold text-emerald-400" : ""}`}
-                    >
-                      {partnerOnline
-                        ? "online"
-                        : typeof partnerSeenAt === "number"
-                          ? lastSeenLabel(partnerSeenAt)
-                          : ""}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
-                    <span className="size-1.5 rounded-full bg-emerald-400" />
-                    <span className="truncate">
-                      {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
-                    </span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </button>
-
-          <div className="flex shrink-0 items-center gap-1 md:hidden">
-            <button
-              type="button"
-              onClick={() => shareSpace()}
-              aria-label="Share space"
-              title="Share space"
-              className="mobile-icon-button !size-10"
-            >
-              <Share2 className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCallMode("voice")}
-              aria-label="Start voice call"
-              title="Voice call"
-              className="mobile-icon-button !size-10"
-            >
-              <Phone className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCallMode("video")}
-              aria-label="Start video call"
-              title="Video call"
-              className="mobile-icon-button !size-10"
-            >
-              <Video className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMobileActions((value) => !value)}
-              aria-label={showMobileActions ? "Hide space actions" : "Show space actions"}
-              aria-expanded={showMobileActions}
-              title="More space actions"
-              className="mobile-icon-button !size-10"
-            >
-              <MoreHorizontal className="size-5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="ml-11 mt-1 flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground md:hidden">
-          <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
-          <span className="truncate">
-            {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
-          </span>
-        </div>
-
-        <div
-          className={`chat-action-bar ${showMobileActions ? "grid grid-cols-5" : "hidden"} mt-3 gap-2 rounded-2xl border border-border bg-background/50 p-2 [&>button]:min-h-10 [&>button]:min-w-10 md:mt-0 md:flex md:flex-wrap md:gap-1 md:rounded-none md:border-0 md:bg-transparent md:p-0`}
-        >
-          <button
-            type="button"
-            onClick={() => setShowPinSetup((v) => !v)}
-            title={spacePin ? "Lock Space / PIN Settings" : "Set Space PIN Lock"}
-            className={
-              "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
-              (spacePin ? "text-primary ring-1 ring-primary/40" : "")
-            }
-          >
-            {spacePin ? <Lock className="size-4 text-primary" /> : <Unlock className="size-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleChatLockToggle}
-            title={
-              spaceChatLocked
-                ? "Chat Lock: on — click to lock this chat now"
-                : "Chat Lock: hide this chat behind your passcode"
-            }
-            className={
-              "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
-              (spaceChatLocked ? "text-primary ring-1 ring-primary/40" : "")
-            }
-          >
-            <LockKeyhole className="size-4" />
-          </button>
-
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowDisappearingMenu((v) => !v)}
-              title="Disappearing Messages"
-              className={
-                "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors " +
-                (disappearingTimer !== "off" ? "text-primary ring-1 ring-primary" : "")
-              }
-            >
-              <Clock className="size-4" />
-            </button>
-            {showDisappearingMenu && (
-              <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                  Auto-destruct
-                </div>
-                {(["off", "24h", "7d", "30d"] as DisappearingTimer[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => changeDisappearingTimer(t)}
-                    className={
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors " +
-                      (disappearingTimer === t
-                        ? "bg-primary text-primary-foreground font-semibold"
-                        : "hover:bg-secondary text-muted-foreground")
-                    }
-                  >
-                    <span>{t === "off" ? "Off (Default 7d)" : t}</span>
-                    {disappearingTimer === t && <Check className="size-3" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={exportChatHistory}
-            title="Export Chat Backup (.json)"
-            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
-          >
-            <FileDown className="size-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => importInputRef.current?.click()}
-            title="Import Chat Backup"
-            aria-label="Import chat backup"
-            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
-          >
-            <FileUp className="size-4" />
-          </button>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => void handleImportFile(e.target.files?.[0])}
-          />
-
-          <button
-            type="button"
-            onClick={handleClearChat}
-            title="Clear chat for me"
-            aria-label="Clear chat for me"
-            className="rounded-xl bg-card p-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-          >
-            <Eraser className="size-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGalleryModal(true)}
-            title="Space Media Gallery"
-            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
-          >
-            <FolderOpen className="size-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowStorageManager(true)}
-            title="Space Storage Manager"
-            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
-          >
-            <HardDrive className="size-4 text-amber-400" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMutedSound((v) => !v)}
-            title={mutedSound || !soundEffectsEnabled ? "Unmute sounds" : "Mute sounds"}
-            aria-pressed={mutedSound || !soundEffectsEnabled}
-            className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
-          >
-            {mutedSound || !soundEffectsEnabled ? (
-              <VolumeX className="size-4 text-destructive" />
-            ) : (
-              <Volume2 className="size-4 text-primary" />
-            )}
-          </button>
-
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowWallpaperMenu((v) => !v)}
-              title="Chat Wallpaper"
-              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors"
-            >
-              <Sparkles className="size-4" />
-            </button>
-            {showWallpaperMenu && (
-              <div className="absolute right-0 top-10 z-40 w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <p className="px-2.5 pb-1 pt-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-                  This chat
-                </p>
-                {(["default", "dots", "grid", "cosmic"] as WallpaperStyle[]).map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => changeWallpaper(w)}
-                    className={
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs capitalize transition-colors " +
-                      (!customWallpaper && wallpaper === w
-                        ? "bg-primary text-primary-foreground font-semibold"
-                        : "hover:bg-secondary text-muted-foreground")
-                    }
-                  >
-                    <span>{w}</span>
-                    {!customWallpaper && wallpaper === w && <Check className="size-3" />}
-                  </button>
-                ))}
-                <div className="mx-2 my-1 h-px bg-border" />
-                <button
-                  type="button"
-                  onClick={() => wallpaperFileRef.current?.click()}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                >
-                  <ImageIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="flex-1 text-left">
-                    {customWallpaper ? "Change picture…" : "Upload picture…"}
-                  </span>
-                  {customWallpaper && <Check className="size-3 text-primary" aria-hidden="true" />}
-                </button>
-                {customWallpaper && (
-                  <button
-                    type="button"
-                    onClick={removeCustomWallpaper}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                  >
-                    <X className="size-3.5 shrink-0" aria-hidden="true" />
-                    Remove picture
-                  </button>
-                )}
-                {space && chatWallpapers[space.code] && (
-                  <>
-                    <div className="mx-2 my-1 h-px bg-border" />
-                    <button
-                      type="button"
-                      onClick={clearChatWallpaper}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                    >
-                      <Check className="size-3.5" aria-hidden="true" /> Use default for this chat
-                    </button>
-                    <button
-                      type="button"
-                      onClick={makeWallpaperGlobal}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
-                    >
-                      <Sparkles className="size-3.5" aria-hidden="true" /> Apply to all chats
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowStarredModal(true)}
-            title="Starred Messages"
-            className="relative rounded-xl bg-card p-2 text-muted-foreground hover:text-amber-400 transition-colors shrink-0"
-          >
-            <Star className="size-4" />
-            {starredIds.size > 0 && (
-              <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 font-mono text-[0.5625rem] font-bold text-black shadow-sm">
-                {starredIds.size}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              // Closing the bar also drops any active type filter and the
-              // picked day — the next search starts clean.
-              if (showSearch) {
-                setSearchFilter("all");
-                setSearchDay(null);
-                setShowDayPicker(false);
-              }
-              setShowSearch((v) => !v);
-            }}
-            title="Search messages"
-            className={
-              "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
-              (showSearch ? "text-primary ring-1 ring-primary" : "")
-            }
-          >
-            <Search className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void toggleDesktopNotifications()}
-            title={
-              notificationsEnabled
-                ? "Desktop notifications: on (click to turn off)"
-                : "Turn on desktop notifications"
-            }
-            aria-label={
-              notificationsEnabled
-                ? "Turn off desktop notifications"
-                : "Turn on desktop notifications"
-            }
-            aria-pressed={notificationsEnabled}
-            className={
-              "rounded-xl bg-card p-2 transition-colors shrink-0 " +
-              (notificationsEnabled
-                ? "text-primary ring-1 ring-primary/40"
-                : "text-muted-foreground hover:text-primary")
-            }
-          >
-            {notificationsEnabled ? <BellRing className="size-4" /> : <Bell className="size-4" />}
-          </button>
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowMuteMenu((v) => !v)}
-              title={spaceMuted ? "Unmute chat" : "Mute chat"}
-              aria-label={spaceMuted ? "Unmute chat" : "Mute chat"}
-              aria-expanded={showMuteMenu}
-              className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${spaceMuted ? "text-destructive ring-1 ring-destructive/40" : "text-muted-foreground hover:text-primary"}`}
-            >
-              {spaceMuted ? <BellOff className="size-4" /> : <Bell className="size-4" />}
-            </button>
-            {showMuteMenu && (
-              <div className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                  {muteRemainingLabel ? `Muted · ${muteRemainingLabel}` : "Mute notifications"}
-                </div>
-                {MUTE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => muteChatFor(Date.now() + preset.ms, `Muted for ${preset.label}`)}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                  >
-                    <span>{preset.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => muteChatFor(MUTE_FOREVER, "Muted until you turn it back off")}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                >
-                  <span>Until I turn it back on</span>
-                </button>
-                <div className="mx-2 my-1 h-px bg-border" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !mentionOnlyCodes.includes(space.code);
-                    setMentionOnly(space.code, next);
-                    toast.success(
-                      next
-                        ? "Mention only on — only @mentions will alert you"
-                        : "Mention only off — every message alerts you again",
-                    );
-                  }}
-                  aria-pressed={mentionOnlyCodes.includes(space.code)}
-                  title="Only alert me when someone @mentions me"
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
-                >
-                  <span className="flex items-center gap-2">
-                    <AtSign className="size-3.5" />
-                    Mention only
-                  </span>
-                  {mentionOnlyCodes.includes(space.code) && (
-                    <Check className="size-3.5 text-primary" />
                   )}
-                </button>
-                {spaceMuted && (
-                  <>
-                    <div className="mx-2 my-1 h-px bg-border" />
-                    <button
-                      type="button"
-                      onClick={() => muteChatFor(null, "Chat unmuted")}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
-                    >
-                      <Bell className="size-3.5" />
-                      Unmute now
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowToneMenu((v) => !v)}
-              title={
-                spaceTone === "default"
-                  ? "Notification sound for this chat"
-                  : `Notification sound: ${CHAT_TONES.find((t) => t.id === spaceTone)?.label ?? "custom"}`
-              }
-              aria-label="Notification sound for this chat"
-              aria-expanded={showToneMenu}
-              className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${
-                spaceTone !== "default"
-                  ? "text-primary ring-1 ring-primary/40"
-                  : "text-muted-foreground hover:text-primary"
-              }`}
-            >
-              <Volume2 className="size-4" />
-            </button>
-            {showToneMenu && space && (
-              <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                  Notification sound
                 </div>
-                {CHAT_TONES.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => {
-                      setChatTone(space.code, option.id);
-                      // Preview immediately — this click is a real user
-                      // gesture, so the AudioContext is allowed to sound.
-                      playChatTone(option.id, false);
-                      toast.success(
-                        option.id === "default"
-                          ? "Default sound restored for this chat"
-                          : `Tone set: ${option.label}`,
-                      );
-                      setShowToneMenu(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+              )}
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-sm font-bold text-foreground">{chatTitle}</h2>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
+                  <span className="whitespace-nowrap font-mono font-semibold text-primary">
+                    <span className="hidden min-[400px]:inline">Code: </span>
+                    {space.code}
+                  </span>
+                  <span
+                    title="Text messages are encrypted in your browser (AES-GCM) before upload; the database only stores ciphertext."
+                    className="whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
                   >
-                    <span>{option.label}</span>
-                    {spaceTone === option.id && <Check className="size-3.5 text-primary" />}
-                  </button>
-                ))}
+                    🔒 E2E
+                  </span>
+                  {space.hasPassword && (
+                    <span
+                      title="This room is password-protected."
+                      className="whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-400"
+                    >
+                      <span className="hidden min-[400px]:inline">🔑 Protected</span>
+                      <span className="min-[400px]:hidden" aria-label="Protected">
+                        🔑
+                      </span>
+                    </span>
+                  )}
+                  {directPartner &&
+                  membersReady &&
+                  (partnerOnline || typeof partnerSeenAt === "number") ? (
+                    <span className="flex min-w-0 items-center gap-1 truncate">
+                      <span
+                        className={`size-1.5 shrink-0 rounded-full ${
+                          partnerOnline ? "bg-emerald-400" : "bg-muted-foreground/60"
+                        }`}
+                      />
+                      <span
+                        className={`truncate ${partnerOnline ? "font-semibold text-emerald-400" : ""}`}
+                      >
+                        {partnerOnline
+                          ? "online"
+                          : typeof partnerSeenAt === "number"
+                            ? lastSeenLabel(partnerSeenAt)
+                            : ""}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="hidden min-w-0 items-center gap-1 truncate md:flex">
+                      <span className="size-1.5 rounded-full bg-emerald-400" />
+                      <span className="truncate">
+                        {otherMemberNames.length > 0
+                          ? otherMemberNames.join(", ")
+                          : "Only you here"}
+                      </span>
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1 md:hidden">
+              <button
+                type="button"
+                onClick={() => shareSpace()}
+                aria-label="Share space"
+                title="Share space"
+                className="mobile-icon-button !size-10"
+              >
+                <Share2 className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCallMode("voice")}
+                aria-label="Start voice call"
+                title="Voice call"
+                className="mobile-icon-button !size-10"
+              >
+                <Phone className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCallMode("video")}
+                aria-label="Start video call"
+                title="Video call"
+                className="mobile-icon-button !size-10"
+              >
+                <Video className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMobileActions((value) => !value)}
+                aria-label={showMobileActions ? "Hide space actions" : "Show space actions"}
+                aria-expanded={showMobileActions}
+                title="More space actions"
+                className="mobile-icon-button !size-10"
+              >
+                <MoreHorizontal className="size-5" />
+              </button>
+            </div>
           </div>
-          <div className="relative shrink-0">
+
+          <div className="ml-11 mt-1 flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground md:hidden">
+            <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+            <span className="truncate">
+              {otherMemberNames.length > 0 ? otherMemberNames.join(", ") : "Only you here"}
+            </span>
+          </div>
+
+          <div
+            className={`chat-action-bar ${showMobileActions ? "grid grid-cols-5" : "hidden"} mt-3 gap-2 rounded-2xl border border-border bg-background/50 p-2 [&>button]:min-h-10 [&>button]:min-w-10 md:mt-0 md:flex md:flex-wrap md:gap-1 md:rounded-none md:border-0 md:bg-transparent md:p-0`}
+          >
             <button
               type="button"
-              onClick={() => setShowColorMenu((v) => !v)}
-              title={
-                spaceAccent
-                  ? `Chat color: ${CHAT_COLORS.find((c) => c.id === spaceColorId)?.label ?? "custom"}`
-                  : "Bubble color for this chat"
+              onClick={() => setShowPinSetup((v) => !v)}
+              title={spacePin ? "Lock Space / PIN Settings" : "Set Space PIN Lock"}
+              className={
+                "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
+                (spacePin ? "text-primary ring-1 ring-primary/40" : "")
               }
-              aria-label="Bubble color for this chat"
-              aria-expanded={showColorMenu}
-              className={`flex items-center justify-center rounded-xl bg-card p-2 transition-colors shrink-0 ${
-                spaceAccent
-                  ? "text-primary ring-1 ring-primary/40"
-                  : "text-muted-foreground hover:text-primary"
-              }`}
             >
-              {spaceAccent ? (
-                <span
-                  className="size-4 rounded-full ring-1 ring-background/60"
-                  style={{ backgroundColor: spaceAccent.bg }}
-                  aria-hidden="true"
-                />
+              {spacePin ? <Lock className="size-4 text-primary" /> : <Unlock className="size-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleChatLockToggle}
+              title={
+                spaceChatLocked
+                  ? "Chat Lock: on — click to lock this chat now"
+                  : "Chat Lock: hide this chat behind your passcode"
+              }
+              className={
+                "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
+                (spaceChatLocked ? "text-primary ring-1 ring-primary/40" : "")
+              }
+            >
+              <LockKeyhole className="size-4" />
+            </button>
+
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowDisappearingMenu((v) => !v)}
+                title="Disappearing Messages"
+                className={
+                  "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors " +
+                  (disappearingTimer !== "off" ? "text-primary ring-1 ring-primary" : "")
+                }
+              >
+                <Clock className="size-4" />
+              </button>
+              {showDisappearingMenu && (
+                <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    Auto-destruct
+                  </div>
+                  {(["off", "24h", "7d", "30d"] as DisappearingTimer[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => changeDisappearingTimer(t)}
+                      className={
+                        "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors " +
+                        (disappearingTimer === t
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "hover:bg-secondary text-muted-foreground")
+                      }
+                    >
+                      <span>{t === "off" ? "Off (Default 7d)" : t}</span>
+                      {disappearingTimer === t && <Check className="size-3" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={exportChatHistory}
+              title="Export Chat Backup (.json)"
+              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+            >
+              <FileDown className="size-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              title="Import Chat Backup"
+              aria-label="Import chat backup"
+              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+            >
+              <FileUp className="size-4" />
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => void handleImportFile(e.target.files?.[0])}
+            />
+
+            <button
+              type="button"
+              onClick={handleClearChat}
+              title="Clear chat for me"
+              aria-label="Clear chat for me"
+              className="rounded-xl bg-card p-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+            >
+              <Eraser className="size-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGalleryModal(true)}
+              title="Space Media Gallery"
+              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+            >
+              <FolderOpen className="size-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowStorageManager(true)}
+              title="Space Storage Manager"
+              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+            >
+              <HardDrive className="size-4 text-amber-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMutedSound((v) => !v)}
+              title={mutedSound || !soundEffectsEnabled ? "Unmute sounds" : "Mute sounds"}
+              aria-pressed={mutedSound || !soundEffectsEnabled}
+              className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0"
+            >
+              {mutedSound || !soundEffectsEnabled ? (
+                <VolumeX className="size-4 text-destructive" />
               ) : (
-                <Palette className="size-4" />
+                <Volume2 className="size-4 text-primary" />
               )}
             </button>
-            {showColorMenu && space && (
-              <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                  Bubble color
+
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowWallpaperMenu((v) => !v)}
+                title="Chat Wallpaper"
+                className="rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors"
+              >
+                <Sparkles className="size-4" />
+              </button>
+              {showWallpaperMenu && (
+                <div className="absolute right-0 top-10 z-40 w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                  <p className="px-2.5 pb-1 pt-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+                    This chat
+                  </p>
+                  {(["default", "dots", "grid", "cosmic"] as WallpaperStyle[]).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => changeWallpaper(w)}
+                      className={
+                        "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs capitalize transition-colors " +
+                        (!customWallpaper && wallpaper === w
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "hover:bg-secondary text-muted-foreground")
+                      }
+                    >
+                      <span>{w}</span>
+                      {!customWallpaper && wallpaper === w && <Check className="size-3" />}
+                    </button>
+                  ))}
+                  <div className="mx-2 my-1 h-px bg-border" />
+                  <button
+                    type="button"
+                    onClick={() => wallpaperFileRef.current?.click()}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <ImageIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="flex-1 text-left">
+                      {customWallpaper ? "Change picture…" : "Upload picture…"}
+                    </span>
+                    {customWallpaper && (
+                      <Check className="size-3 text-primary" aria-hidden="true" />
+                    )}
+                  </button>
+                  {customWallpaper && (
+                    <button
+                      type="button"
+                      onClick={removeCustomWallpaper}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                    >
+                      <X className="size-3.5 shrink-0" aria-hidden="true" />
+                      Remove picture
+                    </button>
+                  )}
+                  {space && chatWallpapers[space.code] && (
+                    <>
+                      <div className="mx-2 my-1 h-px bg-border" />
+                      <button
+                        type="button"
+                        onClick={clearChatWallpaper}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                      >
+                        <Check className="size-3.5" aria-hidden="true" /> Use default for this chat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={makeWallpaperGlobal}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
+                      >
+                        <Sparkles className="size-3.5" aria-hidden="true" /> Apply to all chats
+                      </button>
+                    </>
+                  )}
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 px-1.5 pb-1.5">
-                  {CHAT_COLORS.map((option) => (
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowStarredModal(true)}
+              title="Starred Messages"
+              className="relative rounded-xl bg-card p-2 text-muted-foreground hover:text-amber-400 transition-colors shrink-0"
+            >
+              <Star className="size-4" />
+              {starredIds.size > 0 && (
+                <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 font-mono text-[0.5625rem] font-bold text-black shadow-sm">
+                  {starredIds.size}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                // Closing the bar also drops any active type filter and the
+                // picked day — the next search starts clean.
+                if (showSearch) {
+                  setSearchFilter("all");
+                  setSearchDay(null);
+                  setShowDayPicker(false);
+                }
+                setShowSearch((v) => !v);
+              }}
+              title="Search messages"
+              className={
+                "rounded-xl bg-card p-2 text-muted-foreground hover:text-primary transition-colors shrink-0 " +
+                (showSearch ? "text-primary ring-1 ring-primary" : "")
+              }
+            >
+              <Search className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleDesktopNotifications()}
+              title={
+                notificationsEnabled
+                  ? "Desktop notifications: on (click to turn off)"
+                  : "Turn on desktop notifications"
+              }
+              aria-label={
+                notificationsEnabled
+                  ? "Turn off desktop notifications"
+                  : "Turn on desktop notifications"
+              }
+              aria-pressed={notificationsEnabled}
+              className={
+                "rounded-xl bg-card p-2 transition-colors shrink-0 " +
+                (notificationsEnabled
+                  ? "text-primary ring-1 ring-primary/40"
+                  : "text-muted-foreground hover:text-primary")
+              }
+            >
+              {notificationsEnabled ? <BellRing className="size-4" /> : <Bell className="size-4" />}
+            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMuteMenu((v) => !v)}
+                title={spaceMuted ? "Unmute chat" : "Mute chat"}
+                aria-label={spaceMuted ? "Unmute chat" : "Mute chat"}
+                aria-expanded={showMuteMenu}
+                className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${spaceMuted ? "text-destructive ring-1 ring-destructive/40" : "text-muted-foreground hover:text-primary"}`}
+              >
+                {spaceMuted ? <BellOff className="size-4" /> : <Bell className="size-4" />}
+              </button>
+              {showMuteMenu && (
+                <div className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    {muteRemainingLabel ? `Muted · ${muteRemainingLabel}` : "Mute notifications"}
+                  </div>
+                  {MUTE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        muteChatFor(Date.now() + preset.ms, `Muted for ${preset.label}`)
+                      }
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                    >
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => muteChatFor(MUTE_FOREVER, "Muted until you turn it back off")}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <span>Until I turn it back on</span>
+                  </button>
+                  <div className="mx-2 my-1 h-px bg-border" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !mentionOnlyCodes.includes(space.code);
+                      setMentionOnly(space.code, next);
+                      toast.success(
+                        next
+                          ? "Mention only on — only @mentions will alert you"
+                          : "Mention only off — every message alerts you again",
+                      );
+                    }}
+                    aria-pressed={mentionOnlyCodes.includes(space.code)}
+                    title="Only alert me when someone @mentions me"
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
+                  >
+                    <span className="flex items-center gap-2">
+                      <AtSign className="size-3.5" />
+                      Mention only
+                    </span>
+                    {mentionOnlyCodes.includes(space.code) && (
+                      <Check className="size-3.5 text-primary" />
+                    )}
+                  </button>
+                  {spaceMuted && (
+                    <>
+                      <div className="mx-2 my-1 h-px bg-border" />
+                      <button
+                        type="button"
+                        onClick={() => muteChatFor(null, "Chat unmuted")}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary text-primary"
+                      >
+                        <Bell className="size-3.5" />
+                        Unmute now
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowToneMenu((v) => !v)}
+                title={
+                  spaceTone === "default"
+                    ? "Notification sound for this chat"
+                    : `Notification sound: ${CHAT_TONES.find((t) => t.id === spaceTone)?.label ?? "custom"}`
+                }
+                aria-label="Notification sound for this chat"
+                aria-expanded={showToneMenu}
+                className={`rounded-xl bg-card p-2 transition-colors shrink-0 ${
+                  spaceTone !== "default"
+                    ? "text-primary ring-1 ring-primary/40"
+                    : "text-muted-foreground hover:text-primary"
+                }`}
+              >
+                <Volume2 className="size-4" />
+              </button>
+              {showToneMenu && space && (
+                <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    Notification sound
+                  </div>
+                  {CHAT_TONES.map((option) => (
                     <button
                       key={option.id}
                       type="button"
                       onClick={() => {
-                        setChatColor(space.code, option.id);
+                        setChatTone(space.code, option.id);
+                        // Preview immediately — this click is a real user
+                        // gesture, so the AudioContext is allowed to sound.
+                        playChatTone(option.id, false);
                         toast.success(
                           option.id === "default"
-                            ? "Default bubble color restored"
-                            : `Chat color set: ${option.label}`,
+                            ? "Default sound restored for this chat"
+                            : `Tone set: ${option.label}`,
                         );
-                        setShowColorMenu(false);
+                        setShowToneMenu(false);
                       }}
-                      title={option.label}
-                      aria-label={option.label}
-                      aria-pressed={spaceColorId === option.id}
-                      className={`flex h-8 items-center justify-center rounded-lg transition-all ${
-                        spaceColorId === option.id
-                          ? "ring-2 ring-primary ring-offset-1 ring-offset-card"
-                          : "hover:scale-105"
-                      }`}
-                      style={
-                        option.id === "default"
-                          ? { backgroundImage: "linear-gradient(135deg, #64748b, #0f172a)" }
-                          : { backgroundColor: option.bg }
-                      }
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-secondary text-muted-foreground"
                     >
-                      {spaceColorId === option.id && (
-                        <Check
-                          className="size-3.5"
-                          style={{ color: option.fg }}
-                          aria-hidden="true"
-                        />
-                      )}
+                      <span>{option.label}</span>
+                      {spaceTone === option.id && <Check className="size-3.5 text-primary" />}
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDeleteSpaceMode("me");
-              setShowDeleteSpaceModal(true);
-            }}
-            title="Delete space"
-            aria-label="Delete space"
-            className="rounded-xl bg-card p-2 text-destructive transition-colors hover:bg-destructive/10 shrink-0"
-          >
-            <Trash2 className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void shareSpace()}
-            className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-secondary px-2.5 py-2 text-xs font-semibold transition-colors hover:text-primary md:inline-flex"
-          >
-            <Share2 className="size-3.5" />
-            <span className="hidden sm:inline">Share</span>
-          </button>
-          <IconBtn
-            label="Start voice call"
-            onClick={() => setCallMode("voice")}
-            className="hidden shrink-0 md:inline-flex"
-          >
-            <Phone className="size-3.5" />
-          </IconBtn>
-          <IconBtn
-            label="Start video call"
-            onClick={() => setCallMode("video")}
-            className="hidden shrink-0 md:inline-flex"
-          >
-            <Video className="size-3.5" />
-          </IconBtn>
-        </div>
-
-        {showSearch && (
-          <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-card px-3 py-1.5 border border-border animate-in fade-in duration-150">
-            <Search className="size-3.5 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("chat.searchSpace")}
-              className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-            />
-            {searchQuery && (
+              )}
+            </div>
+            <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                {t("common.clear")}
-              </button>
-            )}
-            {/* Search by date (WhatsApp-style): pick a calendar day and the
-                results become that day's messages, query or no query. */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowDayPicker((v) => !v)}
-                aria-expanded={showDayPicker}
-                aria-label={
-                  searchDay !== null
-                    ? `Day: ${new Date(searchDay).toDateString()} — change day`
-                    : "Search by date"
+                onClick={() => setShowColorMenu((v) => !v)}
+                title={
+                  spaceAccent
+                    ? `Chat color: ${CHAT_COLORS.find((c) => c.id === spaceColorId)?.label ?? "custom"}`
+                    : "Bubble color for this chat"
                 }
-                title="Search by date"
-                className={`flex h-6 items-center rounded-lg px-1.5 transition-colors ${
-                  searchDay !== null
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
+                aria-label="Bubble color for this chat"
+                aria-expanded={showColorMenu}
+                className={`flex items-center justify-center rounded-xl bg-card p-2 transition-colors shrink-0 ${
+                  spaceAccent
+                    ? "text-primary ring-1 ring-primary/40"
+                    : "text-muted-foreground hover:text-primary"
                 }`}
               >
-                <CalendarDays className="size-3.5" />
-              </button>
-              {showDayPicker && (
-                <div className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-border bg-card p-2.5 shadow-2xl">
-                  <p className="mb-1.5 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-                    {t("search.byDay")}
-                  </p>
-                  <input
-                    type="date"
-                    value={
-                      searchDay !== null ? new Date(searchDay).toLocaleDateString("en-CA") : ""
-                    }
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      const parts = value.split("-").map(Number);
-                      const y = parts[0];
-                      const m = parts[1];
-                      const d = parts[2];
-                      if (!y || !m || !d) return;
-                      setSearchDay(new Date(y, m - 1, d).getTime());
-                      setShowDayPicker(false);
-                    }}
-                    className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                {spaceAccent ? (
+                  <span
+                    className="size-4 rounded-full ring-1 ring-background/60"
+                    style={{ backgroundColor: spaceAccent.bg }}
+                    aria-hidden="true"
                   />
-                  {searchDay !== null && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchDay(null);
-                        setShowDayPicker(false);
-                      }}
-                      className="mt-1.5 w-full rounded-lg bg-secondary px-2 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/80"
-                    >
-                      {t("search.clearDay")}
-                    </button>
-                  )}
+                ) : (
+                  <Palette className="size-4" />
+                )}
+              </button>
+              {showColorMenu && space && (
+                <div className="absolute right-0 top-10 z-40 w-40 rounded-xl border border-border bg-card p-1.5 shadow-2xl animate-in zoom-in-95 duration-150">
+                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                    Bubble color
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 px-1.5 pb-1.5">
+                    {CHAT_COLORS.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => {
+                          setChatColor(space.code, option.id);
+                          toast.success(
+                            option.id === "default"
+                              ? "Default bubble color restored"
+                              : `Chat color set: ${option.label}`,
+                          );
+                          setShowColorMenu(false);
+                        }}
+                        title={option.label}
+                        aria-label={option.label}
+                        aria-pressed={spaceColorId === option.id}
+                        className={`flex h-8 items-center justify-center rounded-lg transition-all ${
+                          spaceColorId === option.id
+                            ? "ring-2 ring-primary ring-offset-1 ring-offset-card"
+                            : "hover:scale-105"
+                        }`}
+                        style={
+                          option.id === "default"
+                            ? { backgroundImage: "linear-gradient(135deg, #64748b, #0f172a)" }
+                            : { backgroundColor: option.bg }
+                        }
+                      >
+                        {spaceColorId === option.id && (
+                          <Check
+                            className="size-3.5"
+                            style={{ color: option.fg }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteSpaceMode("me");
+                setShowDeleteSpaceModal(true);
+              }}
+              title="Delete space"
+              aria-label="Delete space"
+              className="rounded-xl bg-card p-2 text-destructive transition-colors hover:bg-destructive/10 shrink-0"
+            >
+              <Trash2 className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void shareSpace()}
+              className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-secondary px-2.5 py-2 text-xs font-semibold transition-colors hover:text-primary md:inline-flex"
+            >
+              <Share2 className="size-3.5" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+            <IconBtn
+              label="Start voice call"
+              onClick={() => setCallMode("voice")}
+              className="hidden shrink-0 md:inline-flex"
+            >
+              <Phone className="size-3.5" />
+            </IconBtn>
+            <IconBtn
+              label="Start video call"
+              onClick={() => setCallMode("video")}
+              className="hidden shrink-0 md:inline-flex"
+            >
+              <Video className="size-3.5" />
+            </IconBtn>
           </div>
-        )}
-        {showSearch && (
-          <div role="group" aria-label="Filter results" className="mt-1.5 flex flex-wrap gap-1">
-            {SEARCH_FILTERS.map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                aria-pressed={searchFilter === filter.id}
-                onClick={() => setSearchFilter(filter.id)}
-                className={`rounded-full border px-2.5 py-0.5 text-[0.625rem] font-bold transition-colors ${
-                  searchFilter === filter.id
-                    ? "border-primary bg-primary/15 text-primary"
-                    : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
-                }`}
-              >
-                {t(`f.${filter.id}`)}
-              </button>
-            ))}
-          </div>
-        )}
+
+          {showSearch && (
+            <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-card px-3 py-1.5 border border-border animate-in fade-in duration-150">
+              <Search className="size-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("chat.searchSpace")}
+                className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  {t("common.clear")}
+                </button>
+              )}
+              {/* Search by date (WhatsApp-style): pick a calendar day and the
+                results become that day's messages, query or no query. */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowDayPicker((v) => !v)}
+                  aria-expanded={showDayPicker}
+                  aria-label={
+                    searchDay !== null
+                      ? `Day: ${new Date(searchDay).toDateString()} — change day`
+                      : "Search by date"
+                  }
+                  title="Search by date"
+                  className={`flex h-6 items-center rounded-lg px-1.5 transition-colors ${
+                    searchDay !== null
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <CalendarDays className="size-3.5" />
+                </button>
+                {showDayPicker && (
+                  <div className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-border bg-card p-2.5 shadow-2xl">
+                    <p className="mb-1.5 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+                      {t("search.byDay")}
+                    </p>
+                    <input
+                      type="date"
+                      value={
+                        searchDay !== null ? new Date(searchDay).toLocaleDateString("en-CA") : ""
+                      }
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        const parts = value.split("-").map(Number);
+                        const y = parts[0];
+                        const m = parts[1];
+                        const d = parts[2];
+                        if (!y || !m || !d) return;
+                        setSearchDay(new Date(y, m - 1, d).getTime());
+                        setShowDayPicker(false);
+                      }}
+                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                    {searchDay !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchDay(null);
+                          setShowDayPicker(false);
+                        }}
+                        className="mt-1.5 w-full rounded-lg bg-secondary px-2 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary/80"
+                      >
+                        {t("search.clearDay")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {showSearch && (
+            <div role="group" aria-label="Filter results" className="mt-1.5 flex flex-wrap gap-1">
+              {SEARCH_FILTERS.map((filter) => (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={searchFilter === filter.id}
+                  onClick={() => setSearchFilter(filter.id)}
+                  className={`rounded-full border px-2.5 py-0.5 text-[0.625rem] font-bold transition-colors ${
+                    searchFilter === filter.id
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {t(`f.${filter.id}`)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </header>
 
       {!online && (
