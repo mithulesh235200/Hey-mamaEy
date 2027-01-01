@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { validateLockPasscode } from "@/lib/appLock";
@@ -66,15 +67,16 @@ export function ChatLockDialog({ mode, codes, onClose }: Props) {
 
   const setup = mode === "setup";
 
+  // Escape closes — layered: while the lock screen is up it owns the key,
+  // so nothing behind it can dismiss.
+  useEscapeClose(onClose);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in duration-200"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
       }}
     >
       <div

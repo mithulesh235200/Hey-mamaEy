@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { Hash, MessageSquare, Search, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { globalSearch, type Message, type Space } from "@/lib/heymama";
@@ -42,15 +43,12 @@ export function SearchOverlay({ onClose, spaces, onNavigate }: SearchOverlayProp
   const inputRef = useRef<HTMLInputElement>(null);
   const seqRef = useRef(0);
 
-  // Autofocus + Escape closes.
+  // Autofocus on open.
   useEffect(() => {
     inputRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
+  // Escape closes — layered, so a confirm opened from here unwinds first.
+  useEscapeClose(onClose);
 
   // Debounced search (250 ms); the sequence number drops stale responses.
   useEffect(() => {

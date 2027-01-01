@@ -254,6 +254,9 @@ export function useLinkedDeviceRevocation(userId: string): void {
     let alive = true;
 
     const check = async () => {
+      // Hidden tab: the signed-out check can wait — the interval resumes
+      // the moment the tab is visible again.
+      if (document.hidden) return;
       const status = await checkMyLinkStatus();
       if (!alive || status !== "revoked") return;
       clearLinkedDeviceFlag();

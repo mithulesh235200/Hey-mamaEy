@@ -2,8 +2,9 @@
 // Mounted LAST in the app tree: the global focus trap picks the final
 // [aria-modal="true"] element in the DOM, so this host is automatically the
 // top of the stack — Tab stays inside, focus returns to the opener, and the
-// underlying dialog's Escape handler never sees the key (capture phase).
+// layered Escape dispatcher closes this confirm before anything under it.
 import { useEffect, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { readConfirm, settleConfirm, subscribeConfirm, type ConfirmOptions } from "@/lib/confirm";
 
 export function ConfirmHost() {
@@ -11,18 +12,10 @@ export function ConfirmHost() {
 
   useEffect(() => subscribeConfirm(() => setOptions(readConfirm())), []);
 
-  // Escape always means "no" here — and stops propagation so the dialog
-  // underneath (Settings, chat info, …) doesn't close with it.
-  useEffect(() => {
-    if (!options) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      settleConfirm(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [options]);
+  // Escape always means "no" here — and being the newest registration, the
+  // layered dispatcher swallows the key so the dialog underneath (Settings,
+  // chat info, …) doesn't close with it.
+  useEscapeClose(() => settleConfirm(false), options !== null);
 
   if (!options) return null;
 

@@ -2305,6 +2305,9 @@ export function hydrate() {
 
   if (!pollTimer) {
     pollTimer = setInterval(() => {
+      // A hidden tab doesn't need the sweep: realtime still delivers, and
+      // the catch-up listener below runs the moment we're visible again.
+      if (document.hidden) return;
       void refreshActiveSpace();
       // Background rooms: one per tick (round-robin), so the chat list's
       // badges and previews stay live without one query per room per tick.
@@ -2312,6 +2315,19 @@ export function hydrate() {
       // Internally throttled: membership sync runs every other tick (~15 s).
       void refreshMyMemberships();
     }, POLL_MS);
+  }
+
+  // Coming back from a hidden tab: run one catch-up pass immediately — the
+  // same sweep as the reconnect path (full background refresh, since badges
+  // can be minutes stale past the browser's background timer throttling).
+  if (!visibleListenerAttached) {
+    visibleListenerAttached = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      void refreshActiveSpace();
+      void refreshBackgroundSpaces(state.spaces.length);
+      void refreshMyMemberships();
+    });
   }
 
   // WEBSOCKET PUSH: an INSERT or UPDATE into `messages` (already in the
@@ -3852,6 +3868,7 @@ function wipeStoredIdentity() {
 
 let ephemeralListenerAttached = false;
 let onlineListenerAttached = false;
+let visibleListenerAttached = false;
 let dbPushAttached = false;
 
 /** Irreversibly forgets this device's identity key (app preferences are kept). */

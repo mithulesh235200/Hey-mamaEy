@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { Flag, Loader2, MessageCircle, ShieldBan, SkipForward, X } from "lucide-react";
 import { toast } from "sonner";
 import { setActiveSpace, type Space } from "@/lib/heymama";
@@ -38,14 +39,9 @@ export function MeetDialog({ onClose, userId }: { onClose: () => void; userId: s
     phaseRef.current = phase;
   }, [phase]);
 
-  // Escape closes (same contract as the other dialogs).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Escape closes (same contract as the other dialogs) — layered, so a
+  // confirm opened from here unwinds first.
+  useEscapeClose(onClose);
 
   // Closing mid-search must take me OFF the waiting list — nobody should
   // match with a tab that is gone. (Idempotent: a match already deleted it.)

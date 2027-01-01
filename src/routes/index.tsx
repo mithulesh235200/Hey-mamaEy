@@ -41,7 +41,7 @@ import { isQuietNow } from "@/lib/quietHours";
 import { dmRequestStore, refreshDmRequests } from "@/lib/dmRequests";
 import { useLinkedDeviceRevocation } from "@/lib/linkedDevices";
 import { startStorageHealthMonitor } from "@/lib/storageHealth";
-import { announce, useGlobalFocusTrap } from "@/lib/a11y";
+import { announce, useGlobalFocusTrap, useLayeredEscape } from "@/lib/a11y";
 import { startJoinApprovalPoll, requestApproval } from "@/lib/joinApproval";
 import { isMentionOnly, messagePingsMe } from "@/lib/mentionOnly";
 import { watchPreviewLabel } from "@/lib/watchTogether";
@@ -96,6 +96,7 @@ function Index() {
   // One trap for every modal in the app (Tab stays inside, focus returns
   // to the opener on close) — see src/lib/a11y.ts.
   useGlobalFocusTrap();
+  useLayeredEscape();
   // Auto-join the moment a host approves my pending join request (gap #9);
   // also flips local cards to "declined" while we're waiting.
   useEffect(() => startJoinApprovalPoll(), []);
@@ -524,6 +525,8 @@ function Index() {
     if (lockState !== "unlocked") return;
     const known = new Set(dmRequestStore.get().map((r) => r.requester));
     const poll = () => {
+      // Hidden tabs don't poll — one catch-up run fires on return below.
+      if (document.hidden) return;
       void refreshDmRequests(true).then((list) => {
         const fresh = list.filter((r) => !known.has(r.requester));
         known.clear();
@@ -537,12 +540,17 @@ function Index() {
         }
       });
     };
+    const onVisible = () => {
+      if (!document.hidden) poll();
+    };
     poll();
     const timer = window.setInterval(poll, 20000);
     window.addEventListener("online", poll);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", poll);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [lockState]);
 
@@ -677,7 +685,7 @@ function Index() {
   }
 
   return (
-    <main className="flex h-[100dvh] overflow-hidden bg-background text-foreground">
+    <main className="mx-auto flex h-[100dvh] max-w-[1920px] overflow-hidden bg-background text-foreground">
       <div className="hidden w-72 shrink-0 md:block border-r border-border lg:w-80">
         <Sidebar
           userId={state.userId}

@@ -391,6 +391,11 @@ function matchesSearchFilter(m: Message, filter: SearchFilterId): boolean {
   }
 }
 
+// Per-chat scroll memory: where the reader last was in each Space, so
+// switching away and back lands on the same message instead of the bottom.
+// Module scope so it survives panel remounts (lock gate, mobile↔desktop).
+const scrollMemory = new Map<string, number>();
+
 export function ChatPanel({
   space,
   messages,
@@ -937,14 +942,21 @@ export function ChatPanel({
     if (!ownerCode || !userId) return;
     let cancelled = false;
     const load = async () => {
+      // Hidden tab: skip the request poll — one catch-up run fires on return.
+      if (document.hidden) return;
       const rows = await listJoinRequests(ownerCode, userId);
       if (!cancelled) setJoinRequests(rows);
     };
     void load();
     const timer = window.setInterval(() => void load(), showAccessBox ? 4000 : 8000);
+    const onVisible = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [ownerCode, userId, showAccessBox]);
   const readOnlyForMe = Boolean(space?.isReadonly && !isOwner);
@@ -2073,6 +2085,8 @@ export function ChatPanel({
     if (!userId) return;
     let cancelled = false;
     const run = () => {
+      // Hidden tab: skip — one catch-up run fires on return below.
+      if (document.hidden) return;
       const ids = new Set<string>();
       for (const m of messages) {
         if (m.authorId && m.authorId !== userId) ids.add(m.authorId);
@@ -2092,9 +2106,14 @@ export function ChatPanel({
     // while the chat stays open; new messages/ presence joins re-run `run`
     // through the deps below (the lib throttles the actual RPC).
     const poll = window.setInterval(run, 60_000);
+    const onVisible = () => {
+      if (!document.hidden) run();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [messages, activeMembers, userId]);
 
@@ -2349,6 +2368,8 @@ export function ChatPanel({
   const handleScroll = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    // Keep this chat's position current for scroll memory (scrollMemory).
+    if (space) scrollMemory.set(space.id, el.scrollTop);
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const isUp = distanceFromBottom > 150;
     nearBottomRef.current = distanceFromBottom < 80;
@@ -2507,6 +2528,21 @@ export function ChatPanel({
       firstId: messages[0]?.id ?? null,
     };
     if (spaceChanged) {
+      const el = scrollContainerRef.current;
+      const activeId = space?.id;
+      const saved = activeId !== undefined ? scrollMemory.get(activeId) : undefined;
+      const maxTop = el ? el.scrollHeight - el.clientHeight : 0;
+      if (el && saved !== undefined && maxTop > 0 && saved <= maxTop) {
+        // Scroll memory: land where the reader left this chat. Only when
+        // the saved spot still exists in the loaded window — a first visit
+        // has nothing saved, and history the store hasn't reloaded can't
+        // be restored (those fall through to the bottom).
+        el.scrollTop = saved;
+        const distanceFromBottom = maxTop - saved;
+        nearBottomRef.current = distanceFromBottom < 80;
+        setShowScrollBottom(distanceFromBottom > 150);
+        return;
+      }
       // The space-switch reset already put us at the bottom — just land there.
       if (nearBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       return;
@@ -5567,7 +5603,7 @@ export function ChatPanel({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="thin-scroll relative flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
+        className="thin-scroll relative mx-auto w-full max-w-[72rem] flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
       >
         {selectMode && (
           <div className="sticky top-0 z-30 -mx-4 -mt-4 flex items-center gap-1 border-b border-border bg-background/95 px-4 py-2 shadow-md backdrop-blur-md animate-in fade-in duration-150">
@@ -5787,974 +5823,981 @@ export function ChatPanel({
       </div>
 
       <footer className="border-t border-border bg-sidebar p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <div className="mb-2 hidden items-center justify-between md:flex">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => setText((t) => t + emoji)}
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card text-sm transition-transform hover:scale-125 hover:bg-secondary"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
+        {/* Composer follows the message column (max-w-[72rem]) so Send
+            lines up with the chat instead of stretching to the edge on
+            ultrawide screens; the band itself stays full-bleed. */}
+        <div className="mx-auto w-full max-w-[72rem]">
+          <div className="mb-2 hidden items-center justify-between md:flex">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {QUICK_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => setText((t) => t + emoji)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card text-sm transition-transform hover:scale-125 hover:bg-secondary"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
 
-          <div className="flex items-center gap-2">
-            {charCount > 0 && (
-              <span className="text-[0.625rem] font-mono text-muted-foreground">
-                {charCount} chars · {wordCount} words
-              </span>
-            )}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowGifsMenu((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
-              >
-                <span>🖼️ GIFs & Stickers</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker((v) => !v)}
-                aria-label="Show emoji picker"
-                aria-expanded={showEmojiPicker}
-                className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary hover:bg-secondary transition-colors"
-              >
-                <span>😀 Emoji</span>
-              </button>
-
-              {showEmojiPicker && (
-                <div className="absolute bottom-full right-0 z-40 mb-2 hidden w-80 md:block">
-                  <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
-                </div>
+            <div className="flex items-center gap-2">
+              {charCount > 0 && (
+                <span className="text-[0.625rem] font-mono text-muted-foreground">
+                  {charCount} chars · {wordCount} words
+                </span>
               )}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowGifsMenu((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
+                >
+                  <span>🖼️ GIFs & Stickers</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker((v) => !v)}
+                  aria-label="Show emoji picker"
+                  aria-expanded={showEmojiPicker}
+                  className="ml-1.5 inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary hover:bg-secondary transition-colors"
+                >
+                  <span>😀 Emoji</span>
+                </button>
 
-              {showGifsMenu && (
-                <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
-                  <div className="px-2 py-0.5 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                    GIFs & Animated Stickers
+                {showEmojiPicker && (
+                  <div className="absolute bottom-full right-0 z-40 mb-2 hidden w-80 md:block">
+                    <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scroll p-1">
-                    {[
-                      {
-                        label: "Party 🎉",
-                        url: "https://media.giphy.com/media/l2JIdnF6aJnAqzmy4/giphy.gif",
-                      },
-                      {
-                        label: "Mindblown 🤯",
-                        url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif",
-                      },
-                      {
-                        label: "High Five 🙌",
-                        url: "https://media.giphy.com/media/3oEJHV0z8S7WM4MwnK/giphy.gif",
-                      },
-                      {
-                        label: "Dance 💃",
-                        url: "https://media.giphy.com/media/l3vRlT2k2L35CboWY/giphy.gif",
-                      },
-                      {
-                        label: "Cat Vibe 🐱",
-                        url: "https://media.giphy.com/media/GeimqsH0TLDt4tScGw/giphy.gif",
-                      },
-                      {
-                        label: "Applause 👏",
-                        url: "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif",
-                      },
-                      {
-                        label: "Cool 😎",
-                        url: "https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif",
-                      },
-                      {
-                        label: "Shocked 😱",
-                        url: "https://media.giphy.com/media/LpLd2NGvOtAXVAkEFz/giphy.gif",
-                      },
-                    ].map((gif) => (
+                )}
+
+                {showGifsMenu && (
+                  <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-2">
+                    <div className="px-2 py-0.5 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                      GIFs & Animated Stickers
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto thin-scroll p-1">
+                      {[
+                        {
+                          label: "Party 🎉",
+                          url: "https://media.giphy.com/media/l2JIdnF6aJnAqzmy4/giphy.gif",
+                        },
+                        {
+                          label: "Mindblown 🤯",
+                          url: "https://media.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif",
+                        },
+                        {
+                          label: "High Five 🙌",
+                          url: "https://media.giphy.com/media/3oEJHV0z8S7WM4MwnK/giphy.gif",
+                        },
+                        {
+                          label: "Dance 💃",
+                          url: "https://media.giphy.com/media/l3vRlT2k2L35CboWY/giphy.gif",
+                        },
+                        {
+                          label: "Cat Vibe 🐱",
+                          url: "https://media.giphy.com/media/GeimqsH0TLDt4tScGw/giphy.gif",
+                        },
+                        {
+                          label: "Applause 👏",
+                          url: "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif",
+                        },
+                        {
+                          label: "Cool 😎",
+                          url: "https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif",
+                        },
+                        {
+                          label: "Shocked 😱",
+                          url: "https://media.giphy.com/media/LpLd2NGvOtAXVAkEFz/giphy.gif",
+                        },
+                      ].map((gif) => (
+                        <button
+                          key={gif.url}
+                          type="button"
+                          onClick={() => {
+                            setShowGifsMenu(false);
+                            void push("image", { dataUrl: gif.url, fileName: `${gif.label}.gif` });
+                          }}
+                          className="group relative overflow-hidden rounded-xl border border-border bg-secondary/50 p-1 hover:border-primary transition-all"
+                        >
+                          <SafeImg
+                            src={gif.url}
+                            alt={gif.label}
+                            label="GIF"
+                            className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
+                          />
+                          <span className="mt-0.5 block truncate text-[0.5625rem] font-semibold text-center">
+                            {gif.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowSnippetsMenu((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
+                >
+                  <Zap className="size-3 text-amber-400 fill-amber-400" />
+                  <span>Snippets</span>
+                </button>
+
+                {showSnippetsMenu && (
+                  <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-1">
+                    <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
+                      Quick Templates
+                    </div>
+                    {DRAFT_TEMPLATES.map((tmpl, idx) => (
                       <button
-                        key={gif.url}
+                        key={idx}
                         type="button"
                         onClick={() => {
-                          setShowGifsMenu(false);
-                          void push("image", { dataUrl: gif.url, fileName: `${gif.label}.gif` });
+                          setText(tmpl);
+                          setShowSnippetsMenu(false);
                         }}
-                        className="group relative overflow-hidden rounded-xl border border-border bg-secondary/50 p-1 hover:border-primary transition-all"
+                        className="w-full text-left rounded-xl px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors truncate"
                       >
-                        <SafeImg
-                          src={gif.url}
-                          alt={gif.label}
-                          label="GIF"
-                          className="h-16 w-full object-cover rounded-lg group-hover:scale-105 transition-transform"
-                        />
-                        <span className="mt-0.5 block truncate text-[0.5625rem] font-semibold text-center">
-                          {gif.label}
-                        </span>
+                        {tmpl}
                       </button>
                     ))}
                   </div>
-                </div>
-              )}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowSnippetsMenu((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[0.6875rem] font-semibold text-primary border border-border hover:bg-secondary transition-colors"
-              >
-                <Zap className="size-3 text-amber-400 fill-amber-400" />
-                <span>Snippets</span>
-              </button>
-
-              {showSnippetsMenu && (
-                <div className="absolute right-0 bottom-8 z-40 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in zoom-in-95 duration-150 space-y-1">
-                  <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground">
-                    Quick Templates
-                  </div>
-                  {DRAFT_TEMPLATES.map((tmpl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setText(tmpl);
-                        setShowSnippetsMenu(false);
-                      }}
-                      className="w-full text-left rounded-xl px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors truncate"
-                    >
-                      {tmpl}
-                    </button>
-                  ))}
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {typingArray.length > 0 && (
-          <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground italic animate-pulse">
-            <span className="size-2 rounded-full bg-primary animate-ping" />
-            <span>
-              {typingArray.join(", ")} {typingArray.length === 1 ? "is" : "are"} typing...
-            </span>
-          </div>
-        )}
-
-        {recording && (
-          <div className="mb-2 flex items-center gap-3 rounded-xl bg-destructive/15 border border-destructive/30 px-3 py-2 text-xs text-destructive animate-pulse">
-            <span className="size-2.5 rounded-full bg-destructive animate-ping" />
-            <span className="font-semibold">Recording Voice Note...</span>
-            <span className="font-mono font-bold">
-              {Math.floor(recordSecs / 60)}:{String(recordSecs % 60).padStart(2, "0")}
-            </span>
-          </div>
-        )}
-
-        {attachProgress && (
-          <div className="mb-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-              <span className="truncate">
-                Sending {attachProgress.label} {attachProgress.current} of {attachProgress.total}
-                {attachProgress.loaded !== undefined && attachProgress.size !== undefined
-                  ? ` · ${uploadPercent(attachProgress.loaded, attachProgress.size)}%`
-                  : "…"}
+          {typingArray.length > 0 && (
+            <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground italic animate-pulse">
+              <span className="size-2 rounded-full bg-primary animate-ping" />
+              <span>
+                {typingArray.join(", ")} {typingArray.length === 1 ? "is" : "are"} typing...
               </span>
             </div>
-            {attachProgress.loaded !== undefined && attachProgress.size !== undefined && (
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
-                <div
-                  className="h-full rounded-full bg-primary transition-[width] duration-150"
-                  style={{
-                    width: `${uploadPercent(attachProgress.loaded, attachProgress.size)}%`,
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {editing && (
-          <div className="mb-2 flex items-center justify-between rounded-lg bg-secondary px-3 py-2 text-xs text-muted-foreground">
-            <span>Editing message</span>
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(null);
-                setText("");
-              }}
-              className="font-semibold text-foreground hover:text-primary"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
-        {replyTo && !editing && (
-          <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-primary bg-secondary px-3 py-2">
-            <Reply className="size-3.5 shrink-0 text-primary" />
-            <div className="min-w-0 flex-1 text-xs">
-              <p className="truncate font-semibold text-primary">
-                Replying to @{replyTo.authorName || "User"}
-              </p>
-              <p className="truncate text-muted-foreground">{replySnippet(replyTo)}</p>
+          {recording && (
+            <div className="mb-2 flex items-center gap-3 rounded-xl bg-destructive/15 border border-destructive/30 px-3 py-2 text-xs text-destructive animate-pulse">
+              <span className="size-2.5 rounded-full bg-destructive animate-ping" />
+              <span className="font-semibold">Recording Voice Note...</span>
+              <span className="font-mono font-bold">
+                {Math.floor(recordSecs / 60)}:{String(recordSecs % 60).padStart(2, "0")}
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setReplyTo(null)}
-              aria-label="Cancel reply"
-              className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        )}
-        {showEmojiPicker && (
-          <div className="mb-2 md:hidden">
-            <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
-          </div>
-        )}
-        {showMobileAttachments && (
-          <div className="mb-2 space-y-2 md:hidden">
-            {[
-              {
-                label: "Send",
-                items: [
-                  {
-                    label: "Photo or video",
-                    action: () => mediaInputRef.current?.click(),
-                    icon: <ImageIcon className="size-4" />,
-                  },
-                  {
-                    label: "Stickers",
-                    action: () => openSidePanel("stickers"),
-                    icon: <Sticker className="size-4 text-orange-400" />,
-                  },
-                  {
-                    label: "Document",
-                    action: () => fileInputRef.current?.click(),
-                    icon: <Paperclip className="size-4" />,
-                  },
-                  {
-                    label: "Audio file",
-                    action: () => audioInputRef.current?.click(),
-                    icon: <AudioLines className="size-4" />,
-                  },
-                  {
-                    label: "⚡ P2P Direct Share",
-                    action: () => p2pFileInputRef.current?.click(),
-                    icon: <Zap className="size-4 text-emerald-400" />,
-                  },
-                  {
-                    label: viewOnce
-                      ? "View once: ON — next photo/video"
-                      : "View once: OFF — tap to arm",
-                    action: () =>
-                      setViewOnce((v) => {
-                        const next = !v;
-                        if (next) toast.info("Next photo or video will be view-once");
-                        return next;
-                      }),
-                    icon: <EyeOff className={`size-4 ${viewOnce ? "text-primary" : ""}`} />,
-                  },
-                  {
-                    label: photoHd
-                      ? "HD photos: ON — sharper, bigger files"
-                      : "HD photos: OFF — tap to sharpen",
-                    action: () => {
-                      const next = !photoHd;
-                      setPhotoHd(next);
-                      setPhotoHdState(next);
-                      toast.info(
-                        next ? "Photos will send in HD" : "Photos will send in standard quality",
-                      );
-                    },
-                    icon: <Sparkles className={`size-4 ${photoHd ? "text-primary" : ""}`} />,
-                  },
-                ],
-              },
-              {
-                label: "Create",
-                items: [
-                  {
-                    label: "Doodle",
-                    action: () => setShowDoodle(true),
-                    icon: <Pencil className="size-4" />,
-                  },
-                  {
-                    label: "Draw together",
-                    action: () => setShowDrawTogether(true),
-                    icon: <PenLine className="size-4" />,
-                  },
-                  {
-                    label: "Edit photo",
-                    action: () => editPhotoInputRef.current?.click(),
-                    icon: <Paintbrush className="size-4" />,
-                  },
-                  {
-                    label: "Create poll",
-                    action: () => setShowPollModal(true),
-                    icon: <BarChart2 className="size-4" />,
-                  },
-                  {
-                    label: "Event",
-                    action: () => {
-                      setEventMode(true);
-                      setEventDate("");
-                      setEventTime("");
-                      setEventPlace("");
-                      setShowPollModal(true);
-                    },
-                    icon: <CalendarDays className="size-4" />,
-                  },
-                  {
-                    label: "Soundboard",
-                    action: toggleSoundboard,
-                    icon: <Music className="size-4" />,
-                  },
-                ],
-              },
-              {
-                label: "Share",
-                items: [
-                  {
-                    label: "Share location",
-                    action: handleShareLocation,
-                    icon: <MapPin className="size-4" />,
-                  },
-                  {
-                    label: "Share live location",
-                    action: () => setShowLivePicker(true),
-                    icon: <Navigation className="size-4 text-red-400" />,
-                  },
-                  {
-                    label: "Share contact",
-                    action: () => setShowShareContact(true),
-                    icon: <UserPlus className="size-4" />,
-                  },
-                ],
-              },
-              {
-                label: "Play",
-                items: [
-                  {
-                    label: "Games 🎮",
-                    action: () => openSidePanel("games"),
-                    icon: <Gamepad2 className="size-4 text-indigo-400" />,
-                  },
-                ],
-              },
-            ].map((section) => (
-              <div key={section.label}>
-                <p className="mb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
-                  {section.label}
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {section.items.map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => {
-                        setShowMobileAttachments(false);
-                        item.action();
-                      }}
-                      className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[0.6875rem] font-medium leading-tight break-words"
-                    >
-                      {item.icon}
-                      <span className="min-w-0 flex-1">{item.label}</span>
-                    </button>
-                  ))}
-                </div>
+          )}
+
+          {attachProgress && (
+            <div className="mb-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                <span className="truncate">
+                  Sending {attachProgress.label} {attachProgress.current} of {attachProgress.total}
+                  {attachProgress.loaded !== undefined && attachProgress.size !== undefined
+                    ? ` · ${uploadPercent(attachProgress.loaded, attachProgress.size)}%`
+                    : "…"}
+                </span>
               </div>
-            ))}
-          </div>
-        )}
-        {viewOnce && (
-          <div className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-primary">
-            <EyeOff className="size-3.5 shrink-0" />
-            <span>View once — next photo or video opens one time</span>
-            <button
-              type="button"
-              onClick={() => setViewOnce(false)}
-              aria-label="Turn off view once"
-              className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-primary/20"
-            >
-              <X className="size-3" />
-            </button>
-          </div>
-        )}
-        {showLivePicker && (
-          <div className="mb-2 w-72 max-w-full rounded-2xl border border-border bg-card p-2 shadow-2xl">
-            <p className="px-1 pb-1.5 text-xs font-semibold text-foreground">Share live location</p>
-            <div className="flex flex-col gap-1">
-              {LIVE_DURATION_OPTIONS.map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  onClick={() => handleStartLiveLocation(option.ms)}
-                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-secondary"
-                >
-                  <Navigation className="size-4 shrink-0 text-red-400" aria-hidden="true" />
-                  <span>{option.label}</span>
-                </button>
-              ))}
+              {attachProgress.loaded !== undefined && attachProgress.size !== undefined && (
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-150"
+                    style={{
+                      width: `${uploadPercent(attachProgress.loaded, attachProgress.size)}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {editing && (
+            <div className="mb-2 flex items-center justify-between rounded-lg bg-secondary px-3 py-2 text-xs text-muted-foreground">
+              <span>Editing message</span>
               <button
                 type="button"
-                onClick={() => setShowLivePicker(false)}
-                className="rounded-xl px-2.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary"
+                onClick={() => {
+                  setEditing(null);
+                  setText("");
+                }}
+                className="font-semibold text-foreground hover:text-primary"
               >
                 Cancel
               </button>
             </div>
-          </div>
-        )}
-        {liveShares
-          .filter((share) => share.spaceId === space.id)
-          .map((share) => (
-            <div
-              key={share.messageId}
-              className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-red-500"
-            >
-              <Navigation className="size-3.5 shrink-0 animate-pulse" aria-hidden="true" />
-              <span>
-                Live location on
-                {share.endsAt !== null ? ` · stops ${formatClockTime(share.endsAt)}` : ""}
-              </span>
+          )}
+          {replyTo && !editing && (
+            <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-primary bg-secondary px-3 py-2">
+              <Reply className="size-3.5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1 text-xs">
+                <p className="truncate font-semibold text-primary">
+                  Replying to @{replyTo.authorName || "User"}
+                </p>
+                <p className="truncate text-muted-foreground">{replySnippet(replyTo)}</p>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  void stopLiveShare(share.messageId).then((ok) => {
-                    if (!ok) {
-                      toast.error("Couldn't stop live location", {
-                        description: "Check your connection and try again.",
-                      });
-                    }
-                  });
-                }}
-                aria-label="Stop sharing live location"
-                title="Stop sharing live location"
-                className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-red-500/20"
+                onClick={() => setReplyTo(null)}
+                aria-label="Cancel reply"
+                className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+          {showEmojiPicker && (
+            <div className="mb-2 md:hidden">
+              <EmojiPicker onPick={(emoji) => setText((value) => value + emoji)} />
+            </div>
+          )}
+          {showMobileAttachments && (
+            <div className="mb-2 space-y-2 md:hidden">
+              {[
+                {
+                  label: "Send",
+                  items: [
+                    {
+                      label: "Photo or video",
+                      action: () => mediaInputRef.current?.click(),
+                      icon: <ImageIcon className="size-4" />,
+                    },
+                    {
+                      label: "Stickers",
+                      action: () => openSidePanel("stickers"),
+                      icon: <Sticker className="size-4 text-orange-400" />,
+                    },
+                    {
+                      label: "Document",
+                      action: () => fileInputRef.current?.click(),
+                      icon: <Paperclip className="size-4" />,
+                    },
+                    {
+                      label: "Audio file",
+                      action: () => audioInputRef.current?.click(),
+                      icon: <AudioLines className="size-4" />,
+                    },
+                    {
+                      label: "⚡ P2P Direct Share",
+                      action: () => p2pFileInputRef.current?.click(),
+                      icon: <Zap className="size-4 text-emerald-400" />,
+                    },
+                    {
+                      label: viewOnce
+                        ? "View once: ON — next photo/video"
+                        : "View once: OFF — tap to arm",
+                      action: () =>
+                        setViewOnce((v) => {
+                          const next = !v;
+                          if (next) toast.info("Next photo or video will be view-once");
+                          return next;
+                        }),
+                      icon: <EyeOff className={`size-4 ${viewOnce ? "text-primary" : ""}`} />,
+                    },
+                    {
+                      label: photoHd
+                        ? "HD photos: ON — sharper, bigger files"
+                        : "HD photos: OFF — tap to sharpen",
+                      action: () => {
+                        const next = !photoHd;
+                        setPhotoHd(next);
+                        setPhotoHdState(next);
+                        toast.info(
+                          next ? "Photos will send in HD" : "Photos will send in standard quality",
+                        );
+                      },
+                      icon: <Sparkles className={`size-4 ${photoHd ? "text-primary" : ""}`} />,
+                    },
+                  ],
+                },
+                {
+                  label: "Create",
+                  items: [
+                    {
+                      label: "Doodle",
+                      action: () => setShowDoodle(true),
+                      icon: <Pencil className="size-4" />,
+                    },
+                    {
+                      label: "Draw together",
+                      action: () => setShowDrawTogether(true),
+                      icon: <PenLine className="size-4" />,
+                    },
+                    {
+                      label: "Edit photo",
+                      action: () => editPhotoInputRef.current?.click(),
+                      icon: <Paintbrush className="size-4" />,
+                    },
+                    {
+                      label: "Create poll",
+                      action: () => setShowPollModal(true),
+                      icon: <BarChart2 className="size-4" />,
+                    },
+                    {
+                      label: "Event",
+                      action: () => {
+                        setEventMode(true);
+                        setEventDate("");
+                        setEventTime("");
+                        setEventPlace("");
+                        setShowPollModal(true);
+                      },
+                      icon: <CalendarDays className="size-4" />,
+                    },
+                    {
+                      label: "Soundboard",
+                      action: toggleSoundboard,
+                      icon: <Music className="size-4" />,
+                    },
+                  ],
+                },
+                {
+                  label: "Share",
+                  items: [
+                    {
+                      label: "Share location",
+                      action: handleShareLocation,
+                      icon: <MapPin className="size-4" />,
+                    },
+                    {
+                      label: "Share live location",
+                      action: () => setShowLivePicker(true),
+                      icon: <Navigation className="size-4 text-red-400" />,
+                    },
+                    {
+                      label: "Share contact",
+                      action: () => setShowShareContact(true),
+                      icon: <UserPlus className="size-4" />,
+                    },
+                  ],
+                },
+                {
+                  label: "Play",
+                  items: [
+                    {
+                      label: "Games 🎮",
+                      action: () => openSidePanel("games"),
+                      icon: <Gamepad2 className="size-4 text-indigo-400" />,
+                    },
+                  ],
+                },
+              ].map((section) => (
+                <div key={section.label}>
+                  <p className="mb-1 text-[0.625rem] font-bold uppercase tracking-wide text-muted-foreground">
+                    {section.label}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {section.items.map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setShowMobileAttachments(false);
+                          item.action();
+                        }}
+                        className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-3 text-center text-[0.6875rem] font-medium leading-tight break-words"
+                      >
+                        {item.icon}
+                        <span className="min-w-0 flex-1">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {viewOnce && (
+            <div className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-primary">
+              <EyeOff className="size-3.5 shrink-0" />
+              <span>View once — next photo or video opens one time</span>
+              <button
+                type="button"
+                onClick={() => setViewOnce(false)}
+                aria-label="Turn off view once"
+                className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-primary/20"
               >
                 <X className="size-3" />
               </button>
             </div>
-          ))}
-        {mentionQuery !== null && mentionMatches.length > 0 && (
-          <div
-            role="listbox"
-            aria-label="Mention someone"
-            className="thin-scroll mb-2 max-h-44 w-64 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
-          >
-            {mentionMatches.map((name, index) => (
-              <button
-                key={name}
-                type="button"
-                role="option"
-                aria-selected={index === Math.min(mentionIndex, mentionMatches.length - 1)}
-                onMouseEnter={() => setMentionIndex(index)}
-                onClick={() => insertMention(name)}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
-                  index === Math.min(mentionIndex, mentionMatches.length - 1)
-                    ? "bg-primary/15 text-foreground"
-                    : "text-muted-foreground hover:bg-secondary"
-                }`}
-              >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[0.625rem] font-bold text-primary">
-                  {name.charAt(0).toUpperCase()}
-                </span>
-                <span className="truncate">{name}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {qrQuery !== null && (qrMatches.length > 0 || quickReplies.length === 0) && (
-          <div
-            role="listbox"
-            aria-label="Quick replies"
-            className="thin-scroll mb-2 max-h-44 w-72 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
-          >
-            {qrMatches.length === 0 ? (
-              <p className="px-3 py-2.5 text-[0.6875rem] text-muted-foreground">
-                No quick replies yet — tap ⚡ to add some.
+          )}
+          {showLivePicker && (
+            <div className="mb-2 w-72 max-w-full rounded-2xl border border-border bg-card p-2 shadow-2xl">
+              <p className="px-1 pb-1.5 text-xs font-semibold text-foreground">
+                Share live location
               </p>
-            ) : (
-              qrMatches.map((reply, index) => (
-                <button
-                  key={reply.id}
-                  type="button"
-                  role="option"
-                  aria-selected={index === Math.min(qrIndex, qrMatches.length - 1)}
-                  onMouseEnter={() => setQrIndex(index)}
-                  onClick={() => insertQuickReply(reply)}
-                  className={`flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ${
-                    index === Math.min(qrIndex, qrMatches.length - 1)
-                      ? "bg-primary/15"
-                      : "hover:bg-secondary"
-                  }`}
-                >
-                  <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-primary">
-                    /{reply.shortcut}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-foreground">
-                    {reply.hint ?? reply.text}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-        {scheduledForChat.length > 0 && (
-          <div className="mb-2 flex flex-col gap-1">
-            {scheduledForChat.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 text-[0.6875rem]"
-              >
-                <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="shrink-0 font-bold text-primary">
-                  {formatScheduleTime(item.at)}
-                </span>
-                {item.repeat && (
-                  <span
-                    title={`Repeats ${repeatLabel(item.repeat).toLowerCase()} — cancel stops the whole series`}
-                    className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary"
+              <div className="flex flex-col gap-1">
+                {LIVE_DURATION_OPTIONS.map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    onClick={() => handleStartLiveLocation(option.ms)}
+                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors hover:bg-secondary"
                   >
-                    🔁 {repeatLabel(item.repeat)}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.text}</span>
+                    <Navigation className="size-4 shrink-0 text-red-400" aria-hidden="true" />
+                    <span>{option.label}</span>
+                  </button>
+                ))}
                 <button
                   type="button"
-                  onClick={() => cancelScheduled(item.id)}
-                  aria-label="Cancel scheduled message"
-                  title="Cancel scheduled message"
-                  className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive"
+                  onClick={() => setShowLivePicker(false)}
+                  className="rounded-xl px-2.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary"
                 >
-                  <X className="size-3.5" />
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {liveShares
+            .filter((share) => share.spaceId === space.id)
+            .map((share) => (
+              <div
+                key={share.messageId}
+                className="mb-1 flex items-center gap-1.5 self-start rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[0.6875rem] font-semibold text-red-500"
+              >
+                <Navigation className="size-3.5 shrink-0 animate-pulse" aria-hidden="true" />
+                <span>
+                  Live location on
+                  {share.endsAt !== null ? ` · stops ${formatClockTime(share.endsAt)}` : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void stopLiveShare(share.messageId).then((ok) => {
+                      if (!ok) {
+                        toast.error("Couldn't stop live location", {
+                          description: "Check your connection and try again.",
+                        });
+                      }
+                    });
+                  }}
+                  aria-label="Stop sharing live location"
+                  title="Stop sharing live location"
+                  className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-red-500/20"
+                >
+                  <X className="size-3" />
                 </button>
               </div>
             ))}
-          </div>
-        )}
-        {/* Mobile: flex-nowrap so the whole composer stays on ONE line —
+          {mentionQuery !== null && mentionMatches.length > 0 && (
+            <div
+              role="listbox"
+              aria-label="Mention someone"
+              className="thin-scroll mb-2 max-h-44 w-64 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
+            >
+              {mentionMatches.map((name, index) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="option"
+                  aria-selected={index === Math.min(mentionIndex, mentionMatches.length - 1)}
+                  onMouseEnter={() => setMentionIndex(index)}
+                  onClick={() => insertMention(name)}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                    index === Math.min(mentionIndex, mentionMatches.length - 1)
+                      ? "bg-primary/15 text-foreground"
+                      : "text-muted-foreground hover:bg-secondary"
+                  }`}
+                >
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[0.625rem] font-bold text-primary">
+                    {name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="truncate">{name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {qrQuery !== null && (qrMatches.length > 0 || quickReplies.length === 0) && (
+            <div
+              role="listbox"
+              aria-label="Quick replies"
+              className="thin-scroll mb-2 max-h-44 w-72 overflow-y-auto rounded-xl border border-border bg-card shadow-2xl"
+            >
+              {qrMatches.length === 0 ? (
+                <p className="px-3 py-2.5 text-[0.6875rem] text-muted-foreground">
+                  No quick replies yet — tap ⚡ to add some.
+                </p>
+              ) : (
+                qrMatches.map((reply, index) => (
+                  <button
+                    key={reply.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === Math.min(qrIndex, qrMatches.length - 1)}
+                    onMouseEnter={() => setQrIndex(index)}
+                    onClick={() => insertQuickReply(reply)}
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-left transition-colors ${
+                      index === Math.min(qrIndex, qrMatches.length - 1)
+                        ? "bg-primary/15"
+                        : "hover:bg-secondary"
+                    }`}
+                  >
+                    <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-primary">
+                      /{reply.shortcut}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-foreground">
+                      {reply.hint ?? reply.text}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+          {scheduledForChat.length > 0 && (
+            <div className="mb-2 flex flex-col gap-1">
+              {scheduledForChat.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-3 py-1.5 text-[0.6875rem]"
+                >
+                  <Clock className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="shrink-0 font-bold text-primary">
+                    {formatScheduleTime(item.at)}
+                  </span>
+                  {item.repeat && (
+                    <span
+                      title={`Repeats ${repeatLabel(item.repeat).toLowerCase()} — cancel stops the whole series`}
+                      className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary"
+                    >
+                      🔁 {repeatLabel(item.repeat)}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => cancelScheduled(item.id)}
+                    aria-label="Cancel scheduled message"
+                    title="Cancel scheduled message"
+                    className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {/* Mobile: flex-nowrap so the whole composer stays on ONE line —
             the buttons are shrink-0 and the textarea gives up width
             (min-w-0) instead of pushing Send onto a second row. Desktop
             keeps wrapping: its attach tray is far too wide for one line. */}
-        <div className="flex flex-nowrap items-end gap-1 md:flex-wrap md:gap-2">
-          <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
-            <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
-              <Zap className="size-4 text-emerald-400" />
-            </IconBtn>
-            <IconBtn label="Send image" onClick={() => mediaInputRef.current?.click()}>
-              <ImageIcon className="size-4" />
-            </IconBtn>
-            <IconBtn label="Stickers" onClick={() => openSidePanel("stickers")}>
-              <Sticker className="size-4 text-orange-400" />
-            </IconBtn>
-            <IconBtn
-              label="Send next photo or video as view-once"
-              onClick={() => {
-                setViewOnce((v) => {
-                  const next = !v;
-                  if (next) toast.info("Next photo or video will be view-once");
-                  return next;
-                });
-              }}
-              className={viewOnce ? "text-primary ring-1 ring-primary" : ""}
+          <div className="flex flex-nowrap items-end gap-1 md:flex-wrap md:gap-2">
+            <div className="hidden shrink-0 flex-wrap gap-1 md:flex">
+              <IconBtn label="⚡ P2P Direct Share" onClick={() => p2pFileInputRef.current?.click()}>
+                <Zap className="size-4 text-emerald-400" />
+              </IconBtn>
+              <IconBtn label="Send image" onClick={() => mediaInputRef.current?.click()}>
+                <ImageIcon className="size-4" />
+              </IconBtn>
+              <IconBtn label="Stickers" onClick={() => openSidePanel("stickers")}>
+                <Sticker className="size-4 text-orange-400" />
+              </IconBtn>
+              <IconBtn
+                label="Send next photo or video as view-once"
+                onClick={() => {
+                  setViewOnce((v) => {
+                    const next = !v;
+                    if (next) toast.info("Next photo or video will be view-once");
+                    return next;
+                  });
+                }}
+                className={viewOnce ? "text-primary ring-1 ring-primary" : ""}
+              >
+                <EyeOff className="size-4" />
+              </IconBtn>
+              <IconBtn
+                label={
+                  photoHd
+                    ? "Send photos in HD (tap for standard)"
+                    : "Send photos in standard quality (tap for HD)"
+                }
+                onClick={() => {
+                  const next = !photoHd;
+                  setPhotoHd(next);
+                  setPhotoHdState(next);
+                  toast.info(
+                    next ? "Photos will send in HD" : "Photos will send in standard quality",
+                  );
+                }}
+                className={photoHd ? "text-primary ring-1 ring-primary" : ""}
+              >
+                <Sparkles className="size-4" />
+              </IconBtn>
+              <IconBtn label="Send document" onClick={() => fileInputRef.current?.click()}>
+                <Paperclip className="size-4" />
+              </IconBtn>
+              <IconBtn label="Send audio file" onClick={() => audioInputRef.current?.click()}>
+                <AudioLines className="size-4" />
+              </IconBtn>
+              <IconBtn label="Share Location" onClick={handleShareLocation}>
+                <MapPin className="size-4 text-emerald-400" />
+              </IconBtn>
+              <IconBtn label="Share live location" onClick={() => setShowLivePicker(true)}>
+                <Navigation className="size-4 text-red-400" />
+              </IconBtn>
+              <IconBtn label="Soundboard FX" onClick={toggleSoundboard}>
+                <Music className="size-4 text-purple-400" />
+              </IconBtn>
+              <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
+                <BarChart2 className="size-4" />
+              </IconBtn>
+              <IconBtn
+                label="Create event"
+                onClick={() => {
+                  setEventMode(true);
+                  setEventDate("");
+                  setEventTime("");
+                  setEventPlace("");
+                  setShowPollModal(true);
+                }}
+              >
+                <CalendarDays className="size-4" />
+              </IconBtn>
+              <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
+                <Pencil className="size-4" />
+              </IconBtn>
+              <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
+                <PenLine className="size-4" />
+              </IconBtn>
+              <IconBtn label="Games" onClick={() => openSidePanel("games")}>
+                <Gamepad2 className="size-4 text-indigo-400" />
+              </IconBtn>
+              <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
+                <Paintbrush className="size-4" />
+              </IconBtn>
+              <IconBtn label="Share contact" onClick={() => setShowShareContact(true)}>
+                <UserPlus className="size-4" />
+              </IconBtn>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowEmojiPicker((value) => !value)}
+              aria-label="Show emoji picker"
+              aria-expanded={showEmojiPicker}
+              className="mobile-icon-button !size-9 shrink-0 md:hidden"
             >
-              <EyeOff className="size-4" />
-            </IconBtn>
-            <IconBtn
-              label={
-                photoHd
-                  ? "Send photos in HD (tap for standard)"
-                  : "Send photos in standard quality (tap for HD)"
-              }
-              onClick={() => {
-                const next = !photoHd;
-                setPhotoHd(next);
-                setPhotoHdState(next);
-                toast.info(
-                  next ? "Photos will send in HD" : "Photos will send in standard quality",
+              <Smile className="size-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMobileAttachments((value) => !value)}
+              aria-label="Show attachment options"
+              aria-expanded={showMobileAttachments}
+              className="mobile-icon-button !size-9 shrink-0 md:hidden"
+            >
+              <Plus className="size-5" />
+            </button>
+            <textarea
+              ref={composerRef}
+              value={text}
+              onChange={(e) => {
+                handleTyping(e.target.value);
+                updateMentionQuery(
+                  e.target.value,
+                  e.currentTarget.selectionStart ?? e.target.value.length,
+                );
+                updateQrQuery(
+                  e.target.value,
+                  e.currentTarget.selectionStart ?? e.target.value.length,
                 );
               }}
-              className={photoHd ? "text-primary ring-1 ring-primary" : ""}
+              onPaste={handleComposerPaste}
+              onKeyDown={(e) => {
+                // @mention picker intercepts Escape first, then navigation/confirm keys.
+                if (mentionQuery !== null && e.key === "Escape") {
+                  e.preventDefault();
+                  setMentionQuery(null);
+                  return;
+                }
+                if (mentionQuery !== null && mentionMatches.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setMentionIndex((i) => (i + 1) % mentionMatches.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setMentionIndex((i) => (i - 1 + mentionMatches.length) % mentionMatches.length);
+                    return;
+                  }
+                  if (e.key === "Enter" || e.key === "Tab") {
+                    e.preventDefault();
+                    insertMention(
+                      mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)] ?? "",
+                    );
+                    return;
+                  }
+                }
+                // Quick-reply picker: same keys, right after the mention list.
+                if (qrQuery !== null && e.key === "Escape") {
+                  e.preventDefault();
+                  setQrQuery(null);
+                  return;
+                }
+                if (qrQuery !== null && qrMatches.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setQrIndex((i) => (i + 1) % qrMatches.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setQrIndex((i) => (i - 1 + qrMatches.length) % qrMatches.length);
+                    return;
+                  }
+                  if (e.key === "Enter" || e.key === "Tab") {
+                    e.preventDefault();
+                    const picked = qrMatches[Math.min(qrIndex, qrMatches.length - 1)];
+                    if (picked) insertQuickReply(picked);
+                    return;
+                  }
+                }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void submitText();
+                  return;
+                }
+                // WhatsApp desktop: ↑ in an EMPTY composer starts editing your
+                // last message. Anything typed keeps the normal caret behavior;
+                // polls, vote markers and unsent (queued) messages are skipped.
+                if (e.key === "ArrowUp" && text === "" && !editing && !readOnlyForMe) {
+                  const last = [...messages]
+                    .reverse()
+                    .find(
+                      (m) =>
+                        m.authorId === userId &&
+                        m.kind === "text" &&
+                        Boolean(m.text?.trim()) &&
+                        !m.queued &&
+                        !m.text?.startsWith(POLL_VOTE_PREFIX) &&
+                        !m.text?.startsWith(REPORT_PREFIX) &&
+                        !isGameControl(m.text) &&
+                        !readPoll(m.text ?? "") &&
+                        !readGame(m.text ?? "") &&
+                        !readWordBattle(m.text ?? "") &&
+                        !readWatch(m.text ?? "") &&
+                        !isDrawGuessControl(m.text),
+                    );
+                  if (last) {
+                    e.preventDefault();
+                    handleStartEdit(last);
+                  }
+                }
+              }}
+              rows={1}
+              disabled={readOnlyForMe}
+              placeholder={
+                readOnlyForMe
+                  ? t("chat.readonly")
+                  : slowRemaining > 0
+                    ? t("chat.slowMode").replace("{n}", String(slowRemaining))
+                    : editing
+                      ? t("chat.editMsg")
+                      : replyTo
+                        ? t("chat.replying").replace("{name}", replyTo.authorName || "User")
+                        : t("chat.message")
+              }
+              aria-label={editing ? t("chat.editMsg") : t("chat.message")}
+              className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
+            />
+            <IconBtn
+              label={dictating ? t("chat.voiceStop") : t("chat.voiceType")}
+              onClick={toggleDictation}
+              disabled={readOnlyForMe}
+              className={dictating ? "bg-primary/15 !text-primary animate-pulse" : ""}
             >
-              <Sparkles className="size-4" />
-            </IconBtn>
-            <IconBtn label="Send document" onClick={() => fileInputRef.current?.click()}>
-              <Paperclip className="size-4" />
-            </IconBtn>
-            <IconBtn label="Send audio file" onClick={() => audioInputRef.current?.click()}>
-              <AudioLines className="size-4" />
-            </IconBtn>
-            <IconBtn label="Share Location" onClick={handleShareLocation}>
-              <MapPin className="size-4 text-emerald-400" />
-            </IconBtn>
-            <IconBtn label="Share live location" onClick={() => setShowLivePicker(true)}>
-              <Navigation className="size-4 text-red-400" />
-            </IconBtn>
-            <IconBtn label="Soundboard FX" onClick={toggleSoundboard}>
-              <Music className="size-4 text-purple-400" />
-            </IconBtn>
-            <IconBtn label="Create Poll" onClick={() => setShowPollModal(true)}>
-              <BarChart2 className="size-4" />
+              <Captions className="size-4" />
             </IconBtn>
             <IconBtn
-              label="Create event"
-              onClick={() => {
-                setEventMode(true);
-                setEventDate("");
-                setEventTime("");
-                setEventPlace("");
-                setShowPollModal(true);
-              }}
+              label={recording ? "Stop recording" : "Record voice note"}
+              onClick={toggleRecording}
+              className={recording ? "bg-destructive text-foreground animate-bounce" : ""}
             >
-              <CalendarDays className="size-4" />
+              {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
             </IconBtn>
-            <IconBtn label="Doodle" onClick={() => setShowDoodle(true)}>
-              <Pencil className="size-4" />
-            </IconBtn>
-            <IconBtn label="Draw together" onClick={() => setShowDrawTogether(true)}>
-              <PenLine className="size-4" />
-            </IconBtn>
-            <IconBtn label="Games" onClick={() => openSidePanel("games")}>
-              <Gamepad2 className="size-4 text-indigo-400" />
-            </IconBtn>
-            <IconBtn label="Edit photo" onClick={() => editPhotoInputRef.current?.click()}>
-              <Paintbrush className="size-4" />
-            </IconBtn>
-            <IconBtn label="Share contact" onClick={() => setShowShareContact(true)}>
-              <UserPlus className="size-4" />
-            </IconBtn>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowEmojiPicker((value) => !value)}
-            aria-label="Show emoji picker"
-            aria-expanded={showEmojiPicker}
-            className="mobile-icon-button !size-9 shrink-0 md:hidden"
-          >
-            <Smile className="size-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowMobileAttachments((value) => !value)}
-            aria-label="Show attachment options"
-            aria-expanded={showMobileAttachments}
-            className="mobile-icon-button !size-9 shrink-0 md:hidden"
-          >
-            <Plus className="size-5" />
-          </button>
-          <textarea
-            ref={composerRef}
-            value={text}
-            onChange={(e) => {
-              handleTyping(e.target.value);
-              updateMentionQuery(
-                e.target.value,
-                e.currentTarget.selectionStart ?? e.target.value.length,
-              );
-              updateQrQuery(
-                e.target.value,
-                e.currentTarget.selectionStart ?? e.target.value.length,
-              );
-            }}
-            onPaste={handleComposerPaste}
-            onKeyDown={(e) => {
-              // @mention picker intercepts Escape first, then navigation/confirm keys.
-              if (mentionQuery !== null && e.key === "Escape") {
-                e.preventDefault();
-                setMentionQuery(null);
-                return;
-              }
-              if (mentionQuery !== null && mentionMatches.length > 0) {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setMentionIndex((i) => (i + 1) % mentionMatches.length);
-                  return;
-                }
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setMentionIndex((i) => (i - 1 + mentionMatches.length) % mentionMatches.length);
-                  return;
-                }
-                if (e.key === "Enter" || e.key === "Tab") {
-                  e.preventDefault();
-                  insertMention(
-                    mentionMatches[Math.min(mentionIndex, mentionMatches.length - 1)] ?? "",
-                  );
-                  return;
-                }
-              }
-              // Quick-reply picker: same keys, right after the mention list.
-              if (qrQuery !== null && e.key === "Escape") {
-                e.preventDefault();
-                setQrQuery(null);
-                return;
-              }
-              if (qrQuery !== null && qrMatches.length > 0) {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setQrIndex((i) => (i + 1) % qrMatches.length);
-                  return;
-                }
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setQrIndex((i) => (i - 1 + qrMatches.length) % qrMatches.length);
-                  return;
-                }
-                if (e.key === "Enter" || e.key === "Tab") {
-                  e.preventDefault();
-                  const picked = qrMatches[Math.min(qrIndex, qrMatches.length - 1)];
-                  if (picked) insertQuickReply(picked);
-                  return;
-                }
-              }
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void submitText();
-                return;
-              }
-              // WhatsApp desktop: ↑ in an EMPTY composer starts editing your
-              // last message. Anything typed keeps the normal caret behavior;
-              // polls, vote markers and unsent (queued) messages are skipped.
-              if (e.key === "ArrowUp" && text === "" && !editing && !readOnlyForMe) {
-                const last = [...messages]
-                  .reverse()
-                  .find(
-                    (m) =>
-                      m.authorId === userId &&
-                      m.kind === "text" &&
-                      Boolean(m.text?.trim()) &&
-                      !m.queued &&
-                      !m.text?.startsWith(POLL_VOTE_PREFIX) &&
-                      !m.text?.startsWith(REPORT_PREFIX) &&
-                      !isGameControl(m.text) &&
-                      !readPoll(m.text ?? "") &&
-                      !readGame(m.text ?? "") &&
-                      !readWordBattle(m.text ?? "") &&
-                      !readWatch(m.text ?? "") &&
-                      !isDrawGuessControl(m.text),
-                  );
-                if (last) {
-                  e.preventDefault();
-                  handleStartEdit(last);
-                }
-              }
-            }}
-            rows={1}
-            disabled={readOnlyForMe}
-            placeholder={
-              readOnlyForMe
-                ? t("chat.readonly")
-                : slowRemaining > 0
-                  ? t("chat.slowMode").replace("{n}", String(slowRemaining))
-                  : editing
-                    ? t("chat.editMsg")
-                    : replyTo
-                      ? t("chat.replying").replace("{name}", replyTo.authorName || "User")
-                      : t("chat.message")
-            }
-            aria-label={editing ? t("chat.editMsg") : t("chat.message")}
-            className="thin-scroll min-w-0 max-h-32 min-h-11 flex-1 basis-24 resize-none overflow-hidden rounded-xl bg-card px-3 py-2.5 text-sm leading-relaxed outline-none ring-1 ring-input focus:ring-primary"
-          />
-          <IconBtn
-            label={dictating ? t("chat.voiceStop") : t("chat.voiceType")}
-            onClick={toggleDictation}
-            disabled={readOnlyForMe}
-            className={dictating ? "bg-primary/15 !text-primary animate-pulse" : ""}
-          >
-            <Captions className="size-4" />
-          </IconBtn>
-          <IconBtn
-            label={recording ? "Stop recording" : "Record voice note"}
-            onClick={toggleRecording}
-            className={recording ? "bg-destructive text-foreground animate-bounce" : ""}
-          >
-            {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
-          </IconBtn>
-          <IconBtn
-            label="Quick replies"
-            onClick={() => setShowQuickReplies(true)}
-            disabled={readOnlyForMe}
-            className={showQuickReplies ? "bg-primary/15 !text-primary" : ""}
-          >
-            <Zap className="size-4" />
-          </IconBtn>
-          <div className="relative shrink-0">
             <IconBtn
-              label="Send later"
-              onClick={() => {
-                if (showScheduleMenu) setShowScheduleMenu(false);
-                else openScheduleMenu();
-              }}
-              className={showScheduleMenu ? "bg-primary/15 !text-primary" : ""}
+              label="Quick replies"
+              onClick={() => setShowQuickReplies(true)}
+              disabled={readOnlyForMe}
+              className={showQuickReplies ? "bg-primary/15 !text-primary" : ""}
             >
-              <Clock className="size-4" />
+              <Zap className="size-4" />
             </IconBtn>
-            {showScheduleMenu && (
-              <div className="absolute bottom-12 right-0 z-40 w-64 rounded-xl border border-border bg-card p-3 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-                <p className="mb-2 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
-                  Send later
-                </p>
-                <input
-                  type="datetime-local"
-                  value={scheduleAt}
-                  aria-label="Send time"
-                  onChange={(e) => setScheduleAt(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
-                />
-                <select
-                  value={scheduleRepeat}
-                  aria-label="Repeat"
-                  onChange={(e) => setScheduleRepeat(e.target.value as "once" | RepeatId)}
-                  className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="once">Send once</option>
-                  {REPEAT_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      🔁 {option.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleScheduleMessage}
-                    disabled={!text.trim()}
-                    className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            <div className="relative shrink-0">
+              <IconBtn
+                label="Send later"
+                onClick={() => {
+                  if (showScheduleMenu) setShowScheduleMenu(false);
+                  else openScheduleMenu();
+                }}
+                className={showScheduleMenu ? "bg-primary/15 !text-primary" : ""}
+              >
+                <Clock className="size-4" />
+              </IconBtn>
+              {showScheduleMenu && (
+                <div className="absolute bottom-12 right-0 z-40 w-64 rounded-xl border border-border bg-card p-3 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+                  <p className="mb-2 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
+                    Send later
+                  </p>
+                  <input
+                    type="datetime-local"
+                    value={scheduleAt}
+                    aria-label="Send time"
+                    onChange={(e) => setScheduleAt(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <select
+                    value={scheduleRepeat}
+                    aria-label="Repeat"
+                    onChange={(e) => setScheduleRepeat(e.target.value as "once" | RepeatId)}
+                    className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
                   >
-                    Schedule
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowScheduleMenu(false)}
-                    className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    Cancel
-                  </button>
+                    <option value="once">Send once</option>
+                    {REPEAT_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        🔁 {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleScheduleMessage}
+                      disabled={!text.trim()}
+                      className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      Schedule
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowScheduleMenu(false)}
+                      className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[0.625rem] text-muted-foreground">
+                    Goes out automatically while the app is open. A 🔁 repeat lines up the next one
+                    by itself.
+                  </p>
                 </div>
-                <p className="mt-2 text-[0.625rem] text-muted-foreground">
-                  Goes out automatically while the app is open. A 🔁 repeat lines up the next one by
-                  itself.
-                </p>
-              </div>
-            )}
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void submitText()}
+              aria-label="Send message"
+              disabled={readOnlyForMe || sending || slowRemaining > 0}
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40 md:size-11"
+            >
+              {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void submitText()}
-            aria-label="Send message"
-            disabled={readOnlyForMe || sending || slowRemaining > 0}
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform hover:scale-105 disabled:opacity-40 md:size-11"
-          >
-            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-          </button>
+          <input
+            ref={editPhotoInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const input = e.target;
+              const file = input.files?.[0];
+              if (file) setAnnotateSrc(URL.createObjectURL(file));
+              input.value = "";
+            }}
+          />
+          <input
+            ref={mediaInputRef}
+            type="file"
+            accept={ACCEPT_IMAGE_VIDEO}
+            multiple
+            hidden
+            onChange={(e) => {
+              const input = e.target;
+              const picked = Array.from(input.files ?? []);
+              if (picked.length === 0) return;
+              // Snapshot the batch and reset the picker only AFTER it has been
+              // read. Clearing `value` straight away can invalidate the File
+              // handles this batch still has to read across several awaits
+              // (magic bytes, encode, upload) — which is what made a freshly
+              // picked file look empty on the first attempt.
+              void handleFiles(picked)
+                .catch(() => undefined)
+                .finally(() => {
+                  input.value = "";
+                });
+            }}
+          />
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept={ACCEPT_AUDIO}
+            hidden
+            onChange={(e) => {
+              const input = e.target;
+              const picked = Array.from(input.files ?? []);
+              if (picked.length === 0) return;
+              // Snapshot the batch and reset the picker only AFTER it has been
+              // read. Clearing `value` straight away can invalidate the File
+              // handles this batch still has to read across several awaits
+              // (magic bytes, encode, upload) — which is what made a freshly
+              // picked file look empty on the first attempt.
+              void handleFiles(picked)
+                .catch(() => undefined)
+                .finally(() => {
+                  input.value = "";
+                });
+            }}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPT_DOCUMENT}
+            multiple
+            hidden
+            onChange={(e) => {
+              const input = e.target;
+              const picked = Array.from(input.files ?? []);
+              if (picked.length === 0) return;
+              // Snapshot the batch and reset the picker only AFTER it has been
+              // read. Clearing `value` straight away can invalidate the File
+              // handles this batch still has to read across several awaits
+              // (magic bytes, encode, upload) — which is what made a freshly
+              // picked file look empty on the first attempt.
+              void handleFiles(picked)
+                .catch(() => undefined)
+                .finally(() => {
+                  input.value = "";
+                });
+            }}
+          />
+          <input
+            ref={p2pFileInputRef}
+            type="file"
+            accept={`${ACCEPT_IMAGE_VIDEO},${ACCEPT_AUDIO},${ACCEPT_DOCUMENT}`}
+            multiple
+            hidden
+            onChange={(e) => {
+              const input = e.target;
+              const picked = Array.from(input.files ?? []);
+              if (picked.length === 0) return;
+              void handleP2PFileShare(picked)
+                .catch(() => undefined)
+                .finally(() => {
+                  input.value = "";
+                });
+            }}
+          />
+          <input
+            ref={wallpaperFileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              void handleWallpaperPick(file);
+            }}
+          />
         </div>
-        <input
-          ref={editPhotoInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const file = input.files?.[0];
-            if (file) setAnnotateSrc(URL.createObjectURL(file));
-            input.value = "";
-          }}
-        />
-        <input
-          ref={mediaInputRef}
-          type="file"
-          accept={ACCEPT_IMAGE_VIDEO}
-          multiple
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const picked = Array.from(input.files ?? []);
-            if (picked.length === 0) return;
-            // Snapshot the batch and reset the picker only AFTER it has been
-            // read. Clearing `value` straight away can invalidate the File
-            // handles this batch still has to read across several awaits
-            // (magic bytes, encode, upload) — which is what made a freshly
-            // picked file look empty on the first attempt.
-            void handleFiles(picked)
-              .catch(() => undefined)
-              .finally(() => {
-                input.value = "";
-              });
-          }}
-        />
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept={ACCEPT_AUDIO}
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const picked = Array.from(input.files ?? []);
-            if (picked.length === 0) return;
-            // Snapshot the batch and reset the picker only AFTER it has been
-            // read. Clearing `value` straight away can invalidate the File
-            // handles this batch still has to read across several awaits
-            // (magic bytes, encode, upload) — which is what made a freshly
-            // picked file look empty on the first attempt.
-            void handleFiles(picked)
-              .catch(() => undefined)
-              .finally(() => {
-                input.value = "";
-              });
-          }}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPT_DOCUMENT}
-          multiple
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const picked = Array.from(input.files ?? []);
-            if (picked.length === 0) return;
-            // Snapshot the batch and reset the picker only AFTER it has been
-            // read. Clearing `value` straight away can invalidate the File
-            // handles this batch still has to read across several awaits
-            // (magic bytes, encode, upload) — which is what made a freshly
-            // picked file look empty on the first attempt.
-            void handleFiles(picked)
-              .catch(() => undefined)
-              .finally(() => {
-                input.value = "";
-              });
-          }}
-        />
-        <input
-          ref={p2pFileInputRef}
-          type="file"
-          accept={`${ACCEPT_IMAGE_VIDEO},${ACCEPT_AUDIO},${ACCEPT_DOCUMENT}`}
-          multiple
-          hidden
-          onChange={(e) => {
-            const input = e.target;
-            const picked = Array.from(input.files ?? []);
-            if (picked.length === 0) return;
-            void handleP2PFileShare(picked)
-              .catch(() => undefined)
-              .finally(() => {
-                input.value = "";
-              });
-          }}
-        />
-        <input
-          ref={wallpaperFileRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            void handleWallpaperPick(file);
-          }}
-        />
       </footer>
 
       {/* Chat Lock PIN setup — shown when the first lock is requested and

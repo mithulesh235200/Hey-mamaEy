@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { CheckCheck, Clock, FileText, X } from "lucide-react";
 import { fetchMessageReadBy, type Message } from "@/lib/heymama";
 
@@ -77,13 +78,9 @@ export function MessageInfoDialog({
     };
   }, [spaceCode, message.id, reloadKey]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  // Escape closes the dialog — layered: a confirm opened from here (or
+  // any modal on top) unwinds before this one.
+  useEscapeClose(onClose);
 
   return (
     <div

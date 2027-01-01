@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import {
   ArrowLeft,
   X,
@@ -630,21 +631,18 @@ export function SettingsModal({ open, onClose, userId, displayName }: SettingsMo
     return localStorage.getItem("heymamaey.linkPreview") !== "false";
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Escape unwinds one layer at a time: prompt first, then the modal.
-      if (passcodePrompt !== null) {
-        setPasscodePrompt(null);
-        setPassError("");
-        return;
-      }
-      onClose();
-    };
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [onClose, open, passcodePrompt]);
+  // Escape unwinds one layer at a time: prompt first, then the modal.
+  // Layered: a modal opened ON TOP of Settings (device link, QR scan)
+  // closes before Settings itself, and the dispatcher swallows the key so
+  // nothing underneath reacts either.
+  useEscapeClose(() => {
+    if (passcodePrompt !== null) {
+      setPasscodePrompt(null);
+      setPassError("");
+      return;
+    }
+    onClose();
+  }, open);
 
   useEffect(() => {
     applyTheme(theme); // applies, persists, and dispatches the update event

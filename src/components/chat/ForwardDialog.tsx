@@ -1,5 +1,6 @@
 import { Circle, CircleCheck, Hash, StickyNote, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { toast } from "sonner";
 import { forwardMessage, sendMessage, type Message, type Space } from "@/lib/heymama";
 import { chatTitleFor, useContacts } from "@/lib/contacts";
@@ -29,21 +30,17 @@ export function ForwardDialog({
   const selfSpaceId = useSelfSpaceId();
 
   // Escape closes the dialog — the only modal in the app that lacked it.
-  useEffect(() => {
-    if (!messages) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Typing a comment: Escape clears the note instead of nuking the
-      // whole dialog (losing a half-written comment is worse).
-      if ((event.target as HTMLElement | null)?.tagName === "TEXTAREA") {
-        setComment("");
-        return;
-      }
-      onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [messages, onClose]);
+  // Layered: only the top-most surface reacts. Typing a comment: Escape
+  // clears the note instead of nuking the whole dialog (losing a
+  // half-written comment is worse); with the note empty the next press
+  // closes.
+  useEscapeClose((event) => {
+    if ((event.target as HTMLElement | null)?.tagName === "TEXTAREA" && comment) {
+      setComment("");
+      return;
+    }
+    onClose();
+  }, Boolean(messages));
 
   // A fresh open starts with no chats ticked (the dialog stays mounted
   // between opens — it just returns null).

@@ -12,8 +12,14 @@
  *    hands focus back to the opener when the last dialog closes.
  *    One hook instead of 16 per-dialog copies — future dialogs get it
  *    for free.
+ *
+ *  - useEscapeClose() + useLayeredEscape(): layered Escape. Every open
+ *    surface registers its close callback (newest last); ONE capture-
+ *    phase listener fires the newest and swallows the key, so stacked
+ *    modals (Settings → device link, broadcast → its info, confirm over
+ *    anything) unwind one layer at a time instead of all at once.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const FOCUSABLE_SELECTOR =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -165,5 +171,60 @@ export function useGlobalFocusTrap(): void {
       document.removeEventListener("keydown", onKey);
       observer.disconnect();
     };
+  }, []);
+}
+
+/* --------------------------- layered Escape --------------------------- */
+
+// Open surfaces register here while open, newest last. The capture-phase
+// dispatcher below fires only the newest entry, so a stack of modals
+// closes one layer per press. Handlers receive the KeyboardEvent for the
+// rare case that needs it (ForwardDialog peeks at the event target).
+const escapeStack: Array<(event: KeyboardEvent) => void> = [];
+
+/**
+ * Layered Escape for one surface. Call it unconditionally; `enabled`
+ * gates registration for dialogs that stay mounted while closed (the
+ * chat info modal) — everything else is conditionally rendered, so
+ * mounting IS opening. Registration order follows open order (a modal
+ * can only appear on top of what is already there), and the ref keeps a
+ * dialog's position stable across re-renders — re-registering on every
+ * inline-arrow identity change would shuffle the stack.
+ */
+export function useEscapeClose(onClose: (event: KeyboardEvent) => void, enabled = true): void {
+  const ref = useRef(onClose);
+  useEffect(() => {
+    ref.current = onClose;
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const fire = (event: KeyboardEvent) => ref.current(event);
+    escapeStack.push(fire);
+    return () => {
+      const index = escapeStack.lastIndexOf(fire);
+      if (index !== -1) escapeStack.splice(index, 1);
+    };
+  }, [enabled]);
+}
+
+/**
+ * Mount once next to useGlobalFocusTrap. Capture phase runs before every
+ * bubble-phase Escape handler in the app (per-dialog listeners,
+ * ChatPanel's overlay chain, Settings' window hook) and stopPropagation
+ * keeps them from ever seeing the key — only the top of the stack
+ * reacts. With no registered surface the event passes through untouched,
+ * so menus and the overlay chain behave exactly as before.
+ */
+export function useLayeredEscape(): void {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const top = escapeStack[escapeStack.length - 1];
+      if (!top) return;
+      event.stopPropagation();
+      top(event);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, []);
 }

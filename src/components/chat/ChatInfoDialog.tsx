@@ -1,7 +1,6 @@
 // WhatsApp-style chat info screen: identity + encryption details, shared
 // media, the member roster and the chat-level actions (mute, share,
 // export, clear, block) in ONE place instead of scattered header menus.
-import { useEffect } from "react";
 import { toast } from "sonner";
 import {
   Ban,
@@ -16,6 +15,8 @@ import {
 } from "lucide-react";
 import { lastSeenLabel } from "@/lib/lastSeen";
 import { t } from "@/lib/i18n";
+
+import { useEscapeClose } from "@/lib/a11y";
 
 export function ChatInfoDialog({
   open,
@@ -61,15 +62,9 @@ export function ChatInfoDialog({
   onBlockToggle: () => void;
 }) {
   // Escape closes the dialog (the app's global Escape chain only touches
-  // ChatPanel-owned overlays, so this modal handles its own).
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  // ChatPanel-owned overlays, so this modal handles its own) — layered, so
+  // only this dialog reacts while another modal sits on top of it.
+  useEscapeClose(onClose, open);
 
   if (!open) return null;
 

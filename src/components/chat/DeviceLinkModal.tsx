@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { QRCodeSVG } from "qrcode.react";
 import { QrCode, X } from "lucide-react";
 import { toast } from "sonner";
@@ -101,15 +102,15 @@ export function DeviceLinkModal({ onClose }: Props) {
 
   const mmss = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
+  // Escape closes — layered, so a confirm opened from here unwinds first.
+  useEscapeClose(onClose);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in duration-200"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
       }}
     >
       <div

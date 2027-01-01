@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { Camera, CameraOff, Link2, QrCode, X } from "lucide-react";
 import { toast } from "sonner";
 import jsQR from "jsqr";
@@ -128,15 +129,15 @@ export function ScanLinkModal({ onClose }: Props) {
     else void startCamera();
   };
 
+  // Escape closes — layered, so anything opened on top unwinds first.
+  useEscapeClose(onClose);
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-background/85 p-4 backdrop-blur-sm animate-in fade-in duration-200"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
       }}
     >
       <div

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { Check, Info, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { sendMessage, type Space } from "@/lib/heymama";
@@ -49,14 +50,9 @@ export function BroadcastDialog({
     saveBroadcastLists(lists);
   }, [lists]);
 
-  // Escape closes the dialog (same contract as ForwardDialog).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Escape closes the dialog (same contract as ForwardDialog) — layered,
+  // so its own info dialog (or a confirm) closes first.
+  useEscapeClose(onClose);
 
   // A list can only point at chats that still exist; keep the active id on a
   // surviving list so deleting the last one doesn't strand the UI.

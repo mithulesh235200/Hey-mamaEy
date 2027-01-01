@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { BarChart2, CheckCheck, Users, X } from "lucide-react";
 import { type Message } from "@/lib/heymama";
 import { POLL_VOTE_PREFIX, parseVoteIndices, readPoll } from "@/lib/polls";
@@ -76,14 +77,14 @@ export function PollVotesDialog({ message, messages, namesById, currentUserId, o
   // creator closed it) — otherwise opening the list would reveal the key.
   const revealQuiz = Boolean(poll && (poll.closed || myIndices.length > 0));
 
+  // Escape closes — layered, so anything opened on top unwinds first.
+  useEscapeClose(onClose);
+
   return (
     <div
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
     >

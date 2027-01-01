@@ -2,6 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Copy, QrCode, X } from "lucide-react";
 import { toast } from "sonner";
 import { friendQrPayload } from "@/lib/contacts";
+import { useEscapeClose } from "@/lib/a11y";
 
 type Props = {
   userId: string;
@@ -25,14 +26,14 @@ export function FriendQrModal({ userId, onClose }: Props) {
     }
   };
 
+  // Escape closes — layered, so anything opened on top unwinds first.
+  useEscapeClose(onClose);
+
   return (
     <div
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-4 backdrop-blur-sm animate-in fade-in duration-200"
     >

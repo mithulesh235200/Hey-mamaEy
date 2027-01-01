@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useEscapeClose } from "@/lib/a11y";
 import { CheckCheck, Clock, Megaphone, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { fetchMessageReadBy, sendMessage, type Space } from "@/lib/heymama";
@@ -104,13 +105,9 @@ export function BroadcastInfoDialog({ record, spaces, onClose }: Props) {
     };
   }, [targets]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  // Escape closes the dialog — layered, so a confirm opened from here
+  // (or anything else on top) unwinds first.
+  useEscapeClose(onClose);
 
   const rows = record.deliveries.map((delivery) => {
     const space = byId.get(delivery.spaceId) ?? null;
