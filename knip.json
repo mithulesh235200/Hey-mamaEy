@@ -1,0 +1,4 @@
+{
+  "ignoreDependencies": ["supabase", "npm"],
+  "ignoreFiles": ["public/sw.js"]
+}

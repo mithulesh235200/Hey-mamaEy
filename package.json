@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "knip": "knip",
     "test": "vitest run",
     "format": "prettier --write ."
   },
@@ -26,18 +27,14 @@
     "@tailwindcss/vite": "^4.2.1",
     "@tanstack/react-router": "^1.170.41",
     "@tanstack/react-start": "^1.168.60",
-    "@tanstack/router-plugin": "^1.168.42",
-    "clsx": "^2.1.1",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.575.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sonner": "^2.0.7",
-    "tailwind-merge": "^3.5.0",
     "tailwindcss": "^4.2.1",
-    "tw-animate-css": "^1.3.4",
-    "vite-tsconfig-paths": "^6.0.2"
+    "tw-animate-css": "^1.3.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
@@ -53,6 +50,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
+    "knip": "^6.59.0",
     "nitro": "3.0.260603-beta",
     "prettier": "^3.7.3",
     "supabase": "^2.121.0",

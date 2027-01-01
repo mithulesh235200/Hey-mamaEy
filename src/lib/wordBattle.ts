@@ -173,7 +173,7 @@ function formatDayLabel(dayKey: string): string {
 export type Tile = "correct" | "present" | "absent";
 
 /** Wordle scoring: greens first, then yellows against what's left. */
-export function scoreGuess(word: string, guess: string): Tile[] {
+function scoreGuess(word: string, guess: string): Tile[] {
   const tiles: Tile[] = Array<Tile>(WORD_LENGTH).fill("absent");
   const left: Record<string, number> = {};
   for (let i = 0; i < WORD_LENGTH; i += 1) {

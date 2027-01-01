@@ -6,7 +6,7 @@
 // (expected). WITH a room password, the server/DB never sees the password
 // or the plaintext: true end-to-end secrecy for text payloads.
 
-export const ENC_PREFIX = "__enc1__.";
+const ENC_PREFIX = "__enc1__.";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -27,10 +27,6 @@ function b64decode(b64: string): Uint8Array {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
-}
-
-export function isEncryptedWire(text: string | undefined | null): boolean {
-  return typeof text === "string" && text.startsWith(ENC_PREFIX);
 }
 
 const keyCache = new Map<string, Promise<CryptoKey>>();

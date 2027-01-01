@@ -886,7 +886,7 @@ const alnum = (n: number) => securePick("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", n);
 
 // Wider 6+4 shape matches v2 key-derived IDs (~2^39.6 space) so fallback
 // identities almost never collide with another user.
-export const generateUserId = () => `MAMA-${rand(6)}-EY${alnum(4)}`;
+const generateUserId = () => `MAMA-${rand(6)}-EY${alnum(4)}`;
 
 // Long alphanumeric room tokens (XXXX-XXXX-XXXX). Legacy numeric codes stay joinable.
 
@@ -1741,7 +1741,7 @@ export function filterRetained(messages: Message[], spaces: Space[] = state.spac
   });
 }
 
-export async function syncUserSpacesFromCloud(userId: string): Promise<string[]> {
+async function syncUserSpacesFromCloud(userId: string): Promise<string[]> {
   if (!userId) return [];
   try {
     const { data, error } = await supabase.rpc("get_user_spaces", {
@@ -2391,7 +2391,7 @@ export function hydrate() {
 /* ---------- Phase 2 identity registration ---------- */
 
 /** Publish our identity public key (first-claim-wins). Fire-and-forget safe. */
-export function ensureRegisteredIdentity(): void {
+function ensureRegisteredIdentity(): void {
   try {
     if (typeof window === "undefined" || isOffline()) {
       // Retry on reconnect: registration needs the network.
