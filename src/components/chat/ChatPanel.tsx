@@ -532,6 +532,29 @@ export function ChatPanel({
     return () => window.clearTimeout(safety);
   }, [jumpMessageId, messages, space?.id]);
   const [showMobileActions, setShowMobileActions] = useState(false);
+  // Desktop keeps the header to ONE row (like mobile): the space tools live
+  // in a dropdown under the ⋯ button — the same grid mobile expands inline.
+  // The refs drive its outside-press / Escape close.
+  const spaceActionsRef = useRef<HTMLDivElement>(null);
+  const spaceMoreRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showMobileActions) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (spaceActionsRef.current?.contains(target)) return;
+      if (spaceMoreRef.current?.contains(target)) return;
+      setShowMobileActions(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowMobileActions(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showMobileActions]);
   const [showMobileAttachments, setShowMobileAttachments] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -4313,8 +4336,9 @@ export function ChatPanel({
       <header className="relative flex flex-col border-b border-border bg-sidebar px-3 py-2.5 sm:px-4 sm:py-3">
         {/* Same contract as the composer footer: the band stays full-bleed
             while its content sits in the centered 72rem column the messages
-            use, so the title and tool row stop stretching on wide screens. */}
-        <div className="mx-auto w-full max-w-[72rem]">
+            use, so the title and tool row stop stretching on wide screens.
+            `relative` anchors the space-tools dropdown under the ⋯ button. */}
+        <div className="relative mx-auto w-full max-w-[72rem]">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -4399,7 +4423,7 @@ export function ChatPanel({
               </div>
             </button>
 
-            <div className="flex shrink-0 items-center gap-1 md:hidden">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => shareSpace()}
@@ -4429,6 +4453,7 @@ export function ChatPanel({
               </button>
               <button
                 type="button"
+                ref={spaceMoreRef}
                 onClick={() => setShowMobileActions((value) => !value)}
                 aria-label={showMobileActions ? "Hide space actions" : "Show space actions"}
                 aria-expanded={showMobileActions}
@@ -4448,7 +4473,8 @@ export function ChatPanel({
           </div>
 
           <div
-            className={`chat-action-bar ${showMobileActions ? "grid grid-cols-5" : "hidden"} mt-3 gap-2 rounded-2xl border border-border bg-background/50 p-2 [&>button]:min-h-10 [&>button]:min-w-10 md:mt-0 md:flex md:flex-wrap md:gap-1 md:rounded-none md:border-0 md:bg-transparent md:p-0`}
+            ref={spaceActionsRef}
+            className={`chat-action-bar ${showMobileActions ? "grid grid-cols-5" : "hidden"} mt-3 gap-2 rounded-2xl border border-border bg-background/50 p-2 [&>button]:min-h-10 [&>button]:min-w-10 md:absolute md:right-0 md:top-full md:z-50 md:mt-2 md:bg-card/95 md:backdrop-blur-md md:shadow-2xl`}
           >
             <button
               type="button"
